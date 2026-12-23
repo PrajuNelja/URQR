@@ -120,7 +120,7 @@ public class AuthController {
             throw new HotelSubscriptionInactiveException();
         }
         if (matchingAccounts.size() != 1) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid credentials");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Username or password is invalid.");
         }
 
         StaffPrincipal staff = matchingAccounts.get(0);

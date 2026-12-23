@@ -552,7 +552,7 @@ class KitchenServiceTest {
         private static CachedRowSet resultSet(List<TicketRow> rows) throws SQLException {
             CachedRowSet result = RowSetProvider.newFactory().createCachedRowSet();
             RowSetMetaDataImpl metadata = new RowSetMetaDataImpl();
-            metadata.setColumnCount(23);
+            metadata.setColumnCount(24);
             setColumn(metadata, 1, "id", Types.VARCHAR);
             setColumn(metadata, 2, "order_number", Types.VARCHAR);
             setColumn(metadata, 3, "kitchen_status", Types.VARCHAR);
@@ -576,6 +576,7 @@ class KitchenServiceTest {
             setColumn(metadata, 21, "chair_code", Types.VARCHAR);
             setColumn(metadata, 22, "order_type", Types.VARCHAR);
             setColumn(metadata, 23, "image_url", Types.VARCHAR);
+            setColumn(metadata, 24, "waiter_name", Types.VARCHAR);
             result.setMetaData(metadata);
             for (TicketRow row : rows) {
                 result.moveToInsertRow();
@@ -604,6 +605,7 @@ class KitchenServiceTest {
                 putString(result, 21, row.chairCode());
                 putString(result, 22, row.orderType());
                 putString(result, 23, null);
+                putString(result, 24, null);
                 result.insertRow();
             }
             result.moveToCurrentRow();

@@ -145,23 +145,23 @@ describe("DashboardBreakdown (#paymentBarsContainer)", () => {
       <DashboardBreakdown orders={orders} catalog={catalog} />,
     );
 
-    expect(screen.getByText("4 Units Sold")).toBeInTheDocument();
+    expect(container.querySelector("#topItemsUnitsLabel")).toHaveTextContent("4");
     expect(screen.getByText("Truffle Mushroom Soup")).toBeInTheDocument();
     expect(screen.getByText("Lobster Linguine")).toBeInTheDocument();
     expect(screen.getByText("Fresh Lime Soda")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Revenue/i }));
-    expect(screen.getByText("₹682.50 Revenue")).toBeInTheDocument();
+    expect(container.querySelector("#topItemsUnitsLabel")).toHaveTextContent("₹682.50");
 
     fireEvent.click(screen.getByRole("tab", { name: /Mains/i }));
-    expect(screen.getByText("₹378.00 Revenue")).toBeInTheDocument();
+    expect(container.querySelector("#topItemsUnitsLabel")).toHaveTextContent("₹378.00");
     expect(screen.queryByText("Truffle Mushroom Soup")).toBeNull();
 
     fireEvent.click(screen.getByRole("tab", { name: /Sides/i }));
-    expect(screen.getByText("₹252.00 Revenue")).toBeInTheDocument();
+    expect(container.querySelector("#topItemsUnitsLabel")).toHaveTextContent("₹252.00");
 
     fireEvent.click(screen.getByRole("tab", { name: /Beverages/i }));
-    expect(screen.getByText("₹52.50 Revenue")).toBeInTheDocument();
+    expect(container.querySelector("#topItemsUnitsLabel")).toHaveTextContent("₹52.50");
 
     fireEvent.click(screen.getByRole("tab", { name: /Desserts/i }));
     expect(container.querySelector("#topItemsEmptyNotice")).not.toBeNull();

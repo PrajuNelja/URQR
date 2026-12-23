@@ -1520,4 +1520,313 @@ describe("WaiterMobileFloorPage", () => {
     });
     expect(within(callsScreen).getByText("Hot Coffee")).toBeInTheDocument();
   });
+
+  it("keeps ultra-long dish names, notes, call messages, and menu items contained inside mobile Ready, Calls, Order, and Menu containers", async () => {
+    const longItemName = "MobileUltraLongContinuouslyTypedSpecialtyDishNameWithoutSpacesForContainment".repeat(2);
+    const longNote = "MobileExtraLongKitchenPreparationNoteWithoutAnySpacesToVerifyLineWrapping".repeat(2);
+    const longCallMsg = "MobileGuestAssistanceMessageRequestingExtraCutleryAndBillBreakdownWithoutSpaces".repeat(2);
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url, config) => {
+      if (url === "/chairs/live") {
+        return {
+          data: [
+            {
+              chairId: "ch-mob-long-1",
+              chairCode: "GRAA2",
+              active: true,
+              floorState: "READY",
+              activeOrderId: "ord-mob-long-1",
+              orderNumber: "ORD-MOB202612229999",
+              orderSource: "QR_CUSTOMER",
+              kitchenStatus: "READY",
+              paymentStatus: "UNPAID",
+              itemCount: 1,
+              grandTotal: 320,
+              balanceDue: 320,
+              updatedAt: TIMESTAMP,
+            },
+          ],
+        };
+      }
+      if (url === "/kitchen/orders") {
+        return {
+          data: [
+            {
+              id: "tkt-mob-long-1",
+              orderId: "ord-mob-long-1",
+              orderNumber: "ORD-MOB202612229999",
+              orderSource: "QR_CUSTOMER",
+              tableCode: "GRAA2",
+              chairCode: "GRAA2",
+              kitchenStatus: "READY",
+              createdAt: TIMESTAMP,
+              kitchenUpdatedAt: TIMESTAMP,
+              notes: longNote,
+              items: [
+                {
+                  id: "mi-mob-long-1",
+                  menuItemId: "MENU-MOB-LONG-1",
+                  name: longItemName,
+                  quantity: 1,
+                  notes: longNote,
+                  addons: ["ExtraLongAddonTokenWithoutBreaks"],
+                  kitchenStatus: "READY",
+                },
+              ],
+            },
+          ],
+        };
+      }
+      if (url === "/waiter/customer-calls") {
+        return {
+          data: [
+            {
+              id: "call-mob-long-1",
+              tableCode: "GRAA2",
+              chairCode: "GRAA2",
+              tableLabel: "GRAA2",
+              requestType: "WAITER_CALL",
+              message: longCallMsg,
+              status: "OPEN",
+              createdAt: TIMESTAMP,
+            },
+          ],
+        };
+      }
+      if (url === "/menu/items/all") {
+        return {
+          data: [
+            {
+              id: "MENU-MOB-LONG-1",
+              categoryId: "cat-mains",
+              categoryName: "Main Course",
+              name: longItemName,
+              price: 320,
+              available: true,
+              veg: true,
+            },
+          ],
+        };
+      }
+      if (url === "/orders") {
+        const statusParam = (config?.params as { status?: string } | undefined)?.status;
+        if (statusParam === "CANCELLED") {
+          return { data: { content: [], totalPages: 1, totalElements: 0, number: 0, size: 100 } };
+        }
+        return {
+          data: {
+            content: [
+              {
+                id: "ord-mob-long-1",
+                orderNumber: "ORD-MOB202612229999",
+                orderType: "DINE_IN",
+                tableCode: "GRAA2",
+                chairCode: "GRAA2",
+                status: "CONFIRMED",
+                kitchenStatus: "READY",
+                paymentStatus: "UNPAID",
+                subtotal: 320,
+                taxTotal: 0,
+                discountTotal: 0,
+                grandTotal: 320,
+                paidAmount: 0,
+                balanceDue: 320,
+                items: [
+                  {
+                    id: "oi-mob-long-1",
+                    menuItemId: "MENU-MOB-LONG-1",
+                    name: longItemName,
+                    quantity: 1,
+                    unitPrice: 320,
+                    lineTotal: 320,
+                    cgst: 0,
+                    sgst: 0,
+                    vat: 0,
+                    discount: 0,
+                  },
+                ],
+                createdAt: TIMESTAMP,
+              },
+            ],
+            totalPages: 1,
+            totalElements: 1,
+            number: 0,
+            size: 100,
+          },
+        };
+      }
+      if (url.includes("/orders/ord-mob-long-1")) {
+        return {
+          data: {
+            id: "ord-mob-long-1",
+            orderNumber: "ORD-MOB202612229999",
+            orderType: "DINE_IN",
+            tableCode: "GRAA2",
+            chairCode: "GRAA2",
+            orderStatus: "CONFIRMED",
+            kitchenStatus: "READY",
+            paymentStatus: "UNPAID",
+            subtotal: 320,
+            taxTotal: 0,
+            discountTotal: 0,
+            grandTotal: 320,
+            paidAmount: 0,
+            balanceDue: 320,
+            items: [
+              {
+                id: "oi-mob-long-1",
+                menuItemId: "MENU-MOB-LONG-1",
+                name: longItemName,
+                quantity: 1,
+                unitPrice: 320,
+                lineTotal: 320,
+                cgst: 0,
+                sgst: 0,
+                vat: 0,
+                discount: 0,
+              },
+            ],
+            createdAt: TIMESTAMP,
+          },
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    render(<WaiterMobileFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    // 1. Mobile Ready screen containment
+    fireEvent.click(await screen.findByTestId("waiter-mobile-tab-ready"));
+    const readyCard = await screen.findByTestId("waiter-mobile-ready-card-tkt-mob-long-1");
+    expect(readyCard.className).toContain("overflow-hidden");
+    expect(within(readyCard).getByText(new RegExp(longItemName)).className).toContain("[overflow-wrap:anywhere]");
+
+    // 2. Mobile Calls screen containment
+    fireEvent.click(screen.getByTestId("waiter-mobile-tab-calls"));
+    const callCard = await screen.findByTestId("waiter-mobile-call-card-GRAA2");
+    expect(callCard.className).toContain("overflow-hidden");
+    expect(within(callCard).getByText(longCallMsg).className).toContain("[overflow-wrap:anywhere]");
+
+    // 3. Open chair -> Order details & Menu containment
+    fireEvent.click(within(callCard).getByRole("button", { name: "Open Chair" }));
+    const orderDetails = await screen.findByTestId("waiter-mobile-order-details");
+    const callBanner = await within(orderDetails).findByTestId("waiter-mobile-customer-waiting-banner");
+    expect(callBanner.className).toContain("overflow-hidden");
+    expect(within(callBanner).getByText(longCallMsg).className).toContain("[overflow-wrap:anywhere]");
+
+    const orderGroup = await within(orderDetails).findByTestId("waiter-mobile-order-group-ord-mob-long-1");
+    expect(orderGroup.className).toContain("overflow-hidden");
+    expect(within(orderGroup).getByText(new RegExp(longItemName)).className).toContain("[overflow-wrap:anywhere]");
+
+    fireEvent.click(within(orderDetails).getByTestId("waiter-mobile-add-items-btn"));
+    const menuCard = await screen.findByTestId("waiter-mobile-menu-card-MENU-MOB-LONG-1");
+    expect(menuCard.className).toContain("overflow-hidden");
+    expect(within(menuCard).getByRole("heading", { name: longItemName }).className).toContain("[overflow-wrap:anywhere]");
+  });
+
+  it("dismisses mobile cancel notification after waiter reads & navigates back while keeping Vacate Chair available", async () => {
+    const vacated: string[] = [];
+
+    vi.spyOn(apiClient, "get").mockImplementation(async (url, config) => {
+      if (url === "/chairs/live") {
+        return {
+          data: [
+            {
+              chairId: "ch-mob-can-1",
+              chairCode: "GRHA1",
+              active: true,
+              floorState: "FREE",
+              activeOrderId: null,
+              orderNumber: null,
+              orderSource: null,
+              kitchenStatus: null,
+              paymentStatus: null,
+              itemCount: 0,
+              grandTotal: 0,
+              balanceDue: 0,
+              updatedAt: TIMESTAMP,
+            },
+          ],
+        };
+      }
+      if (url === "/kitchen/orders" || url === "/waiter/customer-calls") {
+        return { data: [] };
+      }
+      if (url === "/orders" && (config?.params as { status?: string } | undefined)?.status === "CANCELLED") {
+        return {
+          data: {
+            content: [
+              {
+                id: "ord-mob-can-read-1",
+                orderNumber: "ORD-MOB-CAN-1",
+                chairCode: "GRHA1",
+                tableCode: "GRHA1",
+                orderSource: "WAITER",
+                status: "CANCELLED",
+                paymentStatus: "UNPAID",
+                kitchenStatus: "QUEUED",
+                subtotal: 180,
+                taxTotal: 10,
+                discountTotal: 0,
+                grandTotal: 190,
+                paidAmount: 0,
+                balanceDue: 0,
+                cancelReason: "Item unavailable",
+                updatedAt: new Date().toISOString(),
+                createdAt: new Date().toISOString(),
+                vacatedAt: null,
+                items: [],
+              },
+            ],
+            totalPages: 1,
+            totalElements: 1,
+            number: 0,
+            size: 100,
+          },
+        };
+      }
+      if (url === "/orders") {
+        return { data: { content: [], totalPages: 1 } };
+      }
+      return { data: [] };
+    });
+
+    vi.spyOn(apiClient, "post").mockImplementation(async (url) => {
+      if (url === "/chairs/GRHA1/vacate") {
+        vacated.push("GRHA1");
+        return { data: { chairCode: "GRHA1", status: "VACATED" } };
+      }
+      throw new Error(`Unexpected POST ${url}`);
+    });
+
+    render(<WaiterMobileFloorPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    const cancelledPill = await screen.findByTestId("waiter-mobile-chair-cancelled-pill-GRHA1");
+    expect(cancelledPill.textContent).toContain("Cancelled");
+
+    fireEvent.click(await screen.findByTestId("waiter-mobile-chair-card-GRHA1"));
+    const details = await screen.findByTestId("waiter-mobile-order-details");
+    expect(await within(details).findByTestId("waiter-chair-cancelled-banner")).toBeInTheDocument();
+    expect(within(details).getByTestId("waiter-mobile-vacate-btn")).toBeInTheDocument();
+
+    // Navigate back after reading -> banner is marked read
+    fireEvent.click(within(details).getByTestId("waiter-mobile-order-back-btn"));
+    await waitFor(() => {
+      expect(screen.queryByTestId("waiter-mobile-chair-cancelled-pill-GRHA1")).toBeNull();
+    });
+
+    // Reopen chair -> banner stays dismissed, Vacate Chair still works
+    fireEvent.click(await screen.findByTestId("waiter-mobile-chair-card-GRHA1"));
+    const secondDetails = await screen.findByTestId("waiter-mobile-order-details");
+    expect(within(secondDetails).queryByTestId("waiter-chair-cancelled-banner")).toBeNull();
+    fireEvent.click(await within(secondDetails).findByTestId("waiter-mobile-vacate-btn"));
+
+    await waitFor(() => {
+      expect(vacated).toEqual(["GRHA1"]);
+    });
+  });
 });

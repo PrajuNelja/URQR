@@ -51,7 +51,7 @@ function BasketItemThumb({
     <MenuItemImage
       name={name}
       imageUrl={imageUrl}
-      className="w-[56px] h-[56px] rounded-[10px] object-cover object-center shrink-0 border border-[#E6DEC8]"
+      className="w-[56px] h-[56px] rounded-[10px] object-contain object-center shrink-0 border border-[#E6DEC8]"
     />
   );
 }
@@ -164,23 +164,23 @@ export function WaiterMobileKotBasket({
                 return (
                   <article
                     key={itemId}
-                    className="w-full min-w-0 p-[12px] rounded-[12px] bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] shadow-2xs space-y-[10px]"
+                    className="w-full min-w-0 overflow-hidden p-[12px] rounded-[12px] bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] shadow-2xs space-y-[10px]"
                   >
                     {/* Top Row: Thumbnail + Name + Line Total */}
                     <div className="flex items-start justify-between gap-[10px] min-w-0">
-                      <div className="flex items-center gap-[10px] min-w-0 flex-1">
+                      <div className="flex items-start gap-[10px] min-w-0 flex-1">
                         <BasketItemThumb name={item.name} imageUrl={item.imageUrl} />
                         <div className="min-w-0 flex-1">
-                          <h3 className="text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] truncate leading-snug">
+                          <h3 className="text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug line-clamp-2 break-words [overflow-wrap:anywhere]">
                             {item.name}
                           </h3>
                           {addonSummary ? (
-                            <p className="text-[11px] text-[#8A5634] dark:text-[#E6D8C8] truncate mt-0.5">
+                            <p className="text-[11px] text-[#8A5634] dark:text-[#E6D8C8] mt-0.5 break-words [overflow-wrap:anywhere]">
                               + {addonSummary}
                             </p>
                           ) : null}
                           {savedNote ? (
-                            <p className="text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] truncate">
+                            <p className="text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] break-words [overflow-wrap:anywhere]">
                               &ldquo;{savedNote}&rdquo;
                             </p>
                           ) : null}

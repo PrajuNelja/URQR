@@ -140,7 +140,7 @@ class AuthControllerTest {
                 () -> controller.login(new AuthController.LoginRequest(username, password)));
 
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
-        assertEquals("Invalid credentials", ex.getReason());
+        assertEquals("Username or password is invalid.", ex.getReason());
     }
 
     @Test

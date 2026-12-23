@@ -3,6 +3,7 @@ import {
   LogOut,
   Menu,
   RefreshCw,
+  UserRound,
   Volume2,
   VolumeX,
   WifiOff,
@@ -12,7 +13,6 @@ import { KITCHEN_STATION_OPTIONS, type KitchenStation } from "../Hooks/kitchenTy
 
 export interface KitchenPosHeaderProps {
   hotelName: string;
-  username: string;
   role: string;
   activeScreen: "kitchen" | "menu";
   station: KitchenStation;
@@ -22,6 +22,7 @@ export interface KitchenPosHeaderProps {
   onScreenChange: (screen: "kitchen" | "menu") => void;
   onToggleSound: () => void;
   onRefresh: () => void;
+  onOpenProfile: () => void;
   onLogout: () => void;
 }
 
@@ -34,7 +35,6 @@ function getStationLabel(station: KitchenStation): string {
 
 export function KitchenPosHeader({
   hotelName,
-  username,
   role,
   activeScreen,
   station,
@@ -44,6 +44,7 @@ export function KitchenPosHeader({
   onScreenChange,
   onToggleSound,
   onRefresh,
+  onOpenProfile,
   onLogout,
 }: KitchenPosHeaderProps) {
   const [clock, setClock] = useState(() => new Date());
@@ -67,22 +68,6 @@ export function KitchenPosHeader({
       .join("")
       .toUpperCase() || "UR";
 
-  const cleanUser = (username || "Kitchen Staff")
-    .split("@")[0]
-    .replace(/[._-]+/g, " ")
-    .trim();
-  const displayName =
-    cleanUser.replace(/\b\w/g, (letter) => letter.toUpperCase()) ||
-    "Kitchen Staff";
-  const initials =
-    displayName
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((part) => part[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase() || "CK";
-  const displayRole = role.replace(/^ROLE_/i, "").toUpperCase() || "COOK";
   const timeLabel = clock.toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
@@ -162,13 +147,16 @@ export function KitchenPosHeader({
           </button>
         </div>
 
-        <div className="user-profile">
-          <span className="user-avatar">{initials}</span>
-          <span className="user-copy">
-            <strong>{displayName}</strong>
-            <small>{displayRole} · ACTIVE</small>
-          </span>
-        </div>
+        <button
+          className="profile-button"
+          type="button"
+          onClick={onOpenProfile}
+          aria-haspopup="dialog"
+          aria-label={`Open ${role.replace(/^ROLE_/i, "").toLowerCase() || "cook"} profile`}
+          title="View profile"
+        >
+          <UserRound size={19} strokeWidth={2} aria-hidden="true" />
+        </button>
 
         <button
           className="logout-button"

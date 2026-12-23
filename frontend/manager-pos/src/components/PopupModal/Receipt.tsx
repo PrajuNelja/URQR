@@ -1,6 +1,10 @@
 // src/components/PopupModal/Receipt.tsx
 import type { ReceiptProps } from "./PopupModal.types";
-import { buildReceiptBarcodePayload } from "./receiptBarcode";
+import {
+  buildReceiptBarcodePayload,
+  formatReceiptOrderNumberToken,
+  formatReceiptOrderType,
+} from "./receiptBarcode";
 import { ReceiptBarcode } from "./ReceiptBarcodeSvg";
 
 const formatMoney = (n: number) =>
@@ -58,6 +62,11 @@ export const Receipt = ({
     return `${label} (${pct}%)`;
   };
   const resolvedBillNo = billNumber?.trim() || orderId;
+  const formattedOrderType = formatReceiptOrderType(orderTypeLabel, chairCode);
+  const displayOrderTokens =
+    orderNumbers && orderNumbers.length > 0
+      ? orderNumbers.map(formatReceiptOrderNumberToken).filter(Boolean)
+      : [formatReceiptOrderNumberToken(orderId)].filter(Boolean);
   const resolvedOrderNos =
     orderNumbers && orderNumbers.length > 0
       ? orderNumbers.map((num) => (num.startsWith("#") ? num : `#${num}`)).join(", ")
@@ -94,8 +103,11 @@ export const Receipt = ({
 
   return (
     <div className={`w-full flex justify-center ${className}`.trim()}>
-      {/* PAPER CONTAINER: Pure white, no extra shadows or borders to match the reference perfectly */}
-      <div className="bg-white text-[#111827] w-full max-w-[400px] p-6 font-mono text-[12.5px] leading-[1.45]">
+      {/* PAPER CONTAINER: Pure white, explicit light ink & mono font across browsers */}
+      <div
+        className="urqr-receipt-paper bg-white text-[#111827] w-full max-w-[400px] p-5 sm:p-6 print:p-1 font-mono text-[12px] leading-[1.45]"
+        style={{ backgroundColor: "#ffffff", color: "#111827" }}
+      >
         
         {/* --- HEADER --- */}
         <div className="text-center">
@@ -114,7 +126,7 @@ export const Receipt = ({
             <span>{business.receiptHeader?.trim() || "GOOD FOOD. GREAT MEMORIES."}</span>
             <span className="h-px w-[18px] bg-[#9ca3af] shrink-0"></span>
           </div>
-          <div className="text-[#4b5563] dark:text-[#C8B9A6] mb-1.5">
+          <div className="text-[#4b5563] mb-1.5">
             {business.address ? (
               <>
                 {business.address}
@@ -136,26 +148,43 @@ export const Receipt = ({
         <div className="border-t border-dashed border-[#9ca3af] my-2.5"></div>
 
         {/* --- META --- */}
-        <div className="flex flex-col gap-0.5 my-2">
-          <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-            <span className="font-semibold">Bill No.</span><span>:</span><span className="text-right tabular-nums break-all">{resolvedBillNo}</span>
+        <div className="flex flex-col gap-0.5 my-2 text-[11.5px] sm:text-[12px]">
+          <div className="grid grid-cols-[78px_8px_minmax(0,1fr)] gap-x-1 items-baseline">
+            <span className="font-semibold whitespace-nowrap">Bill No.</span>
+            <span className="text-center">:</span>
+            <span className="text-right tabular-nums whitespace-nowrap">{resolvedBillNo}</span>
           </div>
-          <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-            <span className="font-semibold">Date</span><span>:</span><span className="text-right tabular-nums">{date}</span>
+          <div className="grid grid-cols-[78px_8px_minmax(0,1fr)] gap-x-1 items-baseline">
+            <span className="font-semibold whitespace-nowrap">Date</span>
+            <span className="text-center">:</span>
+            <span className="text-right tabular-nums whitespace-nowrap">{date}</span>
           </div>
-          <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-            <span className="font-semibold">Time</span><span>:</span><span className="text-right tabular-nums">{time}</span>
+          <div className="grid grid-cols-[78px_8px_minmax(0,1fr)] gap-x-1 items-baseline">
+            <span className="font-semibold whitespace-nowrap">Time</span>
+            <span className="text-center">:</span>
+            <span className="text-right tabular-nums whitespace-nowrap">{time}</span>
           </div>
-          <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-            <span className="font-semibold">Order Type</span><span>:</span><span className="text-right tabular-nums">{orderTypeLabel}</span>
+          <div className="grid grid-cols-[78px_8px_minmax(0,1fr)] gap-x-1 items-baseline">
+            <span className="font-semibold whitespace-nowrap">Order Type</span>
+            <span className="text-center">:</span>
+            <span className="text-right tabular-nums whitespace-nowrap">{formattedOrderType}</span>
           </div>
-          {chairCode && (
-            <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-              <span className="font-semibold">Chair / Table</span><span>:</span><span className="text-right tabular-nums">{chairCode}</span>
-            </div>
-          )}
-          <div className="grid grid-cols-[96px_12px_1fr] items-baseline">
-            <span className="font-semibold">Order No.</span><span>:</span><span className="text-right tabular-nums font-bold break-words">{resolvedOrderNos}</span>
+          <div className="grid grid-cols-[78px_8px_minmax(0,1fr)] gap-x-1 items-baseline">
+            <span className="font-semibold whitespace-nowrap">Order No.</span>
+            <span className="text-center">:</span>
+            <span className="text-right tabular-nums font-bold">
+              {displayOrderTokens.length <= 1 ? (
+                <span className="whitespace-nowrap">{displayOrderTokens[0] ?? resolvedOrderNos}</span>
+              ) : (
+                <span className="inline-flex flex-wrap justify-end gap-x-1">
+                  {displayOrderTokens.map((token, idx) => (
+                    <span key={`${token}-${idx}`} className="whitespace-nowrap">
+                      {idx < displayOrderTokens.length - 1 ? `${token}, ` : token}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </span>
           </div>
         </div>
 
@@ -168,7 +197,7 @@ export const Receipt = ({
         <div className="border-t border-dashed border-[#9ca3af] my-2.5"></div>
 
         {/* --- ITEMS TABLE --- */}
-        <div className="grid grid-cols-[1fr_28px_64px_66px] gap-1 font-bold pb-1 border-b-[1.5px] border-current mb-1">
+        <div className="grid grid-cols-[minmax(0,1fr)_32px_68px_72px] gap-1.5 font-bold pb-1 border-b-[1.5px] border-current mb-1">
           <span>ITEM</span>
           <span className="text-right">QTY</span>
           <span className="text-right">UNIT</span>
@@ -177,7 +206,7 @@ export const Receipt = ({
 
         <div className="flex flex-col">
           {items.map((item, i) => (
-            <div key={i} className="grid grid-cols-[1fr_28px_64px_66px] gap-1 py-1.5 border-b border-dashed border-[#d1d5db] items-start last:border-0 tabular-nums">
+            <div key={i} className="grid grid-cols-[minmax(0,1fr)_32px_68px_72px] gap-1.5 py-1.5 border-b border-dashed border-[#d1d5db] items-start last:border-0 tabular-nums">
               <span className="line-clamp-2 overflow-hidden break-words">
                 {i + 1}. {item.name}
               </span>

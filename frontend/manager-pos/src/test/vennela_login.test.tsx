@@ -68,7 +68,7 @@ describe("Vennela Day 2/4: Screen 1 (ManagerLogin) Component & Accessibility Sui
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enter your username\./i)).toBeDefined();
+      expect(screen.getByText(/Enter your username or email \(2–254 characters\)\./i)).toBeDefined();
     });
   });
 
@@ -123,7 +123,7 @@ describe("Vennela Day 2/4: Screen 1 (ManagerLogin) Component & Accessibility Sui
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Unable to sign in\. Check your credentials and try again\./i)
+        screen.getByText(/Username or password is invalid\. Please check and try again\./i)
       ).toBeDefined();
     });
     // Verifies password field is cleared on auth failure

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { useNotification } from "../../../components/Notification/useNotification";
 import { useAuthStore } from "../../../lib/authStore";
 import type { OrderCreatedEvent } from "../../../lib/centrifugo/centrifugoStore";
 import { useCentrifugo } from "../../Table_Management/Hooks/useCentrifugo";
@@ -30,7 +29,6 @@ const FLOOR_EVENTS = new Set([
 export function useFloorRealtime(enabled = true) {
   const queryClient = useQueryClient();
   const tenantId = useAuthStore((state) => state.tenantId);
-  const notification = useNotification();
   const hasConnectedRef = useRef(false);
   const missedConnectionRef = useRef(false);
 
@@ -49,18 +47,8 @@ export function useFloorRealtime(enabled = true) {
       if (!eventType || !FLOOR_EVENTS.has(eventType)) return;
 
       void invalidateFloorQueries();
-
-      const isReadyTransition =
-        (eventType === "kitchen.status_changed" ||
-          eventType === "order.kitchen_status_changed") &&
-        event.kitchenStatus?.trim().toUpperCase() === "READY";
-      if (isReadyTransition) {
-        notification.info(
-          `Order #${event.orderNumber || event.orderId} is ready to serve.`,
-        );
-      }
     },
-    [invalidateFloorQueries, notification],
+    [invalidateFloorQueries],
   );
 
   const realtime = useCentrifugo({ enabled, onOrder: handleOrder });

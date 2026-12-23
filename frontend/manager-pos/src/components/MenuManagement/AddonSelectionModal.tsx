@@ -228,19 +228,25 @@ export function AddonSelectionModal({
         <header className="relative isolate shrink-0 overflow-hidden px-6 pt-5 pb-4">
           <div
             className="pointer-events-none absolute right-0 top-0 h-full w-[48%] overflow-hidden"
-            style={{
-              WebkitMaskImage:
-                "linear-gradient(135deg, transparent 10%, rgba(0,0,0,0.45) 45%, rgba(0,0,0,1) 82%)",
-              maskImage:
-                "linear-gradient(135deg, transparent 10%, rgba(0,0,0,0.45) 45%, rgba(0,0,0,1) 82%)",
-            }}
+            style={
+              imageUrl?.trim()
+                ? {
+                    WebkitMaskImage:
+                      "linear-gradient(135deg, transparent 10%, rgba(0,0,0,0.45) 45%, rgba(0,0,0,1) 82%)",
+                    maskImage:
+                      "linear-gradient(135deg, transparent 10%, rgba(0,0,0,0.45) 45%, rgba(0,0,0,1) 82%)",
+                  }
+                : undefined
+            }
           >
             <MenuItemImage
               name={itemName}
               imageUrl={imageUrl}
-              className="h-full w-full object-cover object-center opacity-85"
+              className="h-full w-full object-contain object-center opacity-85"
             />
-            <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[#FFF8EC] via-[#FFF8EC]/60 to-transparent" />
+            {imageUrl?.trim() ? (
+              <div className="absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-[#FFF8EC] via-[#FFF8EC]/60 to-transparent" />
+            ) : null}
           </div>
 
           <button
@@ -253,7 +259,7 @@ export function AddonSelectionModal({
             <X size={18} strokeWidth={2.5} aria-hidden="true" />
           </button>
 
-          <div className="relative z-10 w-[78%] space-y-2.5">
+          <div className="relative z-10 w-[78%] min-w-0 space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
               {typeof isVeg === "boolean" && (
                 <span
@@ -279,7 +285,7 @@ export function AddonSelectionModal({
               ) : null}
             </div>
 
-            <h2 className="text-lg sm:text-xl font-extrabold leading-snug tracking-tight text-[#261D16]">
+            <h2 className="text-lg sm:text-xl font-extrabold leading-snug tracking-tight text-[#261D16] break-words [overflow-wrap:anywhere]">
               {itemName}
             </h2>
 
@@ -346,7 +352,7 @@ export function AddonSelectionModal({
                           {checked ? <Check size={14} strokeWidth={3} aria-hidden="true" /> : null}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-semibold text-[#261D16] leading-snug break-words">
+                          <span className="block text-sm font-semibold text-[#261D16] leading-snug break-words [overflow-wrap:anywhere]">
                             {addon.name}
                           </span>
                           <span className="block text-xs font-mono font-semibold text-[#92501F] tabular-nums mt-0.5">

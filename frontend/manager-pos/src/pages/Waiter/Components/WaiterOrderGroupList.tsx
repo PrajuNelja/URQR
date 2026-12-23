@@ -1,5 +1,10 @@
+import { AlertTriangle, X } from "lucide-react";
 import type { KitchenStatus } from "../../Kitchen/Hooks/kitchenTypes";
-import type { WaiterKitchenTicket } from "../Types/waiterTablet.types";
+import { formatInr } from "../../Table_Management/Types/Orders";
+import type {
+  WaiterChairCancellationNotice,
+  WaiterKitchenTicket,
+} from "../Types/waiterTablet.types";
 
 export interface WaiterOrderGroupItem {
   orderId: string;
@@ -74,7 +79,7 @@ export function WaiterOrderGroupList({
           <section
             key={group.orderId || `${group.orderNumber}-${groupIndex}`}
             data-testid={`${isMobile ? "waiter-mobile" : "waiter"}-order-group-${group.orderId}`}
-            className={`rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] p-3 space-y-2 min-w-0 ${
+            className={`rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] p-3 space-y-2 min-w-0 overflow-hidden ${
               isMobile
                 ? "bg-[#FFFDF9] dark:bg-[#251D17] shadow-2xs"
                 : "bg-[#FAF3E6]/80 dark:bg-[#2E241C]/80"
@@ -163,19 +168,19 @@ export function WaiterOrderGroupList({
                     return (
                       <li
                         key={group.key}
-                        className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 lg:py-2.5 text-xs lg:text-sm xl:text-[15px] 2xl:text-base border border-[#E6DEC8]/70 dark:border-[#43352A]/70 min-w-0 ${
+                        className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 lg:py-2.5 text-xs lg:text-sm xl:text-[15px] 2xl:text-base border border-[#E6DEC8]/70 dark:border-[#43352A]/70 min-w-0 overflow-hidden ${
                           isMobile
                             ? "flex-wrap bg-[#FAF3E6] dark:bg-[#2E241C]"
                             : "flex-nowrap bg-[#FFFDF9] dark:bg-[#251D17]"
                         }`}
                       >
                         <div
-                          className={`min-w-0 flex-1 leading-snug break-words ${
+                          className={`min-w-0 flex-1 leading-snug break-words [overflow-wrap:anywhere] ${
                             isMobile ? "basis-[140px]" : ""
                           }`}
                         >
                           <span
-                            className={`block font-extrabold ${
+                            className={`block font-extrabold break-words [overflow-wrap:anywhere] ${
                               group.itemStatus === "SERVED"
                                 ? "text-[#78695B] dark:text-[#BFAEA0]"
                                 : "text-[#2B1F17] dark:text-[#F5EEE0]"
@@ -184,12 +189,12 @@ export function WaiterOrderGroupList({
                             {group.quantity}× {group.name}
                           </span>
                           {formattedAddons.length > 0 && (
-                            <span className="mt-0.5 block text-[11px] font-semibold text-[#8A5634] dark:text-[#E5B887]">
+                            <span className="mt-0.5 block text-[11px] font-semibold text-[#8A5634] dark:text-[#E5B887] break-words [overflow-wrap:anywhere]">
                               + {formattedAddons.join(", ")}
                             </span>
                           )}
                           {group.notes?.trim() && (
-                            <span className="mt-0.5 block text-[11px] italic text-[#78695B] dark:text-[#BFAEA0]">
+                            <span className="mt-0.5 block text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] break-words [overflow-wrap:anywhere]">
                               Note: {group.notes.trim()}
                             </span>
                           )}
@@ -235,6 +240,78 @@ export function WaiterOrderGroupList({
           </section>
         );
       })}
+    </div>
+  );
+}
+
+export function WaiterChairCancellationBanner({
+  cancellations,
+  onDismiss,
+  variant = "tablet",
+}: {
+  cancellations: WaiterChairCancellationNotice[];
+  onDismiss?: (orderId: string) => void;
+  variant?: "tablet" | "mobile";
+}) {
+  if (!cancellations || cancellations.length === 0) {
+    return null;
+  }
+  const isMobile = variant === "mobile";
+
+  return (
+    <div
+      data-testid="waiter-chair-cancelled-banner"
+      role="alert"
+      aria-live="polite"
+      className={
+        isMobile
+          ? "shrink-0 bg-[#FEF2F2] dark:bg-[#3A1E1E] border-b border-[#FECACA] dark:border-[#7F1D1D] px-3.5 py-2.5 space-y-2 min-w-0"
+          : "shrink-0 mx-4 sm:mx-5 mt-3.5 space-y-2 min-w-0"
+      }
+    >
+      {cancellations.map((notice) => (
+        <div
+          key={notice.orderId}
+          data-testid={`waiter-chair-cancelled-notice-${notice.orderId}`}
+          className={
+            isMobile
+              ? "max-w-2xl mx-auto rounded-xl border border-[#FCA5A5] dark:border-[#991B1B] bg-[#FFFDF9] dark:bg-[#2A1515] px-3 py-2.5 flex flex-wrap items-start justify-between gap-2.5 shadow-2xs min-w-0 overflow-hidden"
+              : "rounded-2xl border border-[#FCA5A5] dark:border-[#991B1B] bg-[#FEF2F2] dark:bg-[#3A1E1E] p-3.5 flex flex-wrap items-start justify-between gap-2.5 min-w-0 overflow-hidden"
+          }
+        >
+          <div className="flex items-start gap-2.5 min-w-0 flex-1 basis-[180px]">
+            <span className="w-8 h-8 rounded-xl bg-[#B91C1C] text-[#FFFDF9] flex items-center justify-center shrink-0">
+              <AlertTriangle size={16} aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-extrabold text-[#991B1B] dark:text-[#FECACA] leading-snug break-words [overflow-wrap:anywhere]">
+                Order #{notice.orderNumber} Cancelled by Manager
+              </p>
+              {notice.cancelledAmount > 0 && (
+                <p className="text-[11px] font-bold text-[#B91C1C] dark:text-[#FCA5A5] mt-0.5 tabular-nums">
+                  {formatInr(notice.cancelledAmount)} removed from chair bill
+                </p>
+              )}
+              {notice.reason && (
+                <p className="text-[11px] font-semibold text-[#5C3D26] dark:text-[#F5EEE0] mt-0.5 break-words [overflow-wrap:anywhere]">
+                  Reason: {notice.reason}
+                </p>
+              )}
+            </div>
+          </div>
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={() => onDismiss(notice.orderId)}
+              aria-label={`Dismiss cancellation notice for ${notice.orderNumber}`}
+              className="px-2.5 py-1.5 rounded-lg border border-[#FCA5A5] bg-[#FFFDF9] hover:bg-[#FEE2E2] text-[11px] font-bold text-[#991B1B] cursor-pointer shrink-0 inline-flex items-center gap-1"
+            >
+              <X size={12} aria-hidden="true" />
+              <span>Dismiss</span>
+            </button>
+          )}
+        </div>
+      ))}
     </div>
   );
 }

@@ -22,7 +22,11 @@ import {
 } from "../Config/WaiterTabletFloorStatusConfig";
 import { WAITER_THEME } from "../Config/WaiterTabletThemeConfig";
 import { useWaiterTabletFloorData } from "../Hooks/useWaiterTabletFloorData";
-import { WAITER_LIVE_TABLES_KEY } from "../Services/WaiterTabletApi";
+import {
+  WAITER_LIVE_TABLES_KEY,
+  WAITER_TABLE_ORDERS_KEY,
+} from "../Services/WaiterTabletApi";
+import { writeWaiterOfflineCache } from "../Services/WaiterOfflineCache";
 import { parseBillSettlementMode } from "../Services/WaiterTabletApiHelpers";
 import type {
   FloorFilterTab,
@@ -123,8 +127,22 @@ export function WaiterFloorPage({
     onToast: setToastMessage,
   });
 
+  const normalizedRole = (authUser?.role ?? "").trim().toUpperCase();
+  const canVacateRole =
+    normalizedRole === "MANAGER" ||
+    normalizedRole === "ROLE_MANAGER" ||
+    normalizedRole === "WAITER" ||
+    normalizedRole === "ROLE_WAITER";
+
   const handleVacateTable = useCallback(
     async (tableCode: string) => {
+      if (!canVacateRole) {
+        setToastMessage({
+          kind: "error",
+          text: "Only Manager or Waiter can vacate chairs.",
+        });
+        return;
+      }
       if (!isOnline) {
         setToastMessage({
           kind: "error",
@@ -186,14 +204,21 @@ export function WaiterFloorPage({
         saveTableChairMap(tenantId, next);
         return next;
       });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY }),
-        queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
-      ]);
+      queryClient.setQueryData([...WAITER_TABLE_ORDERS_KEY, tableCode], []);
+      writeWaiterOfflineCache(tenantId, { tableOrders: { [tableCode]: [] } });
+      floorData.dismissChairCancellationsForChair(tableCode);
       setSelectedTableCode(null);
       setToastMessage({ kind: "success", text: `Chair ${tableCode} vacated.` });
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY }),
+        queryClient.invalidateQueries({
+          queryKey: ["waiter", "cancelled-orders"],
+        }),
+      ]);
     },
-    [floorData.liveTables, isOnline, queryClient, tenantId],
+    [canVacateRole, floorData, isOnline, queryClient, tenantId],
   );
 
   const handleAttendCall = useCallback(
@@ -271,12 +296,14 @@ export function WaiterFloorPage({
                 : "bg-[#FEF6E7] border-[#F3D9A4] text-[#92400E]"
             }`}
           >
-            <span>{toastMessage.text}</span>
+            <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+              {toastMessage.text}
+            </span>
             <button
               type="button"
               onClick={() => setToastMessage(null)}
               aria-label="Dismiss notification"
-              className="p-1 rounded hover:bg-black/5 cursor-pointer"
+              className="p-1 rounded hover:bg-black/5 cursor-pointer shrink-0"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -296,20 +323,30 @@ export function WaiterFloorPage({
             table={selectedTable}
             liveTables={floorData.liveTables}
             occupiedChairs={
-              resolveTableChairConfig(
-                selectedTable.tableCode,
-                selectedTable.floorState,
-                chairMap,
-              ).occupiedChairs
+              selectedTable.floorState === "FREE"
+                ? 0
+                : resolveTableChairConfig(
+                    selectedTable.tableCode,
+                    selectedTable.floorState,
+                    chairMap,
+                  ).occupiedChairs
             }
             activeCall={
               floorData.callsByTableCode.get(selectedTable.tableCode) ?? null
             }
+            chairCancellations={
+              floorData.cancellationsByChairCode.get(selectedTable.tableCode) ??
+              []
+            }
+            hasUnvacatedCancel={floorData.unvacatedCancelledChairCodes.has(
+              selectedTable.tableCode.trim().toUpperCase(),
+            )}
+            onDismissCancellation={floorData.dismissChairCancellation}
             onClose={() => {
               setSelectedTableCode(null);
               setAutoOpenPaymentMode(null);
             }}
-            onVacateTable={handleVacateTable}
+            onVacateTable={canVacateRole ? handleVacateTable : undefined}
             onAttendCall={handleAttendCall}
             autoOpenPaymentMode={autoOpenPaymentMode}
             onAutoOpenPaymentHandled={() => setAutoOpenPaymentMode(null)}
@@ -326,6 +363,7 @@ export function WaiterFloorPage({
             filteredTables={floorData.filteredTables}
             selectedTableCode={selectedTableCode}
             callsByTableCode={floorData.callsByTableCode}
+            cancellationsByChairCode={floorData.cancellationsByChairCode}
             isPending={isOnline && floorData.liveTablesQuery.isPending}
             isError={isOnline && floorData.liveTablesQuery.isError}
             error={floorData.liveTablesQuery.error}

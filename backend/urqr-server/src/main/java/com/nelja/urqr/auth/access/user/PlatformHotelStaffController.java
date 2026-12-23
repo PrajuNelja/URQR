@@ -102,7 +102,7 @@ public class PlatformHotelStaffController {
     public record CreatePlatformStaffUserRequest(
             @NotBlank @jakarta.validation.constraints.Email @Size(max = 254)
             @Schema(description = "Email address used as the globally unique staff login username") String username,
-            @NotBlank @Size(min = 12, max = 72) String password,
+            @NotBlank @Size(min = 8, max = 72) String password,
             @NotNull @Schema(description = "Only Manager and Cashier are provisionable here") ProvisionableStaffRole role) { }
 
     public enum ProvisionableStaffRole {

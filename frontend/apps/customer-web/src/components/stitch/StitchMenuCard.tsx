@@ -33,10 +33,9 @@ export function StitchMenuCard({
       }`}
     >
       <div className="flex w-full flex-col gap-2 text-left">
-        <div className="relative h-24 w-full overflow-hidden rounded-[10px] border border-[var(--urqr-border)]/60 bg-[var(--urqr-surface-alt)]">
+        <div className="relative h-24 w-full overflow-hidden rounded-[10px] border border-[var(--urqr-border)]/60">
           <StitchDishThumb
             name={item.name}
-            veg={item.veg}
             imageUrl={item.imageUrl}
             className="h-full w-full"
           />

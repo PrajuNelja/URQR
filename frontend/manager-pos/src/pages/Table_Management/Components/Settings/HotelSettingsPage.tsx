@@ -272,27 +272,45 @@ function HotelSettingsForm({
                   <label className="flex flex-col gap-[6px] text-[12px] font-semibold text-[#5C3D26]">
                     <span>CGST (%)</span>
                     <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      max="28"
+                      type="text"
+                      inputMode="decimal"
                       data-testid="hotel-cgst-input"
                       value={cgstRate}
-                      onChange={(e) => setCgstRate(e.target.value)}
-                      className="h-[42px] px-[14px] rounded-[12px] border border-[#E4D8C3] bg-white text-[14px] text-[#3B2A1E] outline-none focus:border-[#8B5E3C] focus:ring-2 focus:ring-[#8B5E3C]/15"
+                      placeholder="0"
+                      onFocus={() => {
+                        if (/^0+(?:\.0+)?$/.test(cgstRate.trim())) {
+                          setCgstRate("");
+                        }
+                      }}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === "" || /^\d*(?:\.\d{0,2})?$/.test(val)) {
+                          setCgstRate(val);
+                        }
+                      }}
+                      className="h-[42px] px-[14px] rounded-[12px] border border-[#E4D8C3] bg-white text-[14px] text-[#3B2A1E] focus:placeholder:text-transparent outline-none focus:border-[#8B5E3C] focus:ring-2 focus:ring-[#8B5E3C]/15"
                     />
                   </label>
                   <label className="flex flex-col gap-[6px] text-[12px] font-semibold text-[#5C3D26]">
                     <span>SGST (%)</span>
                     <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      max="28"
+                      type="text"
+                      inputMode="decimal"
                       data-testid="hotel-sgst-input"
                       value={sgstRate}
-                      onChange={(e) => setSgstRate(e.target.value)}
-                      className="h-[42px] px-[14px] rounded-[12px] border border-[#E4D8C3] bg-white text-[14px] text-[#3B2A1E] outline-none focus:border-[#8B5E3C] focus:ring-2 focus:ring-[#8B5E3C]/15"
+                      placeholder="0"
+                      onFocus={() => {
+                        if (/^0+(?:\.0+)?$/.test(sgstRate.trim())) {
+                          setSgstRate("");
+                        }
+                      }}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === "" || /^\d*(?:\.\d{0,2})?$/.test(val)) {
+                          setSgstRate(val);
+                        }
+                      }}
+                      className="h-[42px] px-[14px] rounded-[12px] border border-[#E4D8C3] bg-white text-[14px] text-[#3B2A1E] focus:placeholder:text-transparent outline-none focus:border-[#8B5E3C] focus:ring-2 focus:ring-[#8B5E3C]/15"
                     />
                   </label>
                 </div>
@@ -302,14 +320,23 @@ function HotelSettingsForm({
                 <label className="flex flex-col gap-[6px] text-[12px] font-semibold text-[#5C3D26]">
                   <span>VAT (%)</span>
                   <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="28"
+                    type="text"
+                    inputMode="decimal"
                     data-testid="hotel-vat-input"
                     value={vatRate}
-                    onChange={(e) => setVatRate(e.target.value)}
-                    className="h-[42px] px-[14px] rounded-[12px] border border-[#E4D8C3] bg-white text-[14px] text-[#3B2A1E] outline-none focus:border-[#8B5E3C] focus:ring-2 focus:ring-[#8B5E3C]/15"
+                    placeholder="0"
+                    onFocus={() => {
+                      if (/^0+(?:\.0+)?$/.test(vatRate.trim())) {
+                        setVatRate("");
+                      }
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === "" || /^\d*(?:\.\d{0,2})?$/.test(val)) {
+                        setVatRate(val);
+                      }
+                    }}
+                    className="h-[42px] px-[14px] rounded-[12px] border border-[#E4D8C3] bg-white text-[14px] text-[#3B2A1E] focus:placeholder:text-transparent outline-none focus:border-[#8B5E3C] focus:ring-2 focus:ring-[#8B5E3C]/15"
                   />
                 </label>
               </div>

@@ -8,8 +8,8 @@ export const CUSTOMER_RETRY_MAX_DELAY_MS = 8000;
 const NON_RETRYABLE_STATUSES = new Set([400, 401, 403, 404, 409, 422]);
 
 export const customerQueryKeys = {
-  menu: (hotelCode: string, tableCode: string) =>
-    ["customer", "menu", hotelCode, tableCode] as const,
+  menu: (hotelCode: string, tableCode: string, qrToken?: string | null) =>
+    ["customer", "menu", hotelCode, tableCode, qrToken?.trim() ?? ""] as const,
   order: (orderId: string, trackingToken: string) =>
     ["customer", "order", orderId, trackingToken] as const,
 };

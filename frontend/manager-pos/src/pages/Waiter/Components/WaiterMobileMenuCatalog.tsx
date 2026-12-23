@@ -94,17 +94,12 @@ function MenuDishVisual({
   imageUrl?: string | null;
   isVeg: boolean;
 }) {
-  const showPhoto = Boolean(imageUrl?.trim());
-
   return (
-    <div
-      className="relative w-[92px] h-[92px] rounded-[12px] overflow-hidden shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
-      style={showPhoto ? undefined : { backgroundColor: "#F4EBDA" }}
-    >
+    <div className="relative w-[92px] h-[92px] rounded-[12px] overflow-hidden shrink-0 border border-[#E6DEC8] dark:border-[#43352A]">
       <MenuItemImage
         name={name}
         imageUrl={imageUrl}
-        className="w-full h-full object-cover object-center"
+        className="w-full h-full object-contain object-center"
       />
       <span
         aria-label={isVeg ? "Veg" : "Non-Veg"}
@@ -388,7 +383,7 @@ export function WaiterMobileMenuCatalog({
         ) : (
           <div
             data-testid="waiter-mobile-menu-list"
-            className="grid grid-cols-1 gap-[12px]"
+            className="grid grid-cols-1 gap-[12px] min-w-0"
           >
             {filteredItems.map((item) => {
               const qty = draftQtyByItemId[item.id] ?? 0;
@@ -404,7 +399,7 @@ export function WaiterMobileMenuCatalog({
                 <div
                   key={item.id}
                   data-testid={`waiter-mobile-menu-card-${item.id}`}
-                  className={`rounded-[12px] border p-[12px] flex items-stretch gap-[12px] min-w-0 shadow-2xs transition ${
+                  className={`rounded-[12px] border p-[12px] flex items-stretch gap-[12px] min-w-0 overflow-hidden shadow-2xs transition ${
                     qty > 0
                       ? "bg-[#FFFDF9] dark:bg-[#2E241C] border-[#8A5634] ring-1 ring-[#8A5634]/20"
                       : "bg-[#FFFDF9] dark:bg-[#251D17] border-[#E6DEC8] dark:border-[#43352A]"
@@ -418,19 +413,19 @@ export function WaiterMobileMenuCatalog({
 
                   <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
                     <div className="min-w-0">
-                      <h3 className="text-sm sm:text-base font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] line-clamp-2 leading-snug">
+                      <h3 className="text-sm sm:text-base font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] line-clamp-2 leading-snug break-words [overflow-wrap:anywhere]">
                         {item.name}
                       </h3>
                       <p className="text-[11px] font-semibold text-[#78695B] dark:text-[#BFAEA0] truncate mt-0.5">
                         {item.categoryName ?? "Dish"}
                       </p>
                       {addonSummary ? (
-                        <p className="text-[11px] font-semibold text-[#8A5634] dark:text-[#E6D8C8] truncate mt-0.5">
+                        <p className="text-[11px] font-semibold text-[#8A5634] dark:text-[#E6D8C8] mt-0.5 break-words [overflow-wrap:anywhere]">
                           + {addonSummary}
                         </p>
                       ) : null}
                       {savedNote ? (
-                        <p className="text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] truncate">
+                        <p className="text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] break-words [overflow-wrap:anywhere]">
                           &ldquo;{savedNote}&rdquo;
                         </p>
                       ) : null}

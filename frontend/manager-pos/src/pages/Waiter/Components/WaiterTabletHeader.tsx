@@ -39,7 +39,7 @@ export function WaiterTabletHeader({
       } shrink-0 z-30 w-full bg-[#FFFDF9]/95 dark:bg-[#251D17]/95 backdrop-blur-md border-b border-[#E6DEC8] dark:border-[#43352A]`}
     >
       <div className="max-w-[1600px] mx-auto px-3 md:px-4 lg:px-6 xl:px-8 min-h-[56px] lg:min-h-[68px] xl:min-h-[72px] py-1.5 flex items-center justify-between gap-2 min-w-0">
-        <div className="flex items-center gap-2.5 lg:gap-3 min-w-0">
+        <div className="flex items-center gap-2.5 lg:gap-3 min-w-0 flex-1">
           <div className="w-[34px] h-[34px] lg:w-[42px] lg:h-[42px] xl:w-[46px] xl:h-[46px] rounded-xl bg-[#8A5634] text-[#FFFDF9] flex items-center justify-center shrink-0 shadow-xs">
             <Utensils
               size={WAITER_ICON_SIZES.md}

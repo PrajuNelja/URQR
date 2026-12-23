@@ -234,6 +234,7 @@ export function BillingCatalog({
             return (
               <ProductCard
                 key={dish.id}
+                className="pos-product-card--billing"
                 name={dish.name}
                 pricePaise={Math.round(
                   dish.price * 100

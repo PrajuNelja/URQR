@@ -121,6 +121,7 @@ export const PublicOrderItemExtendedSchema = z.object({
   id: z.string().min(1).optional(),
   menuItemId: z.string().min(1),
   name: z.string().min(1),
+  imageUrl: z.string().nullable().optional(),
   quantity: z.number().int().positive(),
   unitPricePaise: z.number().int().nonnegative(),
   lineTotalPaise: z.number().int().nonnegative(),

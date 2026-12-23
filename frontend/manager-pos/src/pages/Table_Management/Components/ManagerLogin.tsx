@@ -4,7 +4,6 @@ import { Sparkles, Eye, EyeOff, Clock, Sun, Moon } from "lucide-react";
 
 import { Button } from "../../../components/Buttons/Button";
 import { InputField } from "../../../components/InputField/InputField";
-import { Notification } from "../../../components/Notification/Notification";
 import { Alert } from "../../../components/Notification/Alert";
 import { SessionTimeoutModal } from "../../../components/PopupModal/SessionTimeoutModal";
 
@@ -35,7 +34,7 @@ const ManagerLogin = () => {
   const navigate = useNavigate();
   const accessToken = useAuthStore((state) => state.accessToken);
   const userRole = useAuthStore((state) => state.user?.role);
-  const { form, branding, feedback, isSubmitting, onSubmit, dismissFeedback, setFeedback } =
+  const { form, branding, feedback, isSubmitting, onSubmit, setFeedback } =
     useManagerLogin();
 
   useEffect(() => {
@@ -161,13 +160,6 @@ const ManagerLogin = () => {
 
   return (
     <main className="flex h-screen flex-col overflow-hidden bg-bg font-sans transition-colors duration-200">
-      <Notification
-        isOpen={feedback.isOpen && feedback.type !== "error"}
-        type={feedback.type}
-        message={feedback.message}
-        onClose={dismissFeedback}
-      />
-
       {/* HEADER */}
       <header className="sticky top-0 z-30 h-[72px] shrink-0 border-b border-border bg-surface">
         <div className="mx-auto flex h-full max-w-[1920px] items-center justify-between gap-4 px-6 sm:px-10 lg:px-16">
@@ -361,6 +353,7 @@ const ManagerLogin = () => {
                   label={loginCopy.usernameLabel}
                   type="text"
                   autoComplete="username"
+                  maxLength={254}
                   placeholder={loginCopy.usernamePlaceholder}
                   fieldSize="lg"
                   error={errors.username?.message}
@@ -372,6 +365,7 @@ const ManagerLogin = () => {
                   label={loginCopy.passwordLabel}
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
+                  maxLength={72}
                   placeholder={loginCopy.passwordPlaceholder}
                   fieldSize="lg"
                   error={errors.password?.message}

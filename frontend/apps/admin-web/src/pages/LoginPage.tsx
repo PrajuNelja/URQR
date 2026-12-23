@@ -150,7 +150,7 @@ export function LoginPage() {
             >
               {mode === "PLATFORM_ADMIN"
                 ? "Operator Username"
-                : "Owner Username or Email"}
+                : "Owner Username"}
             </label>
             <input
               id="admin-username"
@@ -162,7 +162,7 @@ export function LoginPage() {
               placeholder={
                 mode === "PLATFORM_ADMIN"
                   ? ADMIN_COPY.login.operatorPlaceholder
-                  : "Username or email"
+                  : ADMIN_COPY.login.ownerPlaceholder
               }
               className="h-11 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm text-[var(--urqr-text)] focus:border-[var(--urqr-primary)] focus:outline-none"
             />

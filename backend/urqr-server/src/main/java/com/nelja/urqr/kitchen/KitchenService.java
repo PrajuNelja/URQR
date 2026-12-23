@@ -38,7 +38,8 @@ public class KitchenService {
             )
             SELECT o.id, o.id AS order_id, 1 AS round_number,
                    o.order_number, o.kitchen_status, o.created_at, o.kitchen_updated_at,
-                   o.order_source, o.order_type, o.customer_name, t.table_code, t.label AS table_label, c.chair_code,
+                   o.order_source, o.order_type, o.customer_name, waiter.username AS waiter_name,
+                   t.table_code, t.label AS table_label, c.chair_code,
                    NULL::text AS notes, i.id AS item_id, i.name_snapshot,
                    (i.quantity - COALESCE(addon_items.quantity, 0)) AS quantity,
                    i.customer_note, i.addons::text AS addons, m.kitchen_station,
@@ -54,6 +55,8 @@ public class KitchenService {
               LEFT JOIN menu_item m ON m.hotel_id = i.hotel_id AND m.id = i.menu_item_id
               LEFT JOIN dining_table t ON t.hotel_id = o.hotel_id AND t.id = o.table_id
               LEFT JOIN dining_chair c ON c.hotel_id = o.hotel_id AND c.id = o.chair_id
+              LEFT JOIN staff_user waiter ON waiter.hotel_id = o.hotel_id AND waiter.id = o.created_by
+                   AND o.order_source = 'WAITER'
              WHERE o.hotel_id = ? AND o.status <> 'CANCELLED'
                AND (i.id IS NULL OR (i.kitchen_status <> 'CANCELLED'
                     AND i.quantity > COALESCE(addon_items.quantity, 0)))
@@ -599,7 +602,8 @@ public class KitchenService {
                                 + " AND EXISTS (SELECT 1 FROM order_item active_item"
                                 + " WHERE active_item.hotel_id = o.hotel_id AND active_item.order_id = o.id"
                                 + " AND active_item.kitchen_status NOT IN ('SERVED', 'CANCELLED')))"
-                                + " OR (o.order_type = 'TAKEAWAY' AND o.kitchen_status = 'SERVED'"
+                                + " OR (o.order_type IN ('TAKEAWAY', 'PARCEL')"
+                                + " AND o.kitchen_status IN ('READY', 'SERVED')"
                                 + " AND o.kitchen_updated_at >= CURRENT_TIMESTAMP - INTERVAL '3 minutes'))"
                 : " AND o.id = ?";
         String stationFilter = station == null || "ALL".equals(station)
@@ -628,18 +632,27 @@ public class KitchenService {
         String ticketFilter = ticketId == null
                 ? includeServed
                         ? " AND ticket.kitchen_status <> 'CANCELLED'"
-                        : " AND EXISTS (SELECT 1 FROM kitchen_addon_ticket_item active_item"
+                        : " AND (EXISTS (SELECT 1 FROM kitchen_addon_ticket_item active_item"
                                 + " WHERE active_item.hotel_id = ticket.hotel_id"
                                 + " AND active_item.ticket_id = ticket.id"
                                 + " AND active_item.kitchen_status NOT IN ('SERVED', 'CANCELLED'))"
+                                + " OR (order_row.order_type IN ('TAKEAWAY', 'PARCEL')"
+                                + " AND order_row.kitchen_status IN ('READY', 'SERVED')"
+                                + " AND order_row.kitchen_updated_at >= CURRENT_TIMESTAMP - INTERVAL '3 minutes'))"
                 : " AND ticket.id = ?";
         String stationFilter = station == null || "ALL".equals(station)
                 ? ""
                 : " AND (menu.kitchen_station = ? OR menu.kitchen_station = 'ALL')";
         String sql = """
                 SELECT ticket.id, ticket.order_id, ticket.round_number,
-                       order_row.order_number, ticket.kitchen_status, ticket.created_at,
-                       ticket.kitchen_updated_at, order_row.order_source, order_row.order_type, order_row.customer_name,
+                       order_row.order_number,
+                       CASE WHEN order_row.order_type IN ('TAKEAWAY', 'PARCEL')
+                            THEN order_row.kitchen_status ELSE ticket.kitchen_status END,
+                       ticket.created_at,
+                       CASE WHEN order_row.order_type IN ('TAKEAWAY', 'PARCEL')
+                            THEN order_row.kitchen_updated_at ELSE ticket.kitchen_updated_at END,
+                       order_row.order_source, order_row.order_type,
+                       order_row.customer_name, waiter.username AS waiter_name,
                        dining_table.table_code, dining_table.label AS table_label, dining_chair.chair_code,
                        'Additional items'::text AS notes, ticket_item.id AS item_id,
                        ticket_item.name_snapshot, ticket_item.quantity,
@@ -659,6 +672,9 @@ public class KitchenService {
                     ON dining_table.hotel_id = order_row.hotel_id AND dining_table.id = order_row.table_id
                   LEFT JOIN dining_chair
                     ON dining_chair.hotel_id = order_row.hotel_id AND dining_chair.id = order_row.chair_id
+                  LEFT JOIN staff_user waiter
+                    ON waiter.hotel_id = order_row.hotel_id AND waiter.id = order_row.created_by
+                   AND order_row.order_source = 'WAITER'
                  WHERE ticket.hotel_id = ?
                    AND order_row.status <> 'CANCELLED'
                    AND (ticket_item.id IS NULL OR ticket_item.kitchen_status <> 'CANCELLED')
@@ -707,7 +723,8 @@ public class KitchenService {
                         KitchenStatus.valueOf(rs.getString("kitchen_status")),
                         instant(rs, "created_at"), instant(rs, "kitchen_updated_at"), rs.getString("notes"),
                         rs.getString("order_source"), rs.getString("order_type"), rs.getString("table_code"),
-                        rs.getString("table_label"), rs.getString("customer_name"), rs.getString("chair_code"));
+                        rs.getString("table_label"), rs.getString("customer_name"), rs.getString("chair_code"),
+                        rs.getString("waiter_name"));
             }
             String itemName = rs.getString("name_snapshot");
             if (itemName != null) {
@@ -897,12 +914,13 @@ public class KitchenService {
         private final String tableLabel;
         private final String customerName;
         private final String chairCode;
+        private final String waiterName;
         private final List<KitchenOrderItemDto> items = new ArrayList<>();
 
         private TicketBuilder(String ticketId, String orderId, int roundNumber, String orderNumber,
                 KitchenStatus kitchenStatus, Instant createdAt, Instant kitchenUpdatedAt,
                 String notes, String orderSource, String orderType, String tableCode,
-                String tableLabel, String customerName, String chairCode) {
+                String tableLabel, String customerName, String chairCode, String waiterName) {
             this.ticketId = ticketId;
             this.orderId = orderId;
             this.roundNumber = roundNumber;
@@ -917,6 +935,7 @@ public class KitchenService {
             this.tableLabel = tableLabel;
             this.customerName = customerName;
             this.chairCode = chairCode;
+            this.waiterName = waiterName;
         }
 
         private List<KitchenOrderItemDto> items() { return items; }
@@ -924,10 +943,21 @@ public class KitchenService {
         private Instant kitchenUpdatedAt() { return kitchenUpdatedAt; }
 
         private KitchenOrderTicketDto toDto() {
-            return new KitchenOrderTicketDto(ticketId, orderNumber, List.copyOf(items), notes,
-                    aggregateTicketItems(items, kitchenStatus),
+            boolean parcelOrder = "TAKEAWAY".equalsIgnoreCase(orderType)
+                    || "PARCEL".equalsIgnoreCase(orderType);
+            KitchenStatus ticketStatus = parcelOrder
+                    ? kitchenStatus : aggregateTicketItems(items, kitchenStatus);
+            List<KitchenOrderItemDto> displayItems = parcelOrder
+                    && ticketStatus != KitchenStatus.READY && ticketStatus != KitchenStatus.SERVED
+                    ? items.stream().map(item -> item.kitchenStatus() == KitchenStatus.READY
+                            ? new KitchenOrderItemDto(item.id(), item.name(), item.quantity(), item.notes(),
+                                    item.addons(), KitchenStatus.PREPARING, item.kitchenUpdatedAt(), item.imageUrl())
+                            : item).toList()
+                    : List.copyOf(items);
+            return new KitchenOrderTicketDto(ticketId, orderNumber, displayItems, notes,
+                    ticketStatus,
                     createdAt, kitchenUpdatedAt, orderSource, tableCode, tableLabel, customerName,
-                    orderId, roundNumber, chairCode, orderType);
+                    orderId, roundNumber, chairCode, orderType, waiterName);
         }
     }
 

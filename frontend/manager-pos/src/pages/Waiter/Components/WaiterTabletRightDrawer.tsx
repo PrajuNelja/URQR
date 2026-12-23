@@ -91,7 +91,7 @@ export function WaiterTabletRightDrawer({
             ? "waiter-ready-drawer"
             : "waiter-calls-section"
         }
-        className="fixed top-[var(--pos-network-banner-height,0px)] bottom-0 right-0 z-50 w-full sm:max-w-lg bg-[#FFFDF9] dark:bg-[#251D17] shadow-2xl border-l border-[#E6DEC8] dark:border-[#43352A] flex flex-col"
+        className="fixed top-[var(--pos-network-banner-height,0px)] bottom-0 right-0 z-50 w-full sm:max-w-lg bg-[#FFFDF9] dark:bg-[#251D17] shadow-2xl border-l border-[#E6DEC8] dark:border-[#43352A] flex flex-col overflow-hidden"
       >
         <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-[#FAF3E6] dark:bg-[#2E241C] border-b border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -131,7 +131,7 @@ export function WaiterTabletRightDrawer({
           />
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 flex flex-col [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 sm:p-5 flex flex-col [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           {activeDrawer === "ready" ? (
             isReadyPending && readyTickets.length === 0 ? (
               <div className="space-y-3 animate-pulse" role="status">
@@ -157,7 +157,7 @@ export function WaiterTabletRightDrawer({
                 </div>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-3 min-w-0">
                 {readyTickets.map((ticket) => {
                   const rawCode =
                     ticket.chairCode ?? ticket.tableCode ?? ticket.tableNumber;
@@ -188,20 +188,20 @@ export function WaiterTabletRightDrawer({
                     <article
                       key={ticket.id}
                       data-testid={`waiter-ready-card-${ticket.id}`}
-                      className="flex w-full min-w-0 flex-col gap-3 rounded-2xl border-2 border-[#2A7B46] bg-[#FFFDF9] p-4 shadow-xs dark:bg-[#251D17]"
+                      className="flex w-full min-w-0 flex-col gap-3 rounded-2xl border-2 border-[#2A7B46] bg-[#FFFDF9] p-4 shadow-xs overflow-hidden dark:bg-[#251D17]"
                     >
-                      <header className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="px-2.5 py-0.5 rounded-lg bg-[#2A7B46] text-[#FFFDF9] text-xs font-extrabold">
+                      <header className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap min-w-0">
+                            <span className="px-2.5 py-0.5 rounded-lg bg-[#2A7B46] text-[#FFFDF9] text-xs font-extrabold max-w-full truncate">
                               {tableBadge}
                             </span>
-                            <span className="text-[11px] font-mono text-[#78695B]">
+                            <span className="text-[11px] font-mono text-[#78695B] whitespace-nowrap truncate max-w-full min-w-0">
                               • #{ticket.orderNumber}
                             </span>
                             {sourceMeta && (
                               <span
-                                className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${sourceMeta.badgeClass}`}
+                                className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase whitespace-nowrap ${sourceMeta.badgeClass}`}
                               >
                                 {sourceMeta.label}
                               </span>
@@ -228,12 +228,14 @@ export function WaiterTabletRightDrawer({
                           return (
                             <li
                               key={item.id ?? `${ticket.id}-${idx}`}
-                              className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 rounded-xl bg-[#FAF3E6] p-3 text-sm font-extrabold text-[#2B1F17] dark:bg-[#2E241C] dark:text-[#F5EEE0]"
+                              className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 rounded-xl bg-[#FAF3E6] p-3 text-sm font-extrabold text-[#2B1F17] min-w-0 overflow-hidden dark:bg-[#2E241C] dark:text-[#F5EEE0]"
                             >
-                              <div className="min-w-0 flex-1">
-                                {item.quantity}× {item.name}
+                              <div className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+                                <p className="break-words [overflow-wrap:anywhere]">
+                                  {item.quantity}× {item.name}
+                                </p>
                                 {item.notes && (
-                                  <p className="text-xs text-[#8A5634] font-medium">
+                                  <p className="mt-0.5 text-xs text-[#8A5634] font-medium break-words [overflow-wrap:anywhere]">
                                     Note: {item.notes}
                                   </p>
                                 )}
@@ -259,7 +261,7 @@ export function WaiterTabletRightDrawer({
                       </ul>
 
                       {ticket.notes && (
-                        <p className="line-clamp-2 text-xs font-medium text-[#8A5634]">
+                        <p className="line-clamp-2 text-xs font-medium text-[#8A5634] break-words [overflow-wrap:anywhere]">
                           Note: {ticket.notes}
                         </p>
                       )}
@@ -287,16 +289,16 @@ export function WaiterTabletRightDrawer({
           ) : isCallsError ? (
             <div
               role="alert"
-              className="inline-flex w-fit max-w-full flex-wrap items-center gap-1.5 mx-auto rounded-full border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-1 text-[11px] font-semibold text-[#92400E]"
+              className="flex w-full min-w-0 items-start justify-between gap-2 rounded-2xl border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-2 text-[11px] font-semibold text-[#92400E]"
             >
-              <span>
+              <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
                 Customer calls could not be loaded.{" "}
                 {extractWaiterApiErrorMessage(callsError)}
               </span>
               <button
                 type="button"
                 onClick={onRetryCalls}
-                className="font-bold underline cursor-pointer"
+                className="font-bold underline cursor-pointer shrink-0"
               >
                 Retry
               </button>
@@ -316,7 +318,7 @@ export function WaiterTabletRightDrawer({
               </div>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3 min-w-0">
               {customerCalls.map((call) => {
                 const matchedTable = liveTables.find(
                   (t) => t.tableCode === call.tableCode,
@@ -340,13 +342,13 @@ export function WaiterTabletRightDrawer({
                   <article
                     key={call.id}
                     data-testid={`waiter-call-card-${call.tableCode}`}
-                    className={`bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-4 border-2 flex flex-col justify-between gap-3.5 shadow-xs ${
+                    className={`bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-4 border-2 flex flex-col justify-between gap-3.5 shadow-xs min-w-0 overflow-hidden ${
                       callMeta.softBorderBgClass
                     }`}
                   >
                     <div className="space-y-3 min-w-0">
-                      <div className="flex items-center justify-between gap-2.5 flex-wrap">
-                        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                      <div className="flex items-center justify-between gap-2.5 flex-wrap min-w-0">
+                        <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
                           <span
                             className={`inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[#FFFDF9] text-xs font-extrabold tracking-wide shrink-0 ${
                               callMeta.accentBgClass
@@ -354,7 +356,7 @@ export function WaiterTabletRightDrawer({
                           >
                             {displayChairCode}
                           </span>
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] text-[11px] font-mono font-bold text-[#2B1F17] dark:text-[#F5EEE0] truncate max-w-[165px]">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] text-[11px] font-mono font-bold text-[#2B1F17] dark:text-[#F5EEE0] whitespace-nowrap truncate max-w-full min-w-0">
                             {matchedTable?.orderNumber
                               ? `#${matchedTable.orderNumber}`
                               : `ID-${call.id.slice(0, 8)}`}
@@ -373,7 +375,7 @@ export function WaiterTabletRightDrawer({
                       </div>
 
                       <div
-                        className={`flex items-start gap-2.5 rounded-xl border p-3 ${
+                        className={`flex items-start gap-2.5 rounded-xl border p-3 min-w-0 overflow-hidden ${
                           callMeta.innerBoxClass
                         }`}
                       >
@@ -385,9 +387,9 @@ export function WaiterTabletRightDrawer({
                           <CallIcon size={16} className="w-4 h-4" aria-hidden="true" />
                         </div>
                         <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 min-w-0">
                             <p
-                              className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                              className={`text-[11px] font-extrabold uppercase tracking-wider break-words [overflow-wrap:anywhere] min-w-0 ${
                                 callMeta.titleTextClass
                               }`}
                             >
@@ -397,7 +399,7 @@ export function WaiterTabletRightDrawer({
                               {call.timestamp}
                             </span>
                           </div>
-                          <p className="text-xs sm:text-[13px] font-semibold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug break-words">
+                          <p className="text-xs sm:text-[13px] font-semibold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug break-words [overflow-wrap:anywhere]">
                             {call.message}
                           </p>
                           {matchedTable?.orderNumber && (

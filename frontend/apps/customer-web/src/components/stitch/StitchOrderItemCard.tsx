@@ -50,7 +50,7 @@ export function StitchOrderItemCard({
       {/* Dish photo + Title + Qty pill */}
       <div className="flex items-center justify-between gap-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-[6px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)]">
+          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-[6px] border border-[var(--urqr-border)]">
             <StitchDishThumb
               name={item.name}
               size="sm"

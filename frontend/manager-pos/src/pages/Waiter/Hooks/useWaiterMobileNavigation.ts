@@ -14,6 +14,7 @@ import type {
 export function useWaiterMobileNavigation(
   liveTables: LiveTableStatusDto[],
   readyTickets: WaiterKitchenTicket[] = [],
+  unvacatedCancelledChairCodes?: Set<string>,
 ) {
   const [screen, setScreen] = useState<WaiterMobileScreen>({ view: "floor" });
   const [orderedChairCodes, setOrderedChairCodes] = useState<Set<string>>(
@@ -58,9 +59,13 @@ export function useWaiterMobileNavigation(
       const hasTicket = readyTickets.some(
         (t) => (t.chairCode ?? t.tableCode) === chairCode,
       );
+      const hasPendingCancel = Boolean(
+        unvacatedCancelledChairCodes?.has(chairCode.trim().toUpperCase()),
+      );
       const hasPlacedOrder =
         orderedChairCodes.has(chairCode) ||
         hasTicket ||
+        hasPendingCancel ||
         Boolean(
           matched &&
             (matched.floorState !== "FREE" || Boolean(matched.orderId)),
@@ -72,7 +77,13 @@ export function useWaiterMobileNavigation(
       }
       pushScreen({ view: "items", chairCode, returnTo: "floor" });
     },
-    [liveTables, orderedChairCodes, pushScreen, readyTickets],
+    [
+      liveTables,
+      orderedChairCodes,
+      pushScreen,
+      readyTickets,
+      unvacatedCancelledChairCodes,
+    ],
   );
 
   const openAddMoreItems = useCallback(

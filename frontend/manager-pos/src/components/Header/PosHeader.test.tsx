@@ -174,4 +174,33 @@ describe("Day 7 Task 5: PosHeader dynamic hotel name and manager identity", () =
     fireEvent.click(messagesBtn);
     expect(mockNavigate).toHaveBeenCalledWith({ to: "/pos/messages" });
   });
+
+  it("formats the header date pill cleanly as DD MMM YYYY without extra horizontal padding", () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
+    vi.setSystemTime(new Date(2026, 11, 22, 11, 13, 0));
+
+    try {
+      const searchRef = createRef<HTMLInputElement>();
+      const { container } = render(
+        <QueryClientProvider client={queryClient}>
+          <PosHeader
+            pathname="/pos/billing"
+            searchText=""
+            onSearchChange={vi.fn()}
+            searchInputRef={searchRef}
+            onMenuClick={vi.fn()}
+            menuOpen={false}
+            isKeyboardOpen={false}
+            onToggleKeyboard={vi.fn()}
+            onClearSearch={vi.fn()}
+          />
+        </QueryClientProvider>,
+      );
+
+      const datePill = container.querySelector("time.urqr-date-pill");
+      expect(datePill?.textContent).toBe("22 Dec 2026");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

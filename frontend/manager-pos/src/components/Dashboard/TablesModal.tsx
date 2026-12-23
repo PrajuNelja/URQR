@@ -302,6 +302,7 @@ export function TablesModal({ isOpen, onClose }: TablesModalProps) {
         <div className="lg:col-span-7 flex flex-col gap-4">
           <form
             onSubmit={handleCreateSubmit}
+            autoComplete="off"
             className="rounded-xl border border-[#E4D8C3] bg-[#FAF3E6]/75 p-3.5 flex flex-col gap-3"
           >
             <div className="flex items-center justify-between gap-2">
@@ -334,7 +335,7 @@ export function TablesModal({ isOpen, onClose }: TablesModalProps) {
                   maxLength={32}
                   value={tableCode}
                   onChange={(e) => setTableCode(e.target.value.toUpperCase())}
-                  placeholder="T05"
+                  placeholder="e.g., T05"
                   className="h-10 rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] px-3 text-sm font-mono font-semibold text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none"
                 />
               </div>
@@ -353,7 +354,7 @@ export function TablesModal({ isOpen, onClose }: TablesModalProps) {
                   maxLength={64}
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
-                  placeholder="Table 5 · Patio"
+                  placeholder="e.g., Window Table 5"
                   className="h-10 rounded-lg border border-[#E4D8C3] bg-[#FFFDF8] px-3 text-sm text-[#3B2A1E] focus:border-[#8B5E3C] focus:outline-none"
                 />
               </div>

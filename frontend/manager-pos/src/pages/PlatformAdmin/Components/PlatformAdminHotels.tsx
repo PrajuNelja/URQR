@@ -4,6 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, BellPlus, Building2, ChevronDown, ChevronLeft, ChevronRight, CirclePlus, Search, ShieldCheck, UserPlus, X } from "lucide-react";
 import type { CreateHotelRequest, CreateHotelStaffRequest, PlatformHotelStatus, PlatformHotelSummary, PlatformMessageCategory } from "../Types/platformAdmin.types";
 import { platformAdminApi, getPlatformApiError } from "../Services/platformAdminApi";
+import {
+  PASSWORD_MAX_LENGTH,
+  USERNAME_MAX_LENGTH,
+  validateStrongPasswordMessage,
+} from "../../Table_Management/Types/staff";
 import { ErrorPanel, EmptyState, LoadingPanel, StatusPill } from "./PlatformAdminPrimitives";
 import { formatDate, formatNumber } from "./platformAdminFormatters";
 
@@ -115,8 +120,9 @@ function CreateHotelDialog({ onClose, onSubmit, busy, error }: { onClose: () => 
       setFormError("Use 3–64 letters, numbers, underscores, or hyphens for the hotel code.");
       return;
     }
-    if (new TextEncoder().encode(form.managerPassword).length < 8 || new TextEncoder().encode(form.managerPassword).length > 72) {
-      setFormError("The initial Manager password must be 8–72 UTF-8 bytes.");
+    const pwError = validateStrongPasswordMessage(form.managerPassword);
+    if (pwError) {
+      setFormError(pwError);
       return;
     }
     setFormError("");
@@ -127,14 +133,14 @@ function CreateHotelDialog({ onClose, onSubmit, busy, error }: { onClose: () => 
     <div className="pa-modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <section className="pa-modal" role="dialog" aria-modal="true" aria-labelledby="pa-create-hotel-title">
         <div className="pa-modal-heading"><div><div className="pa-eyebrow">PROPERTY SETUP</div><h2 id="pa-create-hotel-title">Add a hotel</h2></div><button className="pa-icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></div>
-        <form onSubmit={submit} className="pa-form-grid">
-          <label className="pa-field pa-field--wide"><span>Hotel name</span><input value={form.name} onChange={set("name")} required maxLength={120} placeholder="Grand Horizon Hotel" /></label>
-          <label className="pa-field"><span>Hotel code</span><input value={form.code} onChange={set("code")} required maxLength={64} placeholder="GRAND01" /></label>
-          <label className="pa-field"><span>Timezone</span><input value={form.timezone} onChange={set("timezone")} required placeholder="Asia/Kolkata" /></label>
-          <label className="pa-field"><span>Currency</span><input value={form.currency} onChange={set("currency")} required minLength={3} maxLength={3} placeholder="INR" /></label>
+        <form onSubmit={submit} autoComplete="off" className="pa-form-grid">
+          <label className="pa-field pa-field--wide"><span>Hotel name</span><input value={form.name} onChange={set("name")} required maxLength={120} placeholder="e.g., Grand Horizon Hotel" /></label>
+          <label className="pa-field"><span>Hotel code</span><input value={form.code} onChange={set("code")} required maxLength={64} placeholder="e.g., GRAND01" /></label>
+          <label className="pa-field"><span>Timezone</span><input value={form.timezone} onChange={set("timezone")} required placeholder="e.g., Asia/Kolkata" /></label>
+          <label className="pa-field"><span>Currency</span><input value={form.currency} onChange={set("currency")} required minLength={3} maxLength={3} placeholder="e.g., INR" /></label>
           <div className="pa-form-section pa-field--wide"><span>Initial Manager account</span></div>
-          <label className="pa-field pa-field--wide"><span>Manager email / username</span><input type="email" autoComplete="off" value={form.managerUsername} onChange={set("managerUsername")} required placeholder="manager@hotel.example" /></label>
-          <label className="pa-field pa-field--wide"><span>Temporary password</span><input type="password" autoComplete="new-password" value={form.managerPassword} onChange={set("managerPassword")} required minLength={8} maxLength={72} placeholder="At least 8 characters" /></label>
+          <label className="pa-field pa-field--wide"><span>Manager email / username</span><input type="email" name="manager-email" autoComplete="off" maxLength={USERNAME_MAX_LENGTH} value={form.managerUsername} onChange={set("managerUsername")} required placeholder="Enter manager email (e.g., manager@hotel.example)" /></label>
+          <label className="pa-field pa-field--wide"><span>Temporary password</span><input type="password" name="manager-temp-password" autoComplete="new-password" value={form.managerPassword} onChange={set("managerPassword")} required maxLength={PASSWORD_MAX_LENGTH} placeholder="Enter temporary password (9–12 chars, A-Z, a-z, 0-9, symbol)" /></label>
           {(formError || error) && <div className="pa-form-error pa-field--wide" role="alert">{formError || error}</div>}
           <div className="pa-modal-actions pa-field--wide"><button type="button" className="pa-button pa-button--quiet" onClick={onClose}>Cancel</button><button className="pa-button pa-button--primary" disabled={busy}>{busy ? "Creating…" : "Create hotel"}</button></div>
         </form>
@@ -174,8 +180,9 @@ function HotelDetail({ hotel, onClose, onNotify, onUpdated }: { hotel: PlatformH
   });
   function submitStaff(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (new TextEncoder().encode(password).length < 12 || new TextEncoder().encode(password).length > 72) {
-      setFormError("Staff passwords must be 12–72 UTF-8 bytes.");
+    const pwError = validateStrongPasswordMessage(password);
+    if (pwError) {
+      setFormError(pwError);
       return;
     }
     setFormError("");
@@ -205,10 +212,10 @@ function HotelDetail({ hotel, onClose, onNotify, onUpdated }: { hotel: PlatformH
           <small>Visible until: {formatDate(message.validUntil)}</small>
         </article>)}</div>}
       </div>
-      {hotel.status === "ACTIVE" && <div className="pa-detail-section"><div className="pa-section-title"><h3>Create staff account</h3><UserPlus size={16} /></div><form className="pa-stack pa-staff-form" onSubmit={submitStaff}>
+      {hotel.status === "ACTIVE" && <div className="pa-detail-section"><div className="pa-section-title"><h3>Create staff account</h3><UserPlus size={16} /></div><form autoComplete="off" className="pa-stack pa-staff-form" onSubmit={submitStaff}>
         <label className="pa-field"><span>Role</span><select value={role} onChange={(event) => setRole(event.target.value as typeof role)}><option value="CASHIER">Cashier</option><option value="MANAGER">Manager</option></select></label>
-        <label className="pa-field"><span>Email / username</span><input type="email" value={username} onChange={(event) => setUsername(event.target.value)} required placeholder="staff@hotel.example" /></label>
-        <label className="pa-field"><span>Temporary password</span><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={12} maxLength={72} placeholder="At least 12 characters" /></label>
+        <label className="pa-field"><span>Email / username</span><input type="email" name="platform-staff-email" autoComplete="off" maxLength={USERNAME_MAX_LENGTH} value={username} onChange={(event) => setUsername(event.target.value)} required placeholder="Enter staff email (e.g., staff@hotel.example)" /></label>
+        <label className="pa-field"><span>Temporary password</span><input type="password" name="platform-staff-password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} required maxLength={PASSWORD_MAX_LENGTH} placeholder="Enter password (9–12 chars, A-Z, a-z, 0-9, symbol)" /></label>
         {formError && <div className="pa-form-error" role="alert">{formError}</div>}{createUser.isError && <div className="pa-form-error" role="alert">{getPlatformApiError(createUser.error)}</div>}{notice && <div className="pa-success-banner"><ShieldCheck size={16} />{notice}</div>}
         <button className="pa-button pa-button--primary" disabled={createUser.isPending}>{createUser.isPending ? "Creating…" : "Create account"}</button>
       </form></div>}
@@ -275,7 +282,7 @@ function NotifyHotelsDialog({ initialHotelId, onClose, onSent }: { initialHotelI
           {scope === "HOTEL" && <div className="pa-field"><span id="pa-notify-hotel-label">Select hotel</span><PlatformDropdown options={(hotels.data ?? []).map((hotel) => ({ value: hotel.hotelId, label: hotel.name }))} value={hotelId} onChange={setHotelId} ariaLabelledby="pa-notify-hotel-label" disabled={hotels.isLoading || hotels.isError} placeholder="Choose a hotel" /></div>}
           {hotels.isError && <div className="pa-form-error pa-field--wide" role="alert">Could not load hotels: {getPlatformApiError(hotels.error)}</div>}
           <div className="pa-field"><span id="pa-notify-category-label">Message type</span><PlatformDropdown options={[{ value: "GENERAL", label: "General" }, { value: "SUBSCRIPTION", label: "Subscription alert" }, { value: "FESTIVAL", label: "Festival" }, { value: "OFFER", label: "Offer" }]} value={category} onChange={(value) => changeCategory(value as PlatformMessageCategory)} ariaLabelledby="pa-notify-category-label" /></div>
-          <label className="pa-field"><span>Visible for</span><input type="number" min={1} max={visibilityUnit === "DAYS" ? 365 : 24} value={visibility} onChange={(event) => setVisibility(Number(event.target.value))} required /></label>
+          <label className="pa-field"><span>Visible for</span><input type="text" inputMode="numeric" value={visibility === 0 ? "" : String(visibility)} onChange={(event) => { const raw = event.target.value; if (!/^\d{0,3}$/.test(raw)) return; const max = visibilityUnit === "DAYS" ? 365 : 24; if (raw === "") { setVisibility(0); return; } setVisibility(Math.min(max, Number(raw))); }} onBlur={() => setVisibility((cur) => Math.max(1, Math.min(visibilityUnit === "DAYS" ? 365 : 24, cur || 1)))} required /></label>
           <div className="pa-field"><span id="pa-notify-duration-label">Duration unit</span><PlatformDropdown options={[{ value: "DAYS", label: "Days" }, { value: "MONTHS", label: "Months" }]} value={visibilityUnit} onChange={(value) => { const unit = value as typeof visibilityUnit; setVisibilityUnit(unit); setVisibility((current) => Math.min(current, unit === "DAYS" ? 365 : 24)); }} ariaLabelledby="pa-notify-duration-label" /></div>
           
           {category === "SUBSCRIPTION" && <>

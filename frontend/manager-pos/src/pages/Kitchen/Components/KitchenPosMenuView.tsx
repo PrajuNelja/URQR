@@ -78,7 +78,10 @@ export function KitchenPosMenuView({
           <div className="menu-search">
             <Search size={16} aria-hidden="true" />
             <input
+              type="text"
+              inputMode="none"
               value={search}
+              onPointerDown={onOpenKeyboard}
               onFocus={onOpenKeyboard}
               onClick={onOpenKeyboard}
               onChange={(event) => onSearchChange(event.target.value)}
@@ -145,12 +148,6 @@ export function KitchenPosMenuView({
                   <span className="menu-category">
                     {item.categoryName || "Uncategorized"}
                   </span>
-                  <span
-                    className={`availability-badge ${item.available ? "is-available" : "is-unavailable"}`}
-                  >
-                    <i />
-                    {item.available ? "Available" : "Unavailable"}
-                  </span>
                 </div>
                 <div className="menu-card-body">
                   <div className="menu-item-image-frame">
@@ -168,9 +165,11 @@ export function KitchenPosMenuView({
                 </div>
                 <div className="menu-card-footer">
                   <button
-                    className={`availability-action ${item.available ? "is-mark-unavailable" : "is-mark-available"}`}
+                    className={`availability-action ${item.available ? "is-available" : "is-unavailable"}`}
                     type="button"
-                    aria-label={`${item.available ? "Unavailable" : "Available"}: ${item.name}`}
+                    aria-label={`${item.name}: currently ${
+                      item.available ? "available" : "unavailable"
+                    }. Click to change availability`}
                     title={
                       canEdit
                         ? "Change availability"
@@ -183,7 +182,7 @@ export function KitchenPosMenuView({
                       void onToggleAvailability(item);
                     }}
                   >
-                    {item.available ? "Unavailable" : "Available"}
+                    {item.available ? "Available" : "Unavailable"}
                   </button>
                 </div>
               </article>

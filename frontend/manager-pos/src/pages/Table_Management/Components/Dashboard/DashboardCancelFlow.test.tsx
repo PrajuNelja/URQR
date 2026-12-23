@@ -194,6 +194,58 @@ describe("Stage 2: Dashboard OrderCancelModal + cancelOrder + live status invali
     );
   });
 
+  it("passes noRefund=true when cancelling a PAID order with No Refund", async () => {
+    vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
+      content: [paidOrder],
+      number: 0,
+      size: 10,
+      totalElements: 1,
+      totalPages: 1,
+      first: true,
+      last: true,
+      empty: false,
+    });
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValue(paidOrder);
+    const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+    const cancelSpy = vi
+      .spyOn(billingOrderApi, "cancelOrder")
+      .mockResolvedValue({
+        ...paidOrder,
+        createdBy: "MGR01",
+        items: [],
+        status: "CANCELLED",
+        cancelReason: "Guest Left",
+        cancelledAt: "2026-12-03T08:06:00Z",
+        refundStatus: "NONE",
+        refundedAmount: 0,
+      });
+
+    render(<Dashboard />, { wrapper: createWrapper(client) });
+
+    fireEvent.click(await screen.findByText("ORD-1001"));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cancel Order" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Guest Left" }));
+    fireEvent.click(screen.getByRole("button", { name: /No Refund/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Cancel" }));
+
+    await waitFor(() =>
+      expect(cancelSpy).toHaveBeenCalledWith(
+        "ORD-PAID-1",
+        "Guest Left",
+        false,
+        true,
+      ),
+    );
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: [...DASHBOARD_QUERY_KEY, "orders", "hotel-1"],
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: [...DASHBOARD_QUERY_KEY, "summary", "hotel-1"],
+    });
+  });
+
   it("invalidates Dashboard orders, KPI summary, and detail queries on realtime CANCELLED event", async () => {
     vi.spyOn(ordersApi, "getOrders").mockResolvedValue({
       content: [paidOrder],

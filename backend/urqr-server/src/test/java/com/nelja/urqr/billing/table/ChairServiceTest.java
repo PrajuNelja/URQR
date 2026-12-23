@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -81,5 +82,26 @@ class ChairServiceTest {
     void bulkCreateRejectsMoreThanFiveHundredChairs() {
         assertThrows(ResponseStatusException.class, () -> service.createBulk(HOTEL_ID,
                 new ChairService.BulkCreateRequest("A", 1, 501)));
+    }
+
+    @Test
+    void vacateAllowsClosingCancelledChairAndControllerRestrictsRoleToManagerAndWaiter() throws Exception {
+        org.springframework.jdbc.core.JdbcTemplate jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        ChairService chairService = new ChairService(chairs, hotels, users, roles, rls, jdbc);
+        DiningChair chair = new DiningChair("ch-1", HOTEL_ID, "ROYA1", "A", 1, "hash");
+        when(chairs.findByHotelIdAndChairCode(HOTEL_ID, "ROYA1")).thenReturn(Optional.of(chair));
+        when(jdbc.queryForObject(Mockito.contains("kitchen_status NOT IN"), eq(Integer.class), eq(HOTEL_ID), eq("ch-1")))
+                .thenReturn(0);
+        when(jdbc.queryForObject(Mockito.contains("payment_status <> 'PAID'"), eq(Integer.class), eq(HOTEL_ID), eq("ch-1")))
+                .thenReturn(0);
+
+        ChairService.LiveChairStatusDto res = chairService.vacate(HOTEL_ID, "mgr-1", "MANAGER", "ROYA1");
+        assertEquals("FREE", res.floorState());
+        verify(jdbc).update(Mockito.contains("SET vacated_at = NOW()"), eq(HOTEL_ID), eq("ch-1"));
+
+        var preAuth = ChairController.class
+                .getMethod("vacate", org.springframework.security.oauth2.jwt.Jwt.class, String.class)
+                .getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class);
+        assertEquals("hasAnyRole('MANAGER','WAITER')", preAuth.value());
     }
 }

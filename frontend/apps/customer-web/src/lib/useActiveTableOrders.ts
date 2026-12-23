@@ -44,6 +44,8 @@ export function useActiveTableOrders(
   options?: UseActiveTableOrdersOptions,
 ): {
   activeOrders: ActiveTableOrderEntry[];
+  cancelledOrderIds: string[];
+  isChairOccupied: boolean;
   isLoading: boolean;
 } {
   const redirectOnSettlement = Boolean(options?.redirectOnSettlement);
@@ -94,7 +96,7 @@ export function useActiveTableOrders(
     fallbackSessionOrder?.trackingToken ||
     "";
 
-  const { data: chairActiveOrders } = useQuery({
+  const { data: chairActiveOrders, error: chairActiveOrdersError } = useQuery({
     queryKey: ["public-chair-active-orders", cleanChairCode, qrToken ?? ""] as const,
     queryFn: ({ signal }) =>
       fetchPublicChairActiveOrders(cleanChairCode, signal, qrToken ?? undefined),
@@ -412,22 +414,29 @@ export function useActiveTableOrders(
     settledOrderIds,
   ]);
 
-  const activeOrders = useMemo(() => {
+  const { activeOrders, cancelledOrderIds } = useMemo(() => {
     const list: ActiveTableOrderEntry[] = [];
+    const cancelled: string[] = [];
     for (let i = 0; i < candidates.length; i += 1) {
       const data = results[i]?.data;
       if (!data) continue;
-      if (data.kitchenStatus === "CANCELLED") continue;
+      if (data.kitchenStatus === "CANCELLED") {
+        cancelled.push(data.orderId);
+        continue;
+      }
       if (isOrderSettledPaid(data)) continue;
       list.push({
         order: data,
         trackingToken: candidates[i].trackingToken,
       });
     }
-    return list;
+    return { activeOrders: list, cancelledOrderIds: cancelled };
   }, [candidates, results]);
 
+  const isChairOccupied =
+    isCustomerApiError(chairActiveOrdersError) &&
+    chairActiveOrdersError.code === "CONFLICT";
   const isLoading = results.some((r) => r.isLoading);
 
-  return { activeOrders, isLoading };
+  return { activeOrders, cancelledOrderIds, isChairOccupied, isLoading };
 }

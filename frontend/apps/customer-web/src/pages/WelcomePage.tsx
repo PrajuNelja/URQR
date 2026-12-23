@@ -4,7 +4,6 @@ import { Navigate, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight } from "lucide-react";
 import { ChairOccupiedDialog } from "../components/ChairOccupiedDialog";
 import { StoreEmblemIcon } from "../components/icons/UrqrCustomerIcons";
-import { StitchDishThumb } from "../components/stitch/StitchDishThumb";
 import { fetchPublicMenu, isCustomerApiError } from "../lib/customerApi";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useCartStore } from "../stores/cartStore";
@@ -39,8 +38,13 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
     isError,
     error,
   } = useQuery({
-    queryKey: customerQueryKeys.menu(hotelCode, tableCode),
-    queryFn: ({ signal }) => fetchPublicMenu(hotelCode, tableCode, signal),
+    queryKey: customerQueryKeys.menu(hotelCode, tableCode, qrToken),
+    queryFn: ({ signal }) =>
+      fetchPublicMenu(hotelCode, tableCode, {
+        signal,
+        qrToken: qrToken ?? undefined,
+      }),
+    refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     refetchInterval: 10_000,
   });
@@ -55,7 +59,8 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
     (error.code === "NOT_FOUND" || error.code === "FORBIDDEN");
 
   const isChairOccupiedError =
-    isError && isCustomerApiError(error) && error.code === "CONFLICT";
+    (isError && isCustomerApiError(error) && error.code === "CONFLICT") ||
+    Boolean(!isExpiredOrInvalidQr && menu?.vacatePending);
 
   useEffect(() => {
     if (isExpiredOrInvalidQr) {
@@ -88,7 +93,6 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
     tableCode: menu?.tableCode || tableCode,
     tableLabel: menu?.tableLabel,
   });
-
   const goToMenu = (saveName: boolean) => {
     const cleanName = saveName ? guestName.trim() : "";
     setCustomerName(cleanName);
@@ -139,7 +143,15 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
             {/* 2. Featured Dish Hero */}
             <section aria-label="Featured culinary presentation" className="w-full">
               <div className="relative aspect-[16/10] max-h-[240px] w-full overflow-hidden rounded-[16px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)]">
-                <StitchDishThumb name={displayHotelName} size="hero" />
+                <img
+                  src="/images/dishes/main.webp"
+                  alt={`${displayHotelName} featured dish`}
+                  width={720}
+                  height={480}
+                  loading="eager"
+                  decoding="async"
+                  className="block h-full w-full object-cover object-center"
+                />
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-[#3B2A1E]/75 via-[#3B2A1E]/35 to-transparent px-4 pb-3.5 pt-8 text-white">
                   <span className="inline-flex items-center rounded-full bg-white/20 px-3 py-1 text-[11px] font-medium backdrop-blur-sm">
                     {displayTable}
@@ -186,7 +198,7 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
             </div>
           </main>
 
-          {/* 5. Fixed Action Buttons Footer */}
+            {/* 5. Fixed Action Buttons Footer */}
           <footer className="z-20 flex shrink-0 flex-col items-center gap-1.5 border-t border-[var(--urqr-border)] bg-[var(--urqr-bg)]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm">
             <button
               type="submit"

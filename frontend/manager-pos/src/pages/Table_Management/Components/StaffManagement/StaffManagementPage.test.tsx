@@ -106,12 +106,18 @@ describe("StaffManagementPage", () => {
     expect(screen.getByText("cook1@urqr.test")).toBeTruthy();
     expect(screen.queryByText("manager@urqr.test")).toBeNull();
 
-    // Back to All and activate suspended waiter
+    // Back to All and activate suspended waiter without inserting feedback banners or disabling other rows
     fireEvent.click(screen.getByRole("tab", { name: /All \(3\)/i }));
-    fireEvent.click(screen.getByTestId("staff-status-btn-usr-3"));
+    const waiterStatusBtn = screen.getByTestId("staff-status-btn-usr-3") as HTMLButtonElement;
+    const cookStatusBtn = screen.getByTestId("staff-status-btn-usr-2") as HTMLButtonElement;
+    expect(waiterStatusBtn.textContent).toContain("Suspended");
+    fireEvent.click(waiterStatusBtn);
     await waitFor(() => {
       expect(staffApi.setStaffStatus).toHaveBeenCalledWith("usr-3", true);
     });
+    expect(waiterStatusBtn.textContent).toContain("Active");
+    expect(cookStatusBtn.disabled).toBe(false);
+    expect(screen.queryByTestId("staff-feedback-banner")).toBeNull();
   });
 
   it("creates a new COOK staff member with kitchen station and omits MANAGER from create roles", async () => {
@@ -138,7 +144,15 @@ describe("StaffManagementPage", () => {
     expect(roleOptions).not.toContain("MANAGER");
     expect(roleOptions).toEqual(["COOK", "WAITER"]);
 
+    const emailInput = within(dialog).getByLabelText("Staff email") as HTMLInputElement;
+    expect(emailInput.value).toBe("");
+    expect(emailInput.autocomplete).toBe("off");
+
     const passwordInput = within(dialog).getByLabelText("Password") as HTMLInputElement;
+    expect(passwordInput.value).toBe("");
+    expect(passwordInput.autocomplete).toBe("new-password");
+    expect(passwordInput.hasAttribute("minlength")).toBe(false);
+    expect(passwordInput.maxLength).toBe(12);
     expect(passwordInput.type).toBe("password");
     fireEvent.click(within(dialog).getByTestId("staff-password-toggle"));
     expect(passwordInput.type).toBe("text");
@@ -155,7 +169,7 @@ describe("StaffManagementPage", () => {
       target: { value: "Grill.Chef@urqr.test" },
     });
     fireEvent.change(within(dialog).getByLabelText("Password"), {
-      target: { value: "Secret1234" },
+      target: { value: "Secret@1234" },
     });
 
     fireEvent.click(within(dialog).getByRole("button", { name: /Create Staff/i }));
@@ -163,14 +177,14 @@ describe("StaffManagementPage", () => {
     await waitFor(() => {
       expect(staffApi.createStaffMember).toHaveBeenCalledWith({
         username: "grill.chef@urqr.test",
-        password: "Secret1234",
+        password: "Secret@1234",
         roleId: "role-cook",
         kitchenStation: "GRILL",
       });
     });
   });
 
-  it("validates min 12 character password when changing password in edit modal", async () => {
+  it("validates 9-12 character strong password rules and inline mistake messages in add and edit modals", async () => {
     const updateSpy = vi.spyOn(staffApi, "updateStaffMember");
     render(<StaffManagementPage />, { wrapper: createWrapper(queryClient) });
 
@@ -180,14 +194,32 @@ describe("StaffManagementPage", () => {
 
     fireEvent.click(screen.getByTestId("staff-edit-btn-usr-2"));
     const dialog = screen.getByRole("dialog");
+    // No text shown below password input before submitting
+    expect(within(dialog).queryByTestId("staff-password-error")).toBeNull();
     fireEvent.change(within(dialog).getByLabelText("New password"), {
       target: { value: "short123" },
     });
+    expect(within(dialog).queryByTestId("staff-password-error")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: /Save Changes/i }));
 
     await waitFor(() => {
+      expect(within(dialog).getByTestId("staff-password-error").textContent).toContain(
+        "9–12 characters",
+      );
       expect(within(dialog).getByTestId("staff-form-error").textContent).toContain(
-        "12 characters",
+        "9–12 characters",
+      );
+    });
+    expect(updateSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText("New password"), {
+      target: { value: "Password12" },
+    });
+    expect(within(dialog).queryByTestId("staff-password-error")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: /Save Changes/i }));
+    await waitFor(() => {
+      expect(within(dialog).getByTestId("staff-password-error").textContent).toContain(
+        "special symbol",
       );
     });
     expect(updateSpy).not.toHaveBeenCalled();

@@ -46,37 +46,49 @@ export const CUSTOMER_ROUTES = {
   INVALID_QR: "/invalid-qr",
 } as const;
 
-const chairSearchSchema = z.object({
-  t: z.string().trim().min(1).max(256).optional(),
-});
+const chairSearchSchema = z
+  .object({
+    t: z.string().trim().min(1).max(256).optional().catch(undefined),
+    qr_token: z.string().trim().min(1).max(256).optional().catch(undefined),
+  })
+  .passthrough();
 
 function sanitizeChairSearch(
   search: Record<string, unknown>,
-): z.infer<typeof chairSearchSchema> {
+): { t?: string; qr_token?: string } {
   const parsed = chairSearchSchema.safeParse(search);
-  return parsed.success ? parsed.data : {};
+  if (!parsed.success) return {};
+  const t = parsed.data.t ?? parsed.data.qr_token;
+  return t ? { t } : {};
 }
 
-const menuSearchSchema = z.object({
-  qr_token: z.string().trim().min(1).max(128).optional(),
-});
+const menuSearchSchema = z
+  .object({
+    qr_token: z.string().trim().min(1).max(128).optional().catch(undefined),
+  })
+  .passthrough();
 
 function sanitizeMenuSearch(
   search: Record<string, unknown>,
-): z.infer<typeof menuSearchSchema> {
+): { qr_token?: string } {
   const parsed = menuSearchSchema.safeParse(search);
-  return parsed.success ? parsed.data : {};
+  return parsed.success && parsed.data.qr_token
+    ? { qr_token: parsed.data.qr_token }
+    : {};
 }
 
-const orderSearchSchema = z.object({
-  token: z.string().min(1).optional(),
-  t: z.string().trim().min(1).max(256).optional(),
-  intentId: z.string().trim().min(1).max(120).optional(),
-  method: z.string().trim().min(1).max(16).optional(),
-  code: z.string().trim().min(1).max(64).optional(),
-  shared: z.union([z.string(), z.number(), z.boolean()]).optional(),
-  sib: z.string().max(4000).optional(),
-});
+const orderSearchSchema = z
+  .object({
+    token: z.string().min(1).optional().catch(undefined),
+    t: z.string().trim().min(1).max(256).optional().catch(undefined),
+    qr_token: z.string().trim().min(1).max(256).optional().catch(undefined),
+    intentId: z.string().trim().min(1).max(120).optional().catch(undefined),
+    method: z.string().trim().min(1).max(16).optional().catch(undefined),
+    code: z.string().trim().min(1).max(64).optional().catch(undefined),
+    shared: z.union([z.string(), z.number(), z.boolean()]).optional().catch(undefined),
+    sib: z.string().max(4000).optional().catch(undefined),
+  })
+  .passthrough();
 
 function sanitizeOrderSearch(
   search: Record<string, unknown>,
@@ -159,18 +171,20 @@ const welcomeRoute = createRoute({
 
 function syncChairRouteSession(
   params: { chairCode: string },
-  search: { t?: string },
+  search: { t?: string; qr_token?: string },
 ) {
   const normalizedChair = params.chairCode.trim().toUpperCase();
   if (!isValidQrParam(normalizedChair)) {
     throw redirect({ to: "/invalid-qr" });
   }
-  const existingToken = useSessionStore.getState().qrToken;
-  const token = search.t ?? existingToken;
+  const sessionState = useSessionStore.getState();
+  const sameChairToken =
+    sessionState.chairCode === normalizedChair ? sessionState.qrToken : null;
+  const token = search.t ?? search.qr_token ?? sameChairToken;
   if (!token) {
     throw redirect({ to: "/invalid-qr" });
   }
-  useSessionStore.getState().setChairSession({
+  sessionState.setChairSession({
     chairCode: normalizedChair,
     qrToken: token,
   });
@@ -273,12 +287,31 @@ const orderRoute = createRoute({
     );
   },
   beforeLoad: ({ params, search }) => {
-    if (search.t) {
-      syncChairRouteSession({ chairCode: params.orderId }, { t: search.t });
+    const chairToken = search.t ?? search.qr_token;
+    const normalizedParam = params.orderId.trim().toUpperCase();
+    if (chairToken) {
+      syncChairRouteSession({ chairCode: normalizedParam }, { t: chairToken });
       throw redirect({
         to: "/c/$chairCode/welcome",
-        params: { chairCode: params.orderId.trim().toUpperCase() },
-        search: { t: search.t },
+        params: { chairCode: normalizedParam },
+        search: { t: chairToken },
+      });
+    }
+    const sessionState = useSessionStore.getState();
+    if (
+      !search.token &&
+      !normalizedParam.startsWith("ORD-") &&
+      sessionState.chairCode === normalizedParam &&
+      sessionState.qrToken
+    ) {
+      syncChairRouteSession(
+        { chairCode: normalizedParam },
+        { t: sessionState.qrToken },
+      );
+      throw redirect({
+        to: "/c/$chairCode/welcome",
+        params: { chairCode: normalizedParam },
+        search: { t: sessionState.qrToken },
       });
     }
     validateOrderRouteAccess(params, search);

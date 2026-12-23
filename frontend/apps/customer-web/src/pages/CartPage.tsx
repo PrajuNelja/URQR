@@ -50,9 +50,14 @@ export function CartPage() {
   const clearCart = useCartStore((state) => state.clearCart);
 
   const { data: menu } = useQuery({
-    queryKey: customerQueryKeys.menu(hotelCode, tableCode),
-    queryFn: ({ signal }) => fetchPublicMenu(hotelCode, tableCode, signal),
+    queryKey: customerQueryKeys.menu(hotelCode, tableCode, qrToken),
+    queryFn: ({ signal }) =>
+      fetchPublicMenu(hotelCode, tableCode, {
+        signal,
+        qrToken: qrToken ?? undefined,
+      }),
     enabled: Boolean(hotelCode && tableCode && isOnline),
+    refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     refetchInterval: 10_000,
   });

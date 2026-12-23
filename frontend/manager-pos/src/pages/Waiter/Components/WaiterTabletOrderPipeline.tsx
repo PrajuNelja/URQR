@@ -86,7 +86,7 @@ export function WaiterTabletOrderPipeline({
   return (
     <section
       aria-label="Current chair bill items"
-      className="flex-1 flex flex-col min-h-0 px-4 sm:px-5 pt-3.5 pb-3 gap-2.5"
+      className="flex-1 flex flex-col min-h-0 min-w-0 px-4 sm:px-5 pt-3.5 pb-3 gap-2.5"
     >
       <div className="shrink-0 flex flex-nowrap items-center justify-between gap-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -140,7 +140,7 @@ export function WaiterTabletOrderPipeline({
         isError &&
         existingLines.length === 0 &&
         groupedKitchenOrders.length === 0 ? (
-        <p className="text-xs font-semibold text-[#C53939]">
+        <p className="text-xs font-semibold text-[#C53939] break-words [overflow-wrap:anywhere]">
           {extractWaiterApiErrorMessage(
             error,
             "Unable to load existing order items.",
@@ -159,16 +159,16 @@ export function WaiterTabletOrderPipeline({
           />
         </div>
       ) : shouldShowExistingLines ? (
-        <ul className="flex-1 min-h-0 overflow-y-auto space-y-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <ul className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden space-y-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
           {existingLines.map((line) => (
             <li
               key={line.id}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6DEC8] bg-[#FAF3E6] p-3 dark:border-[#43352A] dark:bg-[#2E241C]"
+              className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6DEC8] bg-[#FAF3E6] p-3 min-w-0 overflow-hidden dark:border-[#43352A] dark:bg-[#2E241C]"
             >
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0]">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start gap-1.5 text-xs sm:text-sm font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] min-w-0">
                   <span className="shrink-0 font-mono">{line.quantity}×</span>
-                  <span className="break-words">{line.name}</span>
+                  <span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{line.name}</span>
                 </div>
                 <p className="mt-0.5 font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] tabular-nums">
                   {formatInr(line.lineTotal)}

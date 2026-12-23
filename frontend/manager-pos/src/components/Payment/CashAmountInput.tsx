@@ -38,6 +38,11 @@ export function CashAmountInput({
         value={value}
         disabled={disabled}
         placeholder={placeholder}
+        onFocus={() => {
+          if (/^0+(?:\.0+)?$/.test(value.trim())) {
+            onChange("");
+          }
+        }}
         onChange={(event) => {
           const next = event.target.value;
           if (/^\d*(?:\.\d{0,2})?$/.test(next)) {

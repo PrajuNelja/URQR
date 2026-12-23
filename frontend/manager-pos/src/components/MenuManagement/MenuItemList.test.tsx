@@ -564,7 +564,7 @@ describe("MenuItemList", () => {
     );
 
     const thumbnailImg = screen.getByRole("img", { name: "Paneer Tikka" });
-    expect(thumbnailImg.className).toContain("object-cover");
+    expect(thumbnailImg.className).toContain("object-contain");
     expect(thumbnailImg.className).toContain("object-center");
     expect(thumbnailImg.className).toContain("w-14");
     expect(thumbnailImg.className).toContain("h-14");

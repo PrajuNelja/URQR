@@ -120,7 +120,7 @@ describe("ItemForm", () => {
     });
   });
 
-  it("shows the shared menu image in Edit mode when the item has no custom image URL", () => {
+  it("asks for an uploaded image in Edit mode when the item has no image URL", () => {
     render(
       <ItemForm
         initialValues={{
@@ -135,11 +135,8 @@ describe("ItemForm", () => {
       />
     );
 
-    expect(screen.getByAltText("Fresh Lime Soda preview")).toHaveAttribute(
-      "src",
-      "/images/dishes/beverage.webp"
-    );
-    expect(screen.queryByText("UPLOAD PRODUCT IMAGE")).not.toBeInTheDocument();
+    expect(screen.queryByAltText("Fresh Lime Soda preview")).not.toBeInTheDocument();
+    expect(screen.getByText("UPLOAD PRODUCT IMAGE")).toBeInTheDocument();
   });
 
   it("shows an item's stored image URL in Edit mode", () => {
@@ -552,5 +549,40 @@ describe("ItemForm", () => {
         addons: [],
       });
     });
+  });
+
+  it("renders spaced Add button in Add-on Options without number steppers and clears 0 values on focus", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ItemForm
+        variant="reference"
+        isOpen={true}
+        categories={sampleCategories}
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+
+    const addAddonBtn = screen.getByTestId("item-addon-add-btn");
+    expect(addAddonBtn.textContent).toBe("Add");
+    expect(addAddonBtn.className).toContain("h-[34px]");
+    expect(addAddonBtn.className).toContain("px-[14px]");
+
+    await user.click(addAddonBtn);
+
+    const addonPriceInput = screen.getByLabelText("Add-on 1 price delta") as HTMLInputElement;
+    expect(addonPriceInput.type).toBe("text");
+    expect(addonPriceInput).toHaveValue("");
+
+    const vatInput = screen.getByLabelText(/VAT \(%\)/i) as HTMLInputElement;
+    expect(vatInput).toHaveValue("0");
+    await user.click(vatInput);
+    expect(vatInput).toHaveValue("");
+
+    const discountInput = screen.getByLabelText(/Discount/i) as HTMLInputElement;
+    expect(discountInput).toHaveValue("0");
+    await user.click(discountInput);
+    expect(discountInput).toHaveValue("");
   });
 });

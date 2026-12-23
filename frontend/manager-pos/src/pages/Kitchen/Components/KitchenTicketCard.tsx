@@ -75,6 +75,20 @@ function ActionIcon({ kind }: { kind: "preparing" | "served" | "completed" }) {
   return <CompletedCheckIcon className="w-[15px] h-[15px]" />;
 }
 
+function formatOrderActorName(value?: string | null): string | undefined {
+  const clean = value?.trim();
+  if (!clean) return undefined;
+  const name = clean.includes("@") ? clean.split("@")[0] ?? clean : clean;
+  const words = name
+    .split(/[._-]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (words.length === 0) return undefined;
+  return words
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
 /**
  * KDS Ticket Card styled with `theme.css` semantic tokens & 48px touch-spec buttons:
  * - Explicit px spacing/padding (`p-[16px]`, `gap-[12px]`) bypassing Tailwind `--spacing-4..32` override
@@ -151,11 +165,12 @@ export function KitchenTicketCard({
       : ticket.tableLabel?.trim() ||
         (ticket.tableCode?.trim() ? `TABLE ${ticket.tableCode.trim()}` : ticket.tableNumber) ||
         "COUNTER";
+  const orderSource = ticket.orderSource?.trim().toUpperCase();
   const orderSourceLabel =
-    ticket.orderSource?.trim().toUpperCase() === "WAITER"
-      ? "Waiter"
-      : ticket.orderSource?.trim().toUpperCase() === "QR_CUSTOMER"
-        ? "Customer"
+    orderSource === "WAITER"
+      ? formatOrderActorName(ticket.waiterName) ?? "Waiter"
+      : orderSource === "QR_CUSTOMER"
+        ? ticket.customerName?.trim() || "Customer"
         : "POS";
 
   const renderItemButton = (itemKeys: string[], itemName: string) => {

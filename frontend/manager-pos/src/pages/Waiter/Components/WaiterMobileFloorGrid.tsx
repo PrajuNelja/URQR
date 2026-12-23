@@ -21,6 +21,7 @@ import type {
   CustomerCallItem,
   FloorFilterTab,
   LiveTableStatusDto,
+  WaiterChairCancellationNotice,
 } from "../Types/waiterMobile.types";
 
 export interface WaiterMobileFloorGridProps {
@@ -32,6 +33,7 @@ export interface WaiterMobileFloorGridProps {
   totalChairCount: number;
   filteredTables: LiveTableStatusDto[];
   callsByTableCode: Map<string, CustomerCallItem>;
+  cancellationsByChairCode?: Map<string, WaiterChairCancellationNotice[]>;
   isPending: boolean;
   isError: boolean;
   error: unknown;
@@ -63,6 +65,7 @@ export function WaiterMobileFloorGrid({
   totalChairCount,
   filteredTables,
   callsByTableCode,
+  cancellationsByChairCode,
   isPending,
   isError,
   error,
@@ -157,14 +160,14 @@ export function WaiterMobileFloorGrid({
             ))}
           </div>
         ) : isError ? (
-          <div className="inline-flex w-fit max-w-full flex-wrap items-center gap-2 mx-auto rounded-full border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-1 text-center">
-            <p className="text-[11px] font-semibold text-[#92400E]">
+          <div className="flex w-full min-w-0 items-start justify-between gap-2 rounded-2xl border border-[#F3D9A4] bg-[#FEF6E7] px-3 py-2 text-left">
+            <p className="text-[11px] font-semibold text-[#92400E] min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
               {extractWaiterApiErrorMessage(error, "Unable to load live chairs.")}
             </p>
             <button
               type="button"
               onClick={onRetry}
-              className="text-[11px] font-bold underline text-[#8A5634] cursor-pointer"
+              className="text-[11px] font-bold underline text-[#8A5634] cursor-pointer shrink-0"
             >
               Retry
             </button>
@@ -213,6 +216,9 @@ export function WaiterMobileFloorGrid({
                   ? rawCallMeta
                   : null;
               const showActiveCall = Boolean(activeCall && callMeta);
+              const chairCancellations =
+                cancellationsByChairCode?.get(table.tableCode) ?? [];
+              const hasCancellationNotice = chairCancellations.length > 0;
               const chairDisplay = formatWaiterFloorChairLabel(table.tableCode);
               const iconColorClass =
                 showActiveCall && callMeta
@@ -234,9 +240,11 @@ export function WaiterMobileFloorGrid({
                   data-testid={`waiter-mobile-chair-card-${table.tableCode}`}
                   onClick={() => onSelectChair(table.tableCode)}
                   className={`group relative overflow-hidden cursor-pointer bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl border shadow-xs active:scale-[0.98] transition-all text-left flex flex-col justify-between min-w-0 h-full min-h-[146px] ${
-                    showActiveCall && callMeta
-                      ? callMeta.floorCardClass
-                      : stateMeta.cardAccentClass
+                    hasCancellationNotice
+                      ? "border-[#DC2626]/70 ring-1 ring-[#DC2626]/20"
+                      : showActiveCall && callMeta
+                        ? callMeta.floorCardClass
+                        : stateMeta.cardAccentClass
                   }`}
                 >
                   <span
@@ -255,6 +263,14 @@ export function WaiterMobileFloorGrid({
                           }`}
                         >
                           {callMeta.floorPillLabel}
+                        </span>
+                      )}
+                      {hasCancellationNotice && (
+                        <span
+                          data-testid={`waiter-mobile-chair-cancelled-pill-${table.tableCode}`}
+                          className="px-1.5 py-0.5 rounded bg-[#B91C1C] text-[#FFFDF9] text-[9px] font-extrabold uppercase tracking-wider shrink-0 leading-none"
+                        >
+                          Cancelled
                         </span>
                       )}
                       {!isFree && table.orderSource === "QR_CUSTOMER" && (

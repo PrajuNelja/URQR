@@ -57,6 +57,22 @@ const filterOptions: FilterOption[] = [
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 
+type PaginationItem = number | "ellipsis";
+
+function buildPaginationItems(currentPage: number, totalPages: number): PaginationItem[] {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i);
+  }
+  const last = totalPages - 1;
+  if (currentPage <= 3) {
+    return [0, 1, 2, 3, 4, "ellipsis", last];
+  }
+  if (currentPage >= last - 3) {
+    return [0, "ellipsis", last - 4, last - 3, last - 2, last - 1, last];
+  }
+  return [0, "ellipsis", currentPage - 1, currentPage, currentPage + 1, "ellipsis", last];
+}
+
 function getOrderStatusBadge(
   status: BackendOrderStatus,
   kitchenStatus?: string | null,
@@ -939,9 +955,9 @@ export function DashboardOrdersTable({
       </div>
 
       {/* Pagination Footer */}
-      <div className="p-space-md border-t border-[#E4D8C3] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#7A6A5A]">
-        <div className="flex items-center gap-3 flex-wrap">
-          <div>
+      <div className="px-5 py-3.5 border-t border-[#E4D8C3] flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 text-xs text-[#7A6A5A]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 shrink-0">
+          <div className="whitespace-nowrap">
             Showing{" "}
             <span className="font-bold text-[#3B2A1E]" id="paginationShowingRange">
               {totalElements > 0 ? `${rangeStart}–${rangeEnd}` : "0"}
@@ -952,7 +968,7 @@ export function DashboardOrdersTable({
             </span>{" "}
             recorded transactions
           </div>
-          <label className="flex items-center gap-1.5">
+          <label className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
             <span>Rows:</span>
             <select
               aria-label="Rows per page"
@@ -972,7 +988,7 @@ export function DashboardOrdersTable({
           </label>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1 shrink-0">
           <button
             type="button"
             disabled={currentPage <= 0}
@@ -981,21 +997,32 @@ export function DashboardOrdersTable({
           >
             Previous
           </button>
-          {Array.from({ length: totalPages }, (_, i) => i).map((pageIndex) => {
-            const isActive = pageIndex === currentPage;
+          {buildPaginationItems(currentPage, totalPages).map((item, idx) => {
+            if (item === "ellipsis") {
+              return (
+                <span
+                  key={`ellipsis-${idx}`}
+                  aria-hidden="true"
+                  className="px-1.5 text-xs font-semibold text-[#7A6A5A] select-none"
+                >
+                  …
+                </span>
+              );
+            }
+            const isActive = item === currentPage;
             return (
               <button
-                key={pageIndex}
+                key={item}
                 type="button"
                 aria-current={isActive ? "page" : undefined}
-                onClick={() => setPage(pageIndex)}
-                className={`w-7 h-7 rounded text-xs transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B5E3C] ${
+                onClick={() => setPage(item)}
+                className={`min-w-7 h-7 px-1.5 rounded text-xs tabular-nums transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#8B5E3C] ${
                   isActive
                     ? "bg-[#5C3D26] text-[#FFFFFF] font-bold shadow-sm"
                     : "border border-[#E4D8C3] bg-[#FFFDF8] hover:bg-[#FAF3E6] text-[#3B2A1E] font-semibold"
                 }`}
               >
-                {pageIndex + 1}
+                {item + 1}
               </button>
             );
           })}

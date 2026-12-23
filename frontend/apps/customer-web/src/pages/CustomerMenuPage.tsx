@@ -88,7 +88,11 @@ export function CustomerMenuPage({
 
   const totals = useMemo(() => computeCartTotals(items), [items]);
 
-  const { activeOrders } = useActiveTableOrders(hotelCode, tableCode, undefined, {
+  const {
+    activeOrders,
+    cancelledOrderIds,
+    isChairOccupied: isActiveOrdersChairOccupied,
+  } = useActiveTableOrders(hotelCode, tableCode, undefined, {
     redirectOnSettlement: true,
   });
 
@@ -125,7 +129,8 @@ export function CustomerMenuPage({
       activeOrder &&
       activeOrder.hotelCode === hotelCode &&
       activeOrder.tableCode === tableCode &&
-      !settledOrderIds.includes(activeOrder.orderId)
+      !settledOrderIds.includes(activeOrder.orderId) &&
+      !cancelledOrderIds.includes(activeOrder.orderId)
     ) {
       return {
         orderId: activeOrder.orderId,
@@ -137,7 +142,8 @@ export function CustomerMenuPage({
       (entry) =>
         entry.hotelCode === hotelCode &&
         entry.tableCode === tableCode &&
-        !settledOrderIds.includes(entry.orderId),
+        !settledOrderIds.includes(entry.orderId) &&
+        !cancelledOrderIds.includes(entry.orderId),
     );
     if (historyFallback) {
       return {
@@ -147,7 +153,7 @@ export function CustomerMenuPage({
       };
     }
     return null;
-  }, [activeOrder, activeOrders, hotelCode, orderHistory, settledOrderIds, tableCode]);
+  }, [activeOrder, activeOrders, cancelledOrderIds, hotelCode, orderHistory, settledOrderIds, tableCode]);
 
   const previousOrderQuantities = useMemo(() => {
     const quantities = new Map<string, number>();
@@ -178,8 +184,12 @@ export function CustomerMenuPage({
     error,
     refetch,
   } = useQuery({
-    queryKey: customerQueryKeys.menu(hotelCode, tableCode),
-    queryFn: ({ signal }) => fetchPublicMenu(hotelCode, tableCode, signal),
+    queryKey: customerQueryKeys.menu(hotelCode, tableCode, qrToken),
+    queryFn: ({ signal }) =>
+      fetchPublicMenu(hotelCode, tableCode, {
+        signal,
+        qrToken: qrToken ?? undefined,
+      }),
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     refetchInterval: 10_000,
@@ -236,7 +246,10 @@ export function CustomerMenuPage({
     (error.code === "NOT_FOUND" || error.code === "FORBIDDEN");
 
   const isChairOccupiedError =
-    isError && isCustomerApiError(error) && error.code === "CONFLICT";
+    (isError && isCustomerApiError(error) && error.code === "CONFLICT") ||
+    (!isExpiredOrInvalidQr &&
+      (isActiveOrdersChairOccupied ||
+        (Boolean(menu?.vacatePending) && activeOrders.length === 0)));
 
   useEffect(() => {
     if (isExpiredOrInvalidQr) {

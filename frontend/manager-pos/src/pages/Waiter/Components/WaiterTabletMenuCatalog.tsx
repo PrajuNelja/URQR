@@ -149,29 +149,30 @@ export function WaiterTabletMenuCatalog({
       {/* Pinned Search + Dietary Filter Icon + Cart Icon + Category Rail */}
       <div className="shrink-0 bg-[#FFFDF9] dark:bg-[#251D17] px-4 sm:px-5 pt-4 sm:pt-5 pb-3.5 border-b border-[#E6DEC8]/70 dark:border-[#43352A]/70 space-y-3">
         <div className="flex items-center gap-2">
-          <div className="relative flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-1 min-w-0 px-3 py-2 lg:py-2.5 xl:py-3 rounded-xl bg-[#FAF3E6] dark:bg-[#1F1813] border border-[#E6DEC8] dark:border-[#43352A] focus-within:border-[#8A5634]">
             <Search
               size={16}
-              className="pointer-events-none w-[16px] h-[16px] text-[#78695B] absolute left-3 top-1/2 -translate-y-1/2"
+              className="shrink-0 w-[16px] h-[16px] text-[#78695B]"
               aria-hidden="true"
             />
             <input
               type="text"
-              inputMode="search"
+              inputMode="none"
               value={searchQuery}
+              onPointerDown={keyboard.open}
               onFocus={keyboard.open}
               onClick={keyboard.open}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search dishes..."
               aria-label="Search menu dishes"
-              className="w-full pl-9 pr-14 py-2 lg:py-2.5 xl:py-3 rounded-xl bg-[#FAF3E6] dark:bg-[#1F1813] border border-[#E6DEC8] dark:border-[#43352A] text-xs lg:text-sm xl:text-[15px] text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:outline-none focus:border-[#8A5634]"
+              className="flex-1 min-w-0 bg-transparent border-0 p-0 text-xs lg:text-sm xl:text-[15px] text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#78695B] focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange("")}
                 aria-label="Clear dish search"
-                className="absolute right-8 top-1/2 -translate-y-1/2 p-1 text-[#78695B] cursor-pointer"
+                className="shrink-0 p-1 text-[#78695B] hover:text-[#2B1F17] cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -182,7 +183,7 @@ export function WaiterTabletMenuCatalog({
               onClick={keyboard.toggle}
               aria-label="Toggle touch keyboard for dish search"
               aria-pressed={keyboard.isActive}
-              className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded transition-colors cursor-pointer ${
+              className={`shrink-0 p-1 rounded transition-colors cursor-pointer ${
                 keyboard.isActive
                   ? "text-[#8A5634]"
                   : "text-[#78695B] hover:text-[#2B1F17]"
@@ -306,7 +307,7 @@ export function WaiterTabletMenuCatalog({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-3.5 lg:px-5 pt-3.5 pb-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden flex flex-col">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3.5 lg:px-5 pt-3.5 pb-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden flex flex-col">
         {isPending ? (
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5 lg:gap-3 animate-pulse">
             {[0, 1, 2, 3, 4, 5].map((idx) => (
@@ -359,7 +360,7 @@ export function WaiterTabletMenuCatalog({
             return (
               <div
                 key={item.id}
-                className={`bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-3.5 border flex flex-col justify-between gap-2.5 min-w-0 transition ${
+                className={`bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl p-3.5 border flex flex-col justify-between gap-2.5 min-w-0 overflow-hidden transition ${
                   qty > 0
                     ? "border-[#8A5634] shadow-xs ring-1 ring-[#8A5634]/15"
                     : soldOut
@@ -372,7 +373,7 @@ export function WaiterTabletMenuCatalog({
                   <MenuItemImage
                     name={item.name}
                     imageUrl={item.imageUrl}
-                    className="w-14 h-14 rounded-xl object-cover shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
+                    className="w-14 h-14 rounded-xl object-contain shrink-0 border border-[#E6DEC8] dark:border-[#43352A]"
                   />
 
                   <div className="min-w-0 flex-1">
@@ -389,7 +390,7 @@ export function WaiterTabletMenuCatalog({
                           }`}
                         />
                       </span>
-                      <h4 className="min-w-0 flex-1 text-xs lg:text-sm xl:text-[15px] 2xl:text-base font-bold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug break-words">
+                      <h4 className="min-w-0 flex-1 text-xs lg:text-sm xl:text-[15px] 2xl:text-base font-bold text-[#2B1F17] dark:text-[#F5EEE0] leading-snug break-words [overflow-wrap:anywhere]">
                         {item.name}
                       </h4>
                     </div>
@@ -398,12 +399,12 @@ export function WaiterTabletMenuCatalog({
                       {soldOut ? " • Sold Out" : ""}
                     </p>
                     {addonSummary ? (
-                      <p className="text-[11px] font-semibold text-[#68482E] dark:text-[#E6D8C8] truncate mt-0.5">
+                      <p className="text-[11px] font-semibold text-[#68482E] dark:text-[#E6D8C8] mt-0.5 break-words [overflow-wrap:anywhere]">
                         + {addonSummary}
                       </p>
                     ) : null}
                     {savedNote ? (
-                      <p className="text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] truncate">
+                      <p className="text-[11px] italic text-[#78695B] dark:text-[#BFAEA0] break-words [overflow-wrap:anywhere]">
                         &ldquo;{savedNote}&rdquo;
                       </p>
                     ) : null}

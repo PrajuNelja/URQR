@@ -562,11 +562,145 @@ describe("BillingReceiptModal payment method display", () => {
       expect(writtenHtml).toContain("SGST (2.5%)");
       expect(writtenHtml).not.toContain("Cash Tendered");
       expect(writtenHtml).not.toContain("Change Due");
+      expect(writtenHtml).not.toContain("Chair / Table");
+      expect(writtenHtml).toContain("urqr-receipt-paper");
     } finally {
       vi.unstubAllEnvs();
       styleEl.remove();
       linkEl.remove();
       openSpy.mockRestore();
+    }
+  });
+
+  it("renders Dine In · Chair <chair> inside Order Type without a Chair / Table row across Receipt and LiveBillingReceipt", () => {
+    const { rerender } = render(
+      <NotificationProvider>
+        <BillingReceiptModal
+          isOpen
+          onClose={vi.fn()}
+          receipt={{
+            ...receipt,
+            orderType: "DINE_IN",
+            chairCode: "C-12",
+          }}
+        />
+      </NotificationProvider>,
+    );
+
+    expect(screen.getByText("Dine In · Chair C-12")).toBeTruthy();
+    expect(screen.queryByText("Chair / Table")).toBeNull();
+
+    rerender(
+      <NotificationProvider>
+        <BillingReceiptModal
+          isOpen
+          onClose={vi.fn()}
+          receipt={{
+            ...receipt,
+            orderType: "DINE_IN",
+            chairCode: "GRHA1",
+            backendReceipt: {
+              id: "rcp-di-1",
+              receiptNumber: "RCP-DI-1",
+              orderId: "order-di-1",
+              createdAt: "2026-12-22T11:00:00Z",
+              snapshot: {
+                hotelName: "Grand Horizon Hotel & Restaurant",
+                currency: "INR",
+                receiptDetails: { address: "MG Road" },
+                orderNumber: "ORD-DI-1",
+                orderType: "DINE_IN",
+                chairCode: "GRHA1",
+                items: [
+                  {
+                    name: "Filter Coffee",
+                    price: 60,
+                    quantity: 1,
+                    discount: 0,
+                    cgst: 1.5,
+                    sgst: 1.5,
+                    vat: 0,
+                    lineTotal: 63,
+                  },
+                ],
+                subtotal: 60,
+                discountTotal: 0,
+                taxTotal: 3,
+                grandTotal: 63,
+                paidAt: "2026-12-22T11:00:00Z",
+              },
+            },
+          }}
+        />
+      </NotificationProvider>,
+    );
+
+    expect(screen.getByText("Dine In · Chair GRHA1")).toBeTruthy();
+    expect(screen.queryByText("Chair / Table")).toBeNull();
+  });
+
+  it("embeds self-contained light receipt CSS and falls back to hidden iframe printing when popups are blocked", async () => {
+    vi.stubEnv("MODE", "development");
+    printReceiptMock.mockRejectedValue(new Error("Bridge offline"));
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
+    const appendSpy = vi.spyOn(document.body, "appendChild");
+
+    try {
+      render(
+        <NotificationProvider>
+          <BillingReceiptModal
+            isOpen
+            onClose={vi.fn()}
+            receipt={{
+              ...receipt,
+              backendReceipt: {
+                id: "rcp-iframe-1",
+                receiptNumber: "RCP-IF-1",
+                orderId: "order-if-1",
+                createdAt: "2026-12-21T10:00:00Z",
+                snapshot: {
+                  hotelName: "Grand Horizon Hotel & Restaurant",
+                  currency: "INR",
+                  receiptDetails: { address: "MG Road" },
+                  orderNumber: "ORD-IF-1",
+                  orderType: "TAKEAWAY",
+                  items: [
+                    {
+                      name: "Coffee",
+                      price: 10,
+                      quantity: 1,
+                      discount: 0,
+                      cgst: 0.25,
+                      sgst: 0.25,
+                      vat: 0,
+                      lineTotal: 10.5,
+                    },
+                  ],
+                  subtotal: 10,
+                  discountTotal: 0,
+                  taxTotal: 0.5,
+                  grandTotal: 10.5,
+                  paidAt: "2026-12-21T10:00:00Z",
+                },
+              },
+            }}
+          />
+        </NotificationProvider>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Reprint receipt" }));
+
+      await waitFor(() => {
+        expect(openSpy).toHaveBeenCalled();
+        const iframe = appendSpy.mock.calls.find(
+          ([node]) => (node as HTMLElement)?.tagName === "IFRAME",
+        )?.[0] as HTMLIFrameElement | undefined;
+        expect(iframe).toBeTruthy();
+      });
+    } finally {
+      appendSpy.mockRestore();
+      openSpy.mockRestore();
+      vi.unstubAllEnvs();
     }
   });
 });

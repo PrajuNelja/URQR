@@ -61,7 +61,7 @@ public class PlatformAdminAuthController {
                 suppliedUsername.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
         if (!usernameMatches || !passwordMatches) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid platform administrator credentials");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Username or password is invalid.");
         }
         return new LoginResponse(jwtService.issuePlatformAdmin(configuredUsername), "Bearer",
                 jwtService.expiresAt(), jwtService.issuePlatformAdminRefresh(configuredUsername),

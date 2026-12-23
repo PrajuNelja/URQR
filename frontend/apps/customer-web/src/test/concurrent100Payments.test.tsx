@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   advanceMockOrderStatus,
   createCustomerServiceRequest,
@@ -8,6 +8,7 @@ import {
   fetchPublicMenu,
   fetchPublicOrder,
   resetMockCustomerStore,
+  setMockApiModeForTests,
   setMockOrderPaymentStatus,
   setMockServiceRequestStatusForTests,
   setMockWaiterPaymentSelection,
@@ -171,6 +172,11 @@ async function runHundredChairScenario(
 describe("100 concurrent customers multi-chair payment matrix (0 failures tolerance)", () => {
   beforeEach(() => {
     resetMockCustomerStore();
+    setMockApiModeForTests(true);
+  });
+
+  afterEach(() => {
+    setMockApiModeForTests(null);
   });
 
   it("handles 100 concurrent Self-Pay UPI checkouts with exact chair bill isolation", async () => {

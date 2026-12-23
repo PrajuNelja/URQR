@@ -76,4 +76,46 @@ describe("ChairsModal range validation", () => {
     const zodErr = (parsed as { success: false; error: ZodError }).error;
     expect(chairsApi.extractChairApiErrorMessage(zodErr, "Fallback")).toBe("Invalid fromChairCode format");
   });
+
+  it("renders Bulk Create Chairs First # and Last # without number steppers", async () => {
+    render(
+      <QueryClientProvider client={client}>
+        <ChairsModal isOpen onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    const firstInput = await screen.findByLabelText("First #") as HTMLInputElement;
+    const lastInput = screen.getByLabelText("Last #") as HTMLInputElement;
+    expect(firstInput.type).toBe("text");
+    expect(firstInput.inputMode).toBe("numeric");
+    expect(lastInput.type).toBe("text");
+    expect(lastInput.inputMode).toBe("numeric");
+  });
+
+  it("prompts inline for Step 1 Hotel Chair Prefix when unset and guides user if Create Chairs is clicked first", async () => {
+    vi.spyOn(chairsApi, "getHotelChairCode").mockResolvedValue(null);
+    const setPrefixSpy = vi.spyOn(chairsApi, "setHotelChairCode").mockResolvedValue("GRH");
+
+    render(
+      <QueryClientProvider client={client}>
+        <ChairsModal isOpen onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByText(/Step 1: Set Hotel Chair Prefix \(One-Time Setup\)/i),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Create Chairs" }));
+    expect(
+      await screen.findByText(/Set your 3-letter Hotel Chair Prefix first/i),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Hotel 3-letter chair code"), {
+      target: { value: "grh" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save Chair Code" }));
+
+    await waitFor(() => expect(setPrefixSpy).toHaveBeenCalledWith("GRH"));
+  });
 });

@@ -48,6 +48,23 @@ describe("Cancel order API", () => {
     });
   });
 
+  it("sends noRefund=true when cancelling a PAID order without refund", async () => {
+    const noRefundCancelled = {
+      ...cancelled,
+      refundStatus: "NONE" as const,
+      refundedAmount: 0,
+    };
+    post.mockResolvedValue({ status: 200, data: noRefundCancelled });
+    await expect(
+      cancelOrder("order-1", "No refund policy", false, true),
+    ).resolves.toEqual(noRefundCancelled);
+    expect(post).toHaveBeenCalledWith("/orders/order-1/cancel", {
+      reason: "No refund policy",
+      refundConfirmed: false,
+      noRefund: true,
+    });
+  });
+
   it("rejects an unconfirmed cancellation response", async () => {
     post.mockResolvedValue({status:200,data:{...cancelled,status:"OPEN"}});
     await expect(cancelOrder("order-1", "Duplicate", true)).rejects.toThrow("Unexpected cancellation response");

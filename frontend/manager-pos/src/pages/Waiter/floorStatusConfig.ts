@@ -265,6 +265,14 @@ export function resolveTableChairConfig(
     ? Math.max(MIN_TABLE_CHAIRS, Math.min(MAX_TABLE_CHAIRS, stored.chairs))
     : DEFAULT_TABLE_CHAIRS;
 
+  if (floorState === "FREE") {
+    return {
+      chairs,
+      occupiedChairs: 0,
+      occupiedChairIndexes: [],
+    };
+  }
+
   if (stored) {
     const indexes = stored.occupiedChairIndexes ??
       Array.from({ length: Math.max(0, Math.min(chairs, stored.occupiedChairs)) }, (_, index) => index);
@@ -278,8 +286,8 @@ export function resolveTableChairConfig(
 
   return {
     chairs,
-    occupiedChairs: floorState === "FREE" ? 0 : Math.min(chairs, 2),
-    occupiedChairIndexes: floorState === "FREE" ? [] : [0, 1],
+    occupiedChairs: Math.min(chairs, 2),
+    occupiedChairIndexes: [0, 1],
   };
 }
 

@@ -108,26 +108,16 @@ export function ProductCard({
         .join(" ")}
     >
       {/* PRODUCT IMAGE */}
-      {!compact && (
-        <div
+      {!compact ? (
+        <MenuItemImage
+          name={name}
+          imageUrl={imageUrl}
           className="pos-product-card__image"
-          style={{
-            position: "relative",
-            overflow: "visible",
-            isolation: "isolate",
-          }}
-        >
-          <MenuItemImage
-            name={name}
-            imageUrl={imageUrl}
-            className="pos-product-card__photo"
-          />
-        </div>
-      )}
+        />
+      ) : null}
 
       {/* PRODUCT DETAILS */}
       <div className="pos-product-card__content">
-
         <div className="pos-product-card__name-row">
           <h3
             className="pos-product-card__name"
@@ -137,7 +127,6 @@ export function ProductCard({
           </h3>
         </div>
 
-        {/* PRICE AND STOCK */}
         <div className="pos-product-card__price-row">
           <strong className="pos-product-card__price">
             {formatINR(pricePaise)}

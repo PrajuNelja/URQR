@@ -57,10 +57,9 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       expect(screen.getByText(/Welcome to/i)).toBeInTheDocument();
     });
 
-    const heroImg = screen.getByRole("img");
-    expect(heroImg).toHaveAttribute("src", "/images/dishes/main.webp");
-    expect(heroImg).toHaveAttribute("width", "720");
-    expect(heroImg).toHaveAttribute("height", "480");
+    expect(
+      screen.getByRole("img", { name: /featured dish/i }),
+    ).toBeInTheDocument();
 
     const input = screen.getByPlaceholderText("Enter your name (optional)");
     fireEvent.change(input, { target: { value: "Nayana" } });

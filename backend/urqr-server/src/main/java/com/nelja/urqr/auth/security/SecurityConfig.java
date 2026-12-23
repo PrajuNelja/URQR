@@ -37,17 +37,20 @@ public class SecurityConfig {
     private final TenantFilter tenantFilter;
     private final OrderIdempotencyFilter orderIdempotencyFilter;
     private final PublicRateLimitFilter publicRateLimitFilter;
+    private final PublicApiRateLimitFilter publicApiRateLimitFilter;
 
     public SecurityConfig(JsonAuthenticationEntryPoint authenticationEntryPoint,
             JsonAccessDeniedHandler accessDeniedHandler, HotelJwtAuthenticationConverter jwtConverter,
             TenantFilter tenantFilter, OrderIdempotencyFilter orderIdempotencyFilter,
-            PublicRateLimitFilter publicRateLimitFilter) {
+            PublicRateLimitFilter publicRateLimitFilter,
+            PublicApiRateLimitFilter publicApiRateLimitFilter) {
         this.authenticationEntryPoint = authenticationEntryPoint;
         this.accessDeniedHandler = accessDeniedHandler;
         this.jwtConverter = jwtConverter;
         this.tenantFilter = tenantFilter;
         this.orderIdempotencyFilter = orderIdempotencyFilter;
         this.publicRateLimitFilter = publicRateLimitFilter;
+        this.publicApiRateLimitFilter = publicApiRateLimitFilter;
     }
 
     @Bean
@@ -112,7 +115,7 @@ public class SecurityConfig {
                                 "/api/v1/public/orders/*/group-payment-intents/*")
                         .permitAll()
                         .requestMatchers("/actuator/prometheus")
-                        .permitAll()
+                        .hasRole("PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/public/h/*/t/*/orders",
                                 "/api/v1/public/h/*/t/*/service-requests",
                                 "/api/v1/public/c/*/orders",
@@ -137,6 +140,7 @@ public class SecurityConfig {
                 .addFilterAfter(tenantFilter, org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter.class)
                 .addFilterAfter(orderIdempotencyFilter, AuthorizationFilter.class)
                 .addFilterAfter(publicRateLimitFilter, AuthorizationFilter.class)
+                .addFilterAfter(publicApiRateLimitFilter, AuthorizationFilter.class)
                 .build();
     }
 

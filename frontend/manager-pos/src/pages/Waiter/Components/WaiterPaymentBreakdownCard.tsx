@@ -112,8 +112,8 @@ export function WaiterPaymentBreakdownCard({
       data-testid={testId}
       className={
         isMobile
-          ? "rounded-[12px] border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] px-3.5 py-3 shadow-2xs"
-          : "rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6]/70 dark:bg-[#2E241C] px-3.5 py-2.5"
+          ? "rounded-[12px] border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] px-3.5 py-3 shadow-2xs min-w-0 overflow-hidden"
+          : "rounded-2xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6]/70 dark:bg-[#2E241C] px-3.5 py-2.5 min-w-0 overflow-hidden"
       }
     >
       <button
@@ -144,7 +144,7 @@ export function WaiterPaymentBreakdownCard({
             {orderGroups.map((group) => (
               <div
                 key={group.orderId}
-                className="rounded-xl border border-[#E6DEC8]/90 dark:border-[#43352A] bg-[#FFFDF9]/80 dark:bg-[#251D17]/70 p-2.5 space-y-1.5"
+                className="rounded-xl border border-[#E6DEC8]/90 dark:border-[#43352A] bg-[#FFFDF9]/80 dark:bg-[#251D17]/70 p-2.5 space-y-1.5 min-w-0 overflow-hidden"
               >
                 <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-dashed border-[#E6DEC8] dark:border-[#43352A] pb-1.5">
                   <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#8A5634]/12 text-[#8A5634] dark:text-[#F3D9A4] text-[10px] font-extrabold">
@@ -167,7 +167,7 @@ export function WaiterPaymentBreakdownCard({
                       key={entry.key}
                       className="grid grid-cols-[minmax(0,1fr)_2.5rem_minmax(4.25rem,auto)] items-start gap-2 text-xs text-[#2B1F17] dark:text-[#F5EEE0]"
                     >
-                      <span className="min-w-0 break-words font-semibold leading-snug">
+                      <span className="min-w-0 break-words [overflow-wrap:anywhere] font-semibold leading-snug">
                         {entry.name}
                       </span>
                       <span className="text-center font-mono font-bold tabular-nums">
