@@ -306,12 +306,11 @@ class PaymentSwaggerHttpEndToEndTest {
                         "referenceNo", "QR-CASH-" + suffix), 201);
         assertEquals("PAID", settledQrOrder.path("paymentStatus").asText());
 
-        JsonNode cancelledQrOrder = postJson(base, "/api/v1/orders/" + qrOrderId + "/cancel", managerToken,
-                Map.of("reason", "Task 4 QR regression", "refundConfirmed", true), 200);
-        assertEquals("CANCELLED", cancelledQrOrder.path("status").asText());
-        assertEquals("REFUNDED", cancelledQrOrder.path("refundStatus").asText());
-        assertRefundStatus(hotelId, qrOrderId, "REFUNDED", new BigDecimal("105.00"));
-        assertEquals("CANCELLED", getJson(base,
+        JsonNode rejectedQrCancel = postJson(base, "/api/v1/orders/" + qrOrderId + "/cancel", managerToken,
+                Map.of("reason", "Task 4 QR regression", "refundConfirmed", true), 409);
+        assertEquals("Orders that have already been served and paid cannot be cancelled",
+                rejectedQrCancel.path("message").asText());
+        assertEquals("SERVED", getJson(base,
                 "/api/v1/public/orders/" + qrOrderId + "?token=" + trackingToken, null)
                 .path("status").asText());
     }
