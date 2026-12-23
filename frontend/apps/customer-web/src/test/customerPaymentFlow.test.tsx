@@ -57,7 +57,9 @@ describe("customer-web Stitch Screens 1, 5, 6, 7", () => {
       expect(screen.getByText(/Welcome to/i)).toBeInTheDocument();
     });
 
-    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: /featured dish/i }),
+    ).toBeInTheDocument();
 
     const input = screen.getByPlaceholderText("Enter your name (optional)");
     fireEvent.change(input, { target: { value: "Nayana" } });
