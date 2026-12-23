@@ -273,8 +273,8 @@ export function resolveTableChairConfig(
 
   return {
     chairs,
-    occupiedChairs: floorState === "FREE" ? 0 : Math.min(chairs, 2),
-    occupiedChairIndexes: floorState === "FREE" ? [] : [0, 1],
+    occupiedChairs: Math.min(chairs, 2),
+    occupiedChairIndexes: [0, 1],
   };
 }
 

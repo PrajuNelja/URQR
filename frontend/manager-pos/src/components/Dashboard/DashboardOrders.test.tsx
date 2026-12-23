@@ -1265,9 +1265,6 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
       {
         chairId: "c-1",
         chairCode: "GRHA1",
-        tableId: "t-1",
-        tableCode: "A",
-        tableLabel: "Zone A",
         active: true,
         floorState: "FREE",
         activeOrderId: null,
@@ -1277,10 +1274,8 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
         paymentStatus: null,
         itemCount: 0,
         grandTotal: 0,
-        paidAmount: 0,
         balanceDue: 0,
-        createdAt: null,
-        updatedAt: null,
+        updatedAt: undefined,
       },
     ]);
     vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
@@ -1322,9 +1317,6 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
       {
         chairId: "c-1",
         chairCode: "GRHA1",
-        tableId: "t-1",
-        tableCode: "A",
-        tableLabel: "Zone A",
         active: true,
         floorState: "VACATE_PENDING",
         activeOrderId: "ord-served-paid-1",
@@ -1334,10 +1326,8 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
         paymentStatus: "PAID",
         itemCount: 1,
         grandTotal: 210,
-        paidAmount: 210,
         balanceDue: 0,
-        createdAt: null,
-        updatedAt: null,
+        updatedAt: undefined,
       },
     ]);
     vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);

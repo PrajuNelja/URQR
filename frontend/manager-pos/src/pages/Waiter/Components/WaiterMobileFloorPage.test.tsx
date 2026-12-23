@@ -1754,7 +1754,7 @@ describe("WaiterMobileFloorPage", () => {
       if (url === "/kitchen/orders" || url === "/waiter/customer-calls") {
         return { data: [] };
       }
-      if (url === "/orders" && config?.params?.status === "CANCELLED") {
+      if (url === "/orders" && (config?.params as { status?: string } | undefined)?.status === "CANCELLED") {
         return {
           data: {
             content: [
