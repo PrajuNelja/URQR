@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import axios from "axios";
@@ -76,23 +76,37 @@ export default function Dashboard() {
   const isOnline = useNetworkStatus();
   const isOfflineSkeleton = !isOnline || showSkeleton;
 
+  const invalidateDashboardRealtime = useCallback(() => {
+    const tenantKey = tenantId ?? "anonymous";
+    void queryClient.invalidateQueries({
+      queryKey: [...DASHBOARD_QUERY_KEY, "orders", tenantKey],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: [...DASHBOARD_QUERY_KEY, "summary", tenantKey],
+    });
+    void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
+    void queryClient.invalidateQueries({ queryKey: ["drawer-chair-orders"] });
+    void queryClient.invalidateQueries({ queryKey: ["pos", "orders"] });
+    void queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY });
+    void queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY });
+    void queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY });
+    void queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY });
+    void queryClient.invalidateQueries({ queryKey: WAITER_ORDER_DETAIL_KEY });
+  }, [queryClient, tenantId]);
+
   useCentrifugo({
+    onOrder: () => {
+      invalidateDashboardRealtime();
+    },
     onOrderPaid: (event) => {
       applyOrderSettlementToCache(queryClient, tenantId, event);
+      invalidateDashboardRealtime();
     },
     onOrderStatusChanged: (event) => {
       void queryClient.invalidateQueries({
         queryKey: getOrderDetailQueryKey(tenantId, event.orderId),
       });
-      if (event.status?.toUpperCase() === "CANCELLED") {
-        void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
-        void queryClient.invalidateQueries({ queryKey: ["drawer-chair-orders"] });
-        void queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY });
-        void queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY });
-        void queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY });
-        void queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY });
-        void queryClient.invalidateQueries({ queryKey: WAITER_ORDER_DETAIL_KEY });
-      }
+      invalidateDashboardRealtime();
     },
   });
 

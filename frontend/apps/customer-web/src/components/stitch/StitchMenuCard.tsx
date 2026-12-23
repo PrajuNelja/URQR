@@ -39,21 +39,6 @@ export function StitchMenuCard({
             imageUrl={item.imageUrl}
             className="h-full w-full"
           />
-          <span
-            className={`absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-[4px] border px-1.5 py-0.5 text-[9px] font-bold uppercase shadow-xs ${
-              item.veg
-                ? "border-[var(--urqr-veg)]/40 bg-[var(--urqr-veg-bg)]/95 text-[var(--urqr-veg)]"
-                : "border-[var(--urqr-nonveg)]/40 bg-[var(--urqr-nonveg-bg)]/95 text-[var(--urqr-nonveg)]"
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`h-1.5 w-1.5 rounded-full ${
-                item.veg ? "bg-[var(--urqr-veg)]" : "bg-[var(--urqr-nonveg)]"
-              }`}
-            />
-            {item.veg ? "Veg" : "Non-Veg"}
-          </span>
         </div>
 
         <div className="flex flex-col gap-1">

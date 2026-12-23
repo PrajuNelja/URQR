@@ -52,7 +52,6 @@ export function PaymentCelebrationHero({
   totalFormatted,
   isPendingCounter = false,
   paymentMethod = null,
-  settledByName = null,
 }: PaymentCelebrationHeroProps) {
   const normalizedMethod = paymentMethod?.trim().toUpperCase() ?? "";
   const isCashPaid = !isPendingCounter && normalizedMethod === "CASH";
@@ -301,7 +300,6 @@ export function PaymentCelebrationHero({
               : isCardPaid
                 ? "Paid via Card"
                 : "Paid via UPI"}
-            {settledByName ? ` · Confirmed by ${settledByName}` : ""}
           </p>
         ) : null}
         <p className="text-[14px] leading-[20px] text-[var(--urqr-text-muted)]">

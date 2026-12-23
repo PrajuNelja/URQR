@@ -12,6 +12,7 @@ import { KitchenColumn } from "./Components/KitchenColumn";
 import { UtensilsIcon } from "./Components/KitchenIcons";
 import { KitchenSkeleton } from "./Components/KitchenSkeleton";
 import { useAuthStore } from "../../lib/authStore";
+import { useHotelProfile } from "../../lib/useHotelProfile";
 import { teardownCentrifugoSession } from "../../lib/centrifugo/centrifugoClient";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import { useNetworkStatus } from "../Table_Management/Hooks/useNetworkStatus";
@@ -78,7 +79,8 @@ export function KitchenBoardPage({
   enableApi,
 }: KitchenBoardPageProps) {
   const layoutContext = useContext(PosLayoutContext);
-  const hotelName = layoutContext?.hotelName ?? "Grand Horizon Hotel & Restaurant";
+  const { hotelName: profileHotelName } = useHotelProfile();
+  const hotelName = layoutContext?.hotelName || profileHotelName;
   const accessToken = useAuthStore((state) => state.accessToken);
   const userName = useAuthStore((state) => state.user?.name) ?? "Kitchen Staff";
   const userEmail = userName.includes("@") ? userName : null;
