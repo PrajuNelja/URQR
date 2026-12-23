@@ -102,3 +102,24 @@ export function isOrderSettledPaid(
   }
   return order.status?.toUpperCase() === "CLOSED";
 }
+
+/**
+ * Sorts customer chair orders chronologically oldest-first so Round 1 / Order 1
+ * is always the first order placed and subsequent rounds follow in exact order.
+ */
+export function compareOrdersChronologically(
+  a: { createdAt?: string | null; orderNumber?: string | null; orderId: string },
+  b: { createdAt?: string | null; orderNumber?: string | null; orderId: string },
+): number {
+  const ta = a.createdAt ? Date.parse(a.createdAt) : NaN;
+  const tb = b.createdAt ? Date.parse(b.createdAt) : NaN;
+  if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) {
+    return ta - tb;
+  }
+  const numCmp = (a.orderNumber ?? a.orderId).localeCompare(
+    b.orderNumber ?? b.orderId,
+    undefined,
+    { numeric: true, sensitivity: "base" },
+  );
+  return numCmp !== 0 ? numCmp : a.orderId.localeCompare(b.orderId);
+}
