@@ -110,7 +110,8 @@ class PublicRateLimitFilterTest {
                 mock(HotelJwtAuthenticationConverter.class),
                 mock(TenantFilter.class),
                 mock(OrderIdempotencyFilter.class),
-                filter(true));
+                filter(true),
+                mock(PublicApiRateLimitFilter.class));
         CorsFilter corsFilter = new CorsFilter(
                 security.corsConfigurationSource("https://order.neljatech.in"));
         MockHttpServletRequest request = new MockHttpServletRequest("OPTIONS", "/api/v1/public/menu");
