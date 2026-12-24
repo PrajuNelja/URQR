@@ -240,13 +240,21 @@ export function WaiterTabletPaymentPanel({
                 data-testid={`waiter-pay-mode-${id}`}
                 aria-pressed={active}
                 onClick={() => onPaymentModeChange(id)}
-                className={`py-3 rounded-2xl border font-bold text-xs flex flex-col items-center justify-center gap-1 cursor-pointer transition ${
+                className={`py-3 px-2 rounded-2xl border font-bold text-xs flex flex-col items-center justify-center gap-1.5 cursor-pointer transition ${
                   active
                     ? "border-2 border-[#8A5634] bg-[#F5ECE4] dark:bg-[#382A20] text-[#8A5634] dark:text-[#F5EEE0]"
                     : "border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6] dark:bg-[#2E241C] text-[#2B1F17] dark:text-[#E6D8C8]"
                 }`}
               >
-                <Icon size={18} className="w-[18px] h-[18px]" aria-hidden="true" />
+                <span
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    active
+                      ? "bg-[#FFFDF9] text-[#8A5634] border border-[#8A5634]/20"
+                      : "bg-[#FFFDF9]/80 text-[#78695B] border border-[#E6DEC8]"
+                  }`}
+                >
+                  <Icon size={24} className="w-6 h-6 shrink-0" aria-hidden="true" />
+                </span>
                 <span>{label}</span>
               </button>
             );
@@ -305,6 +313,24 @@ export function WaiterTabletPaymentPanel({
 
         {paymentMode === "CASH" && (
           <div className="p-3.5 rounded-2xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[#E6DEC8] dark:border-[#43352A] pb-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-10 h-10 rounded-xl bg-[#EEF7F0] border border-[#CBE3D1] flex items-center justify-center text-[#2A7B46] shrink-0">
+                  <Banknote size={22} className="w-[22px] h-[22px] shrink-0" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] truncate">
+                    Cash Payment
+                  </p>
+                  <p className="text-[10.5px] font-medium text-[#6B5A4D] dark:text-[#BFAEA0]">
+                    Enter cash received &amp; return change
+                  </p>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-[#EEF7F0] border border-[#CBE3D1] font-mono text-xs font-extrabold text-[#2A7B46] tabular-nums shrink-0">
+                {formatInr(paymentTotal)}
+              </span>
+            </div>
             <div>
               <label
                 htmlFor="waiter-cash-tendered"

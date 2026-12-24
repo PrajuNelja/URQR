@@ -30,6 +30,7 @@ export interface WaiterTabletRightDrawerProps {
   isCallsError: boolean;
   callsError: unknown;
   isAttendingCall: boolean;
+  attendingCallId?: string | null;
   liveTables: LiveTableStatusDto[];
   nowMs: number;
   onClose: () => void;
@@ -51,6 +52,7 @@ export function WaiterTabletRightDrawer({
   isCallsError,
   callsError,
   isAttendingCall,
+  attendingCallId,
   liveTables,
   nowMs,
   onClose,
@@ -246,7 +248,7 @@ export function WaiterTabletRightDrawer({
                                   data-testid={`waiter-ready-serve-item-${item.id}`}
                                   aria-label={`Serve ${item.name}`}
                                   title={`Serve ${item.name}`}
-                                  disabled={isServingReadyItem}
+                                  disabled={servingThis}
                                   onClick={() =>
                                     onServeReadyItem(ticket.id, item.id!)
                                   }
@@ -457,7 +459,9 @@ export function WaiterTabletRightDrawer({
                       <button
                         type="button"
                         data-testid={`waiter-attend-call-${call.id}`}
-                        disabled={isAttendingCall}
+                        disabled={Boolean(
+                          isAttendingCall && (!attendingCallId || attendingCallId === call.id),
+                        )}
                         onClick={() => {
                           onAttendCall(call.id);
                           if (isBillSettlement) {
