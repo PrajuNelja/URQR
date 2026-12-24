@@ -10,7 +10,7 @@ import {
   type ActiveChairOrderSummary,
   type PublicOrderTrackingExtended,
 } from "./customerApi";
-import { isOrderSettledPaid } from "./money";
+import { compareOrdersChronologically, isOrderSettledPaid } from "./money";
 import { subscribeToPublicOrder } from "./publicRealtimeClient";
 import { customerQueryKeys } from "./queryClient";
 import { CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
@@ -430,6 +430,7 @@ export function useActiveTableOrders(
         trackingToken: candidates[i].trackingToken,
       });
     }
+    list.sort((a, b) => compareOrdersChronologically(a.order, b.order));
     return { activeOrders: list, cancelledOrderIds: cancelled };
   }, [candidates, results]);
 

@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -7,10 +7,8 @@ import {
   Clock,
   CreditCard,
   Droplets,
-  Moon,
   ScrollText,
   Sparkles,
-  Sun,
   Utensils,
 } from "lucide-react";
 import { MobileShell } from "../components/MobileShell";
@@ -52,7 +50,6 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
   const [customMessage, setCustomMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
-  const [isDark, setIsDark] = useState(false);
   const serviceRequestsQueryKey = ["public-service-requests", hotelCode, tableCode] as const;
   const { activeOrders } = useActiveTableOrders(hotelCode, tableCode, undefined, {
     redirectOnSettlement: true,
@@ -194,42 +191,15 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
     });
   };
 
-  const themeStyle: CSSProperties = isDark
-    ? ({
-        "--urqr-bg": "#1f1a16",
-        "--urqr-surface": "#29231d",
-        "--urqr-surface-alt": "#332a22",
-        "--urqr-surface-container": "#3b3027",
-        "--urqr-border": "#514337",
-        "--urqr-text": "#f5eee0",
-        "--urqr-text-secondary": "#d1c0ad",
-        "--urqr-text-muted": "#b5a28f",
-        "--urqr-accent-soft": "#3c3025",
-      } as CSSProperties)
-    : {};
-  const themeToggle = (
-    <button
-      type="button"
-      aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
-      onClick={() => setIsDark((value) => !value)}
-      className="urqr-focus inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-3 text-xs font-medium text-[var(--urqr-text-secondary)]"
-    >
-      {isDark ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
-      {isDark ? "Dark" : "Light"}
-    </button>
-  );
-
   return (
-    <div data-theme={isDark ? "dark" : "light"} style={themeStyle} className="contents">
-      <MobileShell
-        title="Call Waiter"
-        hotelName={hotelName ?? undefined}
-        tableLabel={seatLabel}
-        onBack={goBack}
-        backLabel="Back to menu"
-        headerRight={themeToggle}
-        testId="customer-assistance-page"
-      >
+    <MobileShell
+      title="Call Waiter"
+      hotelName={hotelName ?? undefined}
+      tableLabel={seatLabel}
+      onBack={goBack}
+      backLabel="Back to menu"
+      testId="customer-assistance-page"
+    >
         <div className="mx-auto flex w-full max-w-[420px] flex-col gap-4 pb-5">
           <section className="rounded-[24px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 shadow-[var(--urqr-shadow-sm)]">
             <p className="mb-3 px-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--urqr-text-muted)]">
@@ -395,6 +365,5 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
 
         </div>
       </MobileShell>
-    </div>
   );
 }

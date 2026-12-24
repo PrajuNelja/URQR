@@ -261,7 +261,7 @@ export function WaiterFloorPage({
         data-testid="waiter-floor-page"
       className={`min-h-dvh w-full max-w-full overflow-x-clip pt-[var(--pos-network-banner-height,0px)] ${WAITER_THEME.pageShell} flex flex-col ${
         isSplitOrderSheet
-          ? "pb-6 md:h-dvh md:overflow-hidden md:pb-0"
+          ? "pb-6 min-[761px]:h-dvh min-[761px]:overflow-hidden min-[761px]:pb-0"
           : "pb-6"
       }`}
     >
@@ -281,9 +281,9 @@ export function WaiterFloorPage({
       />
 
       <main
-        className={`flex-1 max-w-[1600px] w-full mx-auto px-3 md:px-4 lg:px-6 xl:px-8 pt-[14px] lg:pt-[18px] xl:pt-[22px] space-y-[14px] lg:space-y-[18px] min-w-0 ${
+        className={`flex-1 max-w-[1600px] w-full mx-auto px-3 min-[761px]:px-4 lg:px-6 xl:px-8 pt-[14px] lg:pt-[18px] xl:pt-[22px] space-y-[14px] lg:space-y-[18px] min-w-0 ${
           isSplitOrderSheet
-            ? "pb-[24px] md:min-h-0 md:pb-3 lg:pb-4 md:flex md:flex-col"
+            ? "pb-[24px] min-[761px]:min-h-0 min-[761px]:pb-3 lg:pb-4 min-[761px]:flex min-[761px]:flex-col"
             : "pb-[24px]"
         }`}
       >

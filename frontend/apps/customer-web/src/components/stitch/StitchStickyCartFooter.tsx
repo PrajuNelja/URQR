@@ -27,7 +27,7 @@ export function StitchStickyCartFooter({
   return (
     <div
       data-testid="sticky-cart-bar"
-      className="flex items-center justify-between gap-2 rounded-full bg-[var(--urqr-primary)] px-3.5 py-2 text-[var(--urqr-on-primary)] shadow-[var(--urqr-shadow-bar)]"
+      className="flex items-center justify-between gap-2 rounded-full bg-[var(--urqr-primary)] px-2.5 py-2 text-[var(--urqr-on-primary)] shadow-[var(--urqr-shadow-bar)] min-[360px]:px-3.5"
     >
       <div className="flex min-w-0 items-center gap-2.5 pl-1">
         <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15">
@@ -50,7 +50,7 @@ export function StitchStickyCartFooter({
 
       <Link
         to="/cart"
-        className="urqr-focus inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--urqr-surface)] px-4 py-2 text-[13px] font-semibold text-[var(--urqr-primary-active)] transition-colors hover:bg-[var(--urqr-surface-alt)]"
+        className="urqr-focus inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--urqr-surface)] px-3 py-2 text-[12px] font-semibold text-[var(--urqr-primary-active)] transition-colors hover:bg-[var(--urqr-surface-alt)] min-[360px]:gap-1.5 min-[360px]:px-4 min-[360px]:text-[13px]"
       >
         <span>View Order</span>
         <ArrowRight className="h-4 w-4" aria-hidden="true" />
