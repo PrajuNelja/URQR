@@ -49,20 +49,26 @@ export interface EncodedBarcode {
 export interface ReceiptBarcodeItem {
   name: string;
   quantity: number;
+  unitPricePaise?: number;
   lineTotalPaise?: number;
 }
 
 export interface ReceiptBarcodeInput {
   hotelName?: string | null;
+  hotelGstin?: string | null;
   billNumber?: string | null;
+  formattedTimestamp?: string | null;
   displayTable?: string | null;
   orderNumber?: string | null;
   orderNumbers?: string[];
   items?: ReceiptBarcodeItem[];
   subtotalPaise?: number;
   discountPaise?: number;
+  cgstPaise?: number;
+  sgstPaise?: number;
   taxPaise?: number;
   paymentMode?: string | null;
+  settledBy?: string | null;
   isPaid: boolean;
   totalPaise: number;
   receiptNumber?: string | null;
@@ -215,13 +221,10 @@ function formatPaymentModeLabel(mode?: string | null, isPaid?: boolean): string 
 }
 
 function formatHotelHeader(hotelName?: string | null): string {
-  const clean = (hotelName ?? "URQR Restaurant")
+  return (hotelName ?? "URQR Restaurant")
     .trim()
     .replace(/\s+/g, " ")
     .toUpperCase();
-  if (clean.length <= 24) return clean;
-  // Keep readable hotel title prefix without overflowing Code-128 length
-  return clean.slice(0, 24).trimEnd();
 }
 
 function formatOrderLabel(input: ReceiptBarcodeInput): string {
@@ -233,7 +236,7 @@ function formatOrderLabel(input: ReceiptBarcodeInput): string {
     ),
   );
   if (uniqueOrders.length > 1) {
-    return `${uniqueOrders[0]} (+${uniqueOrders.length - 1})`;
+    return uniqueOrders.join(", #");
   }
   return (
     uniqueOrders[0] ||
@@ -245,8 +248,8 @@ function formatOrderLabel(input: ReceiptBarcodeInput): string {
 }
 
 /**
- * Builds a complete Code-128 barcode payload containing the full bill details
- * (Hotel Header, Order/Bill/Table, Items, Subtotal/Discount/Tax, Payment Mode, Total).
+ * Builds a complete QR / barcode payload containing the full bill details
+ * (Hotel, GSTIN, Bill/Order/Date/Table, Items with unit & line price, Taxes, Payment Mode, Settled By, Total).
  */
 export function buildReceiptBarcode(input: ReceiptBarcodeInput): EncodedBarcode {
   const hotel = formatHotelHeader(input.hotelName);
@@ -254,34 +257,61 @@ export function buildReceiptBarcode(input: ReceiptBarcodeInput): EncodedBarcode 
   const mode = formatPaymentModeLabel(input.paymentMode, input.isPaid);
   const formatAmt = (paise: number) => `INR ${(Math.max(0, paise) / 100).toFixed(2)}`;
 
-  const lines: string[] = [
-    hotel,
-    `ORDER : #${order}`,
-  ];
+  const lines: string[] = [hotel];
+  if (input.hotelGstin?.trim()) {
+    lines.push(`GSTIN : ${input.hotelGstin.trim()}`);
+  }
+  lines.push("--------------------------------");
+  if (input.billNumber?.trim()) {
+    lines.push(`BILL  : ${input.billNumber.trim()}`);
+  }
+  lines.push(`ORDER : #${order}`);
+  if (input.formattedTimestamp?.trim()) {
+    lines.push(`DATE  : ${input.formattedTimestamp.trim()}`);
+  }
   if (input.displayTable?.trim()) {
     lines.push(`TABLE : ${input.displayTable.trim().toUpperCase()}`);
   }
   if (input.items && input.items.length > 0) {
-    for (const item of input.items) {
-      const cleanName = item.name.trim().replace(/\s+/g, " ").toUpperCase().slice(0, 22);
+    lines.push("--------------------------------");
+    input.items.forEach((item, index) => {
+      const cleanName = item.name.trim().replace(/\s+/g, " ").toUpperCase();
+      const qty = Math.max(1, item.quantity);
+      const unitPaise =
+        typeof item.unitPricePaise === "number"
+          ? item.unitPricePaise
+          : typeof item.lineTotalPaise === "number"
+            ? Math.round(item.lineTotalPaise / qty)
+            : undefined;
+      const unitPart =
+        typeof unitPaise === "number" ? ` @ ${formatAmt(unitPaise)}` : "";
       const pricePart =
         typeof item.lineTotalPaise === "number"
           ? ` = ${formatAmt(item.lineTotalPaise)}`
           : "";
-      lines.push(`${item.quantity}x ${cleanName}${pricePart}`);
-    }
+      lines.push(`${index + 1}. ${cleanName} (${qty}x${unitPart})${pricePart}`);
+    });
   }
+  lines.push("--------------------------------");
   if (typeof input.subtotalPaise === "number") {
     lines.push(`SUB   : ${formatAmt(input.subtotalPaise)}`);
   }
   if (typeof input.discountPaise === "number" && input.discountPaise > 0) {
     lines.push(`DISC  : -${formatAmt(input.discountPaise)}`);
   }
+  if (typeof input.cgstPaise === "number" && input.cgstPaise > 0) {
+    lines.push(`CGST  : ${formatAmt(input.cgstPaise)}`);
+  }
+  if (typeof input.sgstPaise === "number" && input.sgstPaise > 0) {
+    lines.push(`SGST  : ${formatAmt(input.sgstPaise)}`);
+  }
   if (typeof input.taxPaise === "number" && input.taxPaise > 0) {
     lines.push(`TAX   : ${formatAmt(input.taxPaise)}`);
   }
-  lines.push(`MODE  : ${mode}`);
   lines.push(`TOTAL : ${formatAmt(input.totalPaise)}`);
+  lines.push("--------------------------------");
+  lines.push(`STATUS: ${input.isPaid ? "PAID" : "UNPAID"}`);
+  lines.push(`MODE  : ${mode}`);
   if (input.receiptNumber?.trim()) {
     lines.push(`REF   : ${input.receiptNumber.trim()}`);
   }
