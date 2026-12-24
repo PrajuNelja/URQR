@@ -1,4 +1,8 @@
-import { KitchenStationSchema, type KitchenStation } from "@urqr/types";
+import {
+  DEFAULT_KITCHEN_STATIONS,
+  KitchenStationSchema,
+  type KitchenStation,
+} from "@urqr/types";
 
 export interface ParsedMenuCsvRow {
   lineNumber: number;
@@ -28,7 +32,12 @@ export interface MenuCsvValidationResult {
 export function validateMenuCsv(
   rawCsv: string,
   knownCategoryIds?: ReadonlySet<string>,
+  knownStationCodes?: ReadonlySet<string>,
 ): MenuCsvValidationResult {
+  const allowedStations =
+    knownStationCodes && knownStationCodes.size > 0
+      ? knownStationCodes
+      : new Set<string>(DEFAULT_KITCHEN_STATIONS);
   const validRows: ParsedMenuCsvRow[] = [];
   const errors: MenuCsvRowError[] = [];
 
@@ -80,12 +89,11 @@ export function validateMenuCsv(
       rowErrors.push("sgstRate must be between 0 and 28");
     }
 
-    const stationParsed = KitchenStationSchema.safeParse(
-      (stationCol || "ALL").toUpperCase(),
-    );
-    if (!stationParsed.success) {
+    const rawStation = (stationCol || "ALL").trim().replace(/[\s-]+/g, "_").toUpperCase();
+    const stationParsed = KitchenStationSchema.safeParse(rawStation);
+    if (!stationParsed.success || !allowedStations.has(stationParsed.data)) {
       rowErrors.push(
-        `kitchenStation must be one of ${KitchenStationSchema.options.join(", ")}`,
+        `kitchenStation must be one of ${Array.from(allowedStations).join(", ")}`,
       );
     }
 

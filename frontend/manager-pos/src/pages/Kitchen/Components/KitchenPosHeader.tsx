@@ -16,6 +16,7 @@ export interface KitchenPosHeaderProps {
   role: string;
   activeScreen: "kitchen" | "menu";
   station: KitchenStation;
+  stationOptions?: ReadonlyArray<{ value: string; label: string }>;
   isOnline: boolean;
   isConnected: boolean;
   soundEnabled: boolean;
@@ -26,9 +27,13 @@ export interface KitchenPosHeaderProps {
   onLogout: () => void;
 }
 
-function getStationLabel(station: KitchenStation): string {
+function getStationLabel(
+  station: KitchenStation,
+  stationOptions: ReadonlyArray<{ value: string; label: string }> = KITCHEN_STATION_OPTIONS,
+): string {
   return (
-    KITCHEN_STATION_OPTIONS.find((opt) => opt.value === station)?.label ??
+    stationOptions.find((opt) => opt.value === station)?.label ??
+    station ??
     "All Stations"
   );
 }
@@ -38,6 +43,7 @@ export function KitchenPosHeader({
   role,
   activeScreen,
   station,
+  stationOptions = KITCHEN_STATION_OPTIONS,
   isOnline,
   isConnected,
   soundEnabled,
@@ -112,7 +118,7 @@ export function KitchenPosHeader({
             )}
           </div>
           <div className="brand-subtitle">
-            <span>{getStationLabel(station)}</span>
+            <span>{getStationLabel(station, stationOptions)}</span>
             <i>•</i>
             <span>{timeLabel}</span>
           </div>

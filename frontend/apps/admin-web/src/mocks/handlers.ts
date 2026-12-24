@@ -1660,4 +1660,41 @@ export const adminMockHandlers = [
       },
     ]);
   }),
+
+  http.get("*/api/v1/kitchen/stations", ({ request }) => {
+    const includeInactive =
+      new URL(request.url).searchParams.get("includeInactive") === "true";
+    const list = [
+      { code: "HOT_KITCHEN", label: "Hot Kitchen", active: true, sortOrder: 10 },
+      { code: "GRILL", label: "Grill", active: true, sortOrder: 20 },
+      { code: "BEVERAGES", label: "Beverages", active: true, sortOrder: 30 },
+      { code: "DESSERTS", label: "Desserts", active: true, sortOrder: 40 },
+    ];
+    return HttpResponse.json(
+      includeInactive ? list : list.filter((s) => s.active),
+    );
+  }),
+
+  http.post("*/api/v1/kitchen/stations", async ({ request }) => {
+    const body = (await request.json()) as { code: string; label: string };
+    return HttpResponse.json(
+      {
+        code: body.code.trim().toUpperCase(),
+        label: body.label.trim(),
+        active: true,
+        sortOrder: 50,
+      },
+      { status: 201 },
+    );
+  }),
+
+  http.patch("*/api/v1/kitchen/stations/:code", async ({ params, request }) => {
+    const body = (await request.json()) as { label?: string; active?: boolean };
+    return HttpResponse.json({
+      code: String(params.code).toUpperCase(),
+      label: body.label ?? String(params.code),
+      active: body.active ?? true,
+      sortOrder: 50,
+    });
+  }),
 ];

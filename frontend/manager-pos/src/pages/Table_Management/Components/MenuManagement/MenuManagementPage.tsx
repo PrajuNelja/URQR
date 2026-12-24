@@ -19,7 +19,13 @@ import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard
 import { useNotification } from "../../../../components/Notification/useNotification";
 import { useAuthStore } from "../../../../lib/authStore";
 import { HOTEL_SETTINGS_KEY, getHotelSettings } from "../../../../lib/hotelSettingsApi";
+import {
+  KITCHEN_STATIONS_QUERY_KEY,
+  buildStationOptions,
+  getKitchenStations,
+} from "../../../../lib/kitchenStationsApi";
 import { useMenuCategorySyncStore } from "../../../../lib/menuCategorySyncStore";
+import { KITCHEN_STATION_OPTIONS } from "../../Types/staff";
 import {
   INITIAL_ITEMS,
 } from "../../Config/menu.config";
@@ -237,6 +243,7 @@ export default function MenuManagementPage() {
           pricePaise: paise,
           available: item.available,
           dietaryType: item.dietaryType,
+          kitchenStation: item.kitchenStation ?? "ALL",
           discountPercent: item.discountPercent,
           cgstRate: item.cgstRate,
           sgstRate: item.sgstRate,
@@ -404,6 +411,18 @@ export default function MenuManagementPage() {
     staleTime: 60_000,
   });
 
+  const stationsQuery = useQuery({
+    queryKey: KITCHEN_STATIONS_QUERY_KEY,
+    queryFn: ({ signal }) => getKitchenStations(signal),
+    enabled: Boolean(tenantId && isLiveMode && !isOffline),
+    retry: false,
+  });
+
+  const stationOptions = useMemo(
+    () => buildStationOptions(stationsQuery.data, KITCHEN_STATION_OPTIONS),
+    [stationsQuery.data],
+  );
+
   const itemFormInitialValues = useMemo<
     ItemFormInitialValues | undefined
   >(() => {
@@ -418,6 +437,7 @@ export default function MenuManagementPage() {
         categoryId: editingItem.categoryId,
         category: editingItem.category,
         dietaryType: editingItem.dietaryType,
+        kitchenStation: editingItem.kitchenStation ?? "ALL",
         available: editingItem.available,
         discountPercent: editingItem.discountPercent,
         imageUrl: editingItem.imageUrl,
@@ -625,6 +645,7 @@ export default function MenuManagementPage() {
       sgstRate: resolvedSgst,
       vatRate: resolvedVatRate,
       dietaryType: payload.dietaryType,
+      kitchenStation: payload.kitchenStation ?? "ALL",
     };
 
     try {
@@ -974,6 +995,7 @@ export default function MenuManagementPage() {
         variant="reference"
         initialValues={itemFormInitialValues}
         categories={categories}
+        stationOptions={stationOptions}
         isSubmitting={
           mutations.createItem.isPending || mutations.updateItem.isPending
         }

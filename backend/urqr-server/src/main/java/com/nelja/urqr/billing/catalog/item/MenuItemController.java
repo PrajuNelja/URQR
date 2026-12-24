@@ -48,27 +48,36 @@ public class MenuItemController {
     private final MenuItemAddonService addons;
     private final HotelService hotels;
     private final MenuItemImageStorage imageStorage;
+    private final com.nelja.urqr.common.access.HotelKitchenStationService stationService;
 
     public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories,
             CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox,
             MenuCatalogBulkService bulk, MenuItemAddonService addons) {
-        this(items, catalog, categories, tenant, audit, ids, outbox, bulk, addons, null, null);
+        this(items, catalog, categories, tenant, audit, ids, outbox, bulk, addons, null, null, null);
     }
 
     public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories,
             CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox,
             MenuCatalogBulkService bulk, MenuItemAddonService addons, HotelService hotels) {
-        this(items, catalog, categories, tenant, audit, ids, outbox, bulk, addons, hotels, null);
+        this(items, catalog, categories, tenant, audit, ids, outbox, bulk, addons, hotels, null, null);
+    }
+
+    public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories,
+            CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox,
+            MenuCatalogBulkService bulk, MenuItemAddonService addons, HotelService hotels,
+            MenuItemImageStorage imageStorage) {
+        this(items, catalog, categories, tenant, audit, ids, outbox, bulk, addons, hotels, imageStorage, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public MenuItemController(MenuItemRepository items, MenuCatalogCache catalog, MenuCategoryRepository categories,
             CurrentHotel tenant, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox,
             MenuCatalogBulkService bulk, MenuItemAddonService addons, HotelService hotels,
-            MenuItemImageStorage imageStorage) {
+            MenuItemImageStorage imageStorage,
+            com.nelja.urqr.common.access.HotelKitchenStationService stationService) {
         this.items=items; this.catalog=catalog; this.categories=categories; this.tenant=tenant; this.audit=audit;
         this.ids=ids; this.outbox=outbox; this.bulk=bulk; this.addons=addons; this.hotels=hotels;
-        this.imageStorage=imageStorage;
+        this.imageStorage=imageStorage; this.stationService=stationService;
     }
 
     @PostMapping @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
@@ -108,7 +117,7 @@ public class MenuItemController {
         MenuItem item=new MenuItem(ids.nextMenuItemId(hotel,category.getName()),hotel,request.categoryId(),name,request.price());
         item.update(request.categoryId(),name,request.price(),cgstRate,sgstRate,vatRate,request.discountPercent());
         applyDietaryType(item, category.getName(), name, request.dietaryType());
-        applyStation(item, request.kitchenStation());
+        applyStation(hotel, item, request.kitchenStation());
         applyImageUrl(item, request.imageUrl());
         try {
             item=items.save(item);
@@ -218,7 +227,7 @@ public class MenuItemController {
         BigDecimal discount = request.discountPercent() != null ? request.discountPercent() : item.getDiscountPercent();
         item.update(request.categoryId(),name,request.price(),cgst,sgst,vat,discount);
         applyDietaryType(item, category.getName(), name, request.dietaryType());
-        applyStation(item, request.kitchenStation());
+        applyStation(hotel, item, request.kitchenStation());
         if (request.imageUrl() != null) applyImageUrl(item, request.imageUrl());
         try {
             items.save(item);
@@ -345,9 +354,12 @@ public class MenuItemController {
             item.setVegetarian(MenuDietaryClassifier.isVegetarian(categoryName, itemName));
         }
     }
-    private static void applyStation(MenuItem item, String station) {
+    private void applyStation(String hotelId, MenuItem item, String station) {
         if (station == null) return;
-        try { item.setKitchenStation(station); }
+        String resolved = stationService != null
+                ? stationService.requireValidStation(hotelId, station, false)
+                : station;
+        try { item.setKitchenStation(resolved); }
         catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported kitchen station", invalid);
         }
@@ -371,7 +383,7 @@ public class MenuItemController {
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal cgstRate,
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal sgstRate,
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal vatRate,
-            @Pattern(regexp = "ALL|HOT_KITCHEN|GRILL|BEVERAGES|DESSERTS") String kitchenStation,
+            @Pattern(regexp = "^[A-Za-z0-9_ -]{2,32}$") String kitchenStation,
             @Size(max = 2048) String imageUrl,
             @Pattern(regexp = "ALL|VEG|NON_VEG") String dietaryType) {
         public ItemRequest(String categoryId,String name,BigDecimal price){this(categoryId,name,price,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,null,null,null);}

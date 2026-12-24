@@ -27,6 +27,7 @@ export interface StaffFormModalProps {
   isOpen: boolean;
   editingUser: StaffUserDto | null;
   roles: StaffRoleDto[];
+  stationOptions?: ReadonlyArray<{ value: string; label: string }>;
   onClose: () => void;
   onSuccess: (message: string) => void;
 }
@@ -35,6 +36,7 @@ export function StaffFormModal({
   isOpen,
   editingUser,
   roles,
+  stationOptions = KITCHEN_STATION_OPTIONS,
   onClose,
   onSuccess,
 }: StaffFormModalProps) {
@@ -266,11 +268,15 @@ export function StaffFormModal({
             aria-label="Staff role"
             className="h-[44px] w-full rounded-[10px] border border-[#D5C5AA] bg-[#FFFDF9] dark:bg-[#1F1813] px-[14px] text-[14px] font-medium text-[#3B2A1E] dark:text-[#F5EEE0] focus:border-[#8B5E3C] focus:outline-none focus:ring-2 focus:ring-[#8B5E3C]/15 cursor-pointer"
           >
-            {selectableRoles.map((role) => (
-              <option key={role.id} value={role.id}>
-                {role.name}
-              </option>
-            ))}
+            {selectableRoles.length === 0 ? (
+              <option value="">Loading roles...</option>
+            ) : (
+              selectableRoles.map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.name}
+                </option>
+              ))
+            )}
           </select>
         </label>
 
@@ -288,7 +294,7 @@ export function StaffFormModal({
               aria-label="Kitchen station"
               className="h-[44px] w-full rounded-[10px] border border-[#D5C5AA] bg-[#FFFDF9] dark:bg-[#1F1813] px-[14px] text-[14px] font-medium text-[#3B2A1E] dark:text-[#F5EEE0] focus:border-[#8B5E3C] focus:outline-none focus:ring-2 focus:ring-[#8B5E3C]/15 cursor-pointer"
             >
-              {KITCHEN_STATION_OPTIONS.map((opt) => (
+              {stationOptions.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>

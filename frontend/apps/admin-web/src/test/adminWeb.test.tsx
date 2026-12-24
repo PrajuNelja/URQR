@@ -350,6 +350,28 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     await waitFor(() => {
       expect(screen.queryByTestId("password-reset-modal")).toBeNull();
     });
+
+    // Add a custom kitchen station (TANDOOR) and disable a station with confirmation
+    await waitFor(() => {
+      expect(screen.getByTestId("station-row-HOT_KITCHEN")).toBeTruthy();
+    });
+    fireEvent.change(screen.getByTestId("station-code-input"), {
+      target: { value: "TANDOOR" },
+    });
+    fireEvent.change(screen.getByTestId("station-label-input"), {
+      target: { value: "Tandoor" },
+    });
+    fireEvent.click(screen.getByTestId("add-kitchen-station-btn"));
+    await waitFor(() => {
+      expect(screen.getByText(/Added kitchen station TANDOOR/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId("toggle-station-status-HOT_KITCHEN"));
+    expect(screen.getByTestId("staff-status-confirm-modal")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("confirm-action-btn"));
+    await waitFor(() => {
+      expect(screen.getByText(/Station HOT_KITCHEN is now DISABLED/i)).toBeTruthy();
+    });
   });
 
   it("handles Layer 4 menu 86/CSV, QR rotation, and Batch QR PDF/SVG sheet export", async () => {

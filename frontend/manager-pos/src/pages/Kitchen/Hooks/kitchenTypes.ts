@@ -6,6 +6,7 @@ import type {
 } from "@urqr/types";
 
 export {
+  DEFAULT_KITCHEN_STATIONS,
   KitchenOrderItemSchema,
   KitchenOrderTicketSchema,
   KitchenStationSchema,

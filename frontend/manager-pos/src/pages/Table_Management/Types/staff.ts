@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  KitchenStationSchema,
+  type KitchenStation,
+} from "@urqr/types";
+
+export { KitchenStationSchema, type KitchenStation };
 
 export const StaffRoleNameSchema = z.enum([
   "MANAGER",
@@ -7,15 +13,6 @@ export const StaffRoleNameSchema = z.enum([
   "WAITER",
 ]);
 export type StaffRoleName = z.infer<typeof StaffRoleNameSchema>;
-
-export const KitchenStationSchema = z.enum([
-  "ALL",
-  "HOT_KITCHEN",
-  "GRILL",
-  "BEVERAGES",
-  "DESSERTS",
-]);
-export type KitchenStation = z.infer<typeof KitchenStationSchema>;
 
 export const StaffStatusValueSchema = z.enum(["ACTIVE", "SUSPENDED"]);
 export type StaffStatusValue = z.infer<typeof StaffStatusValueSchema>;

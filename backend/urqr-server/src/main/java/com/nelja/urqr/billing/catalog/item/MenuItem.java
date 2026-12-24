@@ -49,8 +49,8 @@ public class MenuItem {
   this.dietaryType=normalized;
  }
  public void setKitchenStation(String station){
-  String normalized=station==null||station.isBlank()?"ALL":station.trim().toUpperCase(java.util.Locale.ROOT);
-  if(!java.util.Set.of("ALL","HOT_KITCHEN","GRILL","BEVERAGES","DESSERTS").contains(normalized))throw new IllegalArgumentException("Unsupported kitchen station");
+  String normalized=station==null||station.isBlank()?"ALL":com.nelja.urqr.common.access.HotelKitchenStationService.normalizeCode(station);
+  if(!com.nelja.urqr.common.access.HotelKitchenStationService.STATION_CODE_PATTERN.matcher(normalized).matches())throw new IllegalArgumentException("Unsupported kitchen station");
   kitchenStation=normalized;
  }
  public void update(String c,String n,BigDecimal p){update(c,n,p,cgstRate,sgstRate,vatRate,discountPercent);}

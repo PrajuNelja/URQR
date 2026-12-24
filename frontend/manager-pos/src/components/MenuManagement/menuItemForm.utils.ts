@@ -32,6 +32,7 @@ export interface ItemFormInitialValues {
   categoryId?: string;
   category?: string;
   dietaryType?: ItemDietaryType;
+  kitchenStation?: string;
   available?: boolean;
   discountPercent?: number;
   imageUrl?: string;
@@ -53,6 +54,7 @@ export interface ItemFormSubmitPayload {
   vatRate?: number;
   categoryId: string;
   dietaryType?: ItemDietaryType;
+  kitchenStation?: string;
   available: boolean;
   discountPercent: number;
   imageUrl?: string;

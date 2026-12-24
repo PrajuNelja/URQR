@@ -52,6 +52,8 @@ export const adminQueryKeys = {
     ["admin", "orders", hotelId, from, to] as const,
   kitchenOrders: (hotelId: string) =>
     ["admin", "kitchen-orders", hotelId] as const,
+  kitchenStations: (hotelId: string, includeInactive = false) =>
+    ["admin", "kitchen-stations", hotelId, includeInactive] as const,
   feedback: (hotelId: string) => ["admin", "feedback", hotelId] as const,
   audit: (hotelId: string, page: number) =>
     ["admin", "audit", hotelId, page] as const,

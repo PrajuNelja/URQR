@@ -1255,3 +1255,39 @@ export async function listPlatformAuditRecords(params: {
   }
   return PageAuditSchema.parse(res.data).content;
 }
+
+export const AdminKitchenStationSchema = z.object({
+  code: z.string().min(2).max(32),
+  label: z.string().min(1).max(80),
+  active: z.boolean(),
+  sortOrder: z.number().int().optional().default(0),
+});
+export type AdminKitchenStation = z.infer<typeof AdminKitchenStationSchema>;
+
+export async function listKitchenStations(
+  includeInactive = false,
+): Promise<AdminKitchenStation[]> {
+  const res = await apiClient.get<unknown>("/kitchen/stations", {
+    params: includeInactive ? { includeInactive: true } : undefined,
+  });
+  return z.array(AdminKitchenStationSchema).parse(res.data);
+}
+
+export async function createKitchenStation(payload: {
+  code: string;
+  label: string;
+}): Promise<AdminKitchenStation> {
+  const res = await apiClient.post<unknown>("/kitchen/stations", payload);
+  return AdminKitchenStationSchema.parse(res.data);
+}
+
+export async function updateKitchenStation(
+  code: string,
+  payload: { label?: string; active?: boolean },
+): Promise<AdminKitchenStation> {
+  const res = await apiClient.patch<unknown>(
+    `/kitchen/stations/${encodeURIComponent(code)}`,
+    payload,
+  );
+  return AdminKitchenStationSchema.parse(res.data);
+}
