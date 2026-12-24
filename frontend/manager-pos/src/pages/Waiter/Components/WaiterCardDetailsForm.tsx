@@ -134,18 +134,22 @@ export function WaiterCardDetailsForm({
   return (
     <div
       data-testid={`${testIdPrefix}-card-entry-form`}
-      className="w-full min-w-0 p-4 rounded-2xl bg-[#FFFDF9] dark:bg-[#251D17] border border-[#DDD6FE] dark:border-[#4C1D95]/60 space-y-3 text-left shadow-2xs"
+      className={`w-full min-w-0 text-left ${
+        isTablet
+          ? "p-3.5 rounded-2xl bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] space-y-3"
+          : "p-[16px] rounded-[12px] bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] space-y-[14px] shadow-2xs"
+      }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[#DDD6FE] dark:border-[#4C1D95]/50 pb-2.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="w-8 h-8 rounded-lg bg-[#F5F3FF] border border-[#DDD6FE] flex items-center justify-center text-[#6D28D9] shrink-0">
-            <CreditCard size={16} aria-hidden="true" />
+      <div className="flex items-center justify-between gap-2 border-b border-dashed border-[#E6DEC8] dark:border-[#43352A] pb-2.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="w-10 h-10 rounded-xl bg-[#F5F3FF] border border-[#DDD6FE] flex items-center justify-center text-[#6D28D9] shrink-0">
+            <CreditCard size={22} className="w-[22px] h-[22px] shrink-0" aria-hidden="true" />
           </span>
           <div className="min-w-0">
             <p className="text-xs font-extrabold text-[#4C1D95] dark:text-[#DDD6FE] truncate">
               Card Details Verification
             </p>
-            <p className="text-[10.5px] font-medium text-[#6B5A4D] dark:text-[#BFAEA0]">
+            <p className="text-[10.5px] font-medium text-[#6B5A4D] dark:text-[#BFAEA0] truncate">
               Enter on waiter device &amp; approve below
             </p>
           </div>
@@ -156,8 +160,8 @@ export function WaiterCardDetailsForm({
       </div>
 
       {/* Card Network Selector */}
-      <div className="space-y-1.5">
-        <span className="text-[11px] font-bold text-[#2B1F17] dark:text-[#F5EEE0] block">
+      <div className="space-y-1">
+        <span className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0] block">
           Card Network
         </span>
         <div className="grid grid-cols-3 gap-1.5">
@@ -173,7 +177,7 @@ export function WaiterCardDetailsForm({
                 className={`py-2 px-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
                   active
                     ? "border-[#6D28D9] bg-[#F5F3FF] text-[#5B21B6] shadow-2xs"
-                    : "border-[#E6DEC8] dark:border-[#43352A] bg-[#FAF3E6]/70 dark:bg-[#2E241C] text-[#6B5A4D] dark:text-[#BFAEA0]"
+                    : "border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] text-[#6B5A4D] dark:text-[#BFAEA0]"
                 }`}
               >
                 {network}
@@ -187,7 +191,7 @@ export function WaiterCardDetailsForm({
       <div className="space-y-1">
         <label
           htmlFor={`${idBase}-holder`}
-          className="text-[11px] font-bold text-[#2B1F17] dark:text-[#F5EEE0] block"
+          className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0] block"
         >
           Cardholder Name
         </label>
@@ -203,7 +207,7 @@ export function WaiterCardDetailsForm({
             onChange({ ...cardDetails, holderName: e.target.value })
           }
           placeholder="Cardholder full name"
-          className="w-full h-10 px-3 rounded-xl border border-[#D8CBB8] dark:border-[#43352A] bg-[#FAF3E6]/60 dark:bg-[#1F1813] text-xs font-medium text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#9E8E7E] focus:border-[#6D28D9] focus:bg-[#FFFDF9] focus:outline-none"
+          className="w-full h-10 px-3 rounded-xl border border-[#D8CBB8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#1F1813] text-xs font-medium text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#9E8E7E] focus:border-[#6D28D9] focus:bg-[#FFFDF9] focus:outline-none"
         />
       </div>
 
@@ -212,12 +216,12 @@ export function WaiterCardDetailsForm({
         <div className="flex items-center justify-between gap-2">
           <label
             htmlFor={`${idBase}-number`}
-            className="text-[11px] font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
+            className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
           >
             Card Number
           </label>
           {digits.length >= 4 && (
-            <span className="text-[10px] font-mono font-bold text-[#5B21B6]">
+            <span className="text-[11px] font-mono font-bold text-[#5B21B6]">
               •••• {digits.slice(-4)}
             </span>
           )}
@@ -246,7 +250,7 @@ export function WaiterCardDetailsForm({
             });
           }}
           placeholder="0000 0000 0000 0000"
-          className="w-full h-10 px-3 rounded-xl border border-[#D8CBB8] dark:border-[#43352A] bg-[#FAF3E6]/60 dark:bg-[#1F1813] text-xs font-mono font-semibold tracking-wider text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#9E8E7E] placeholder:font-sans focus:border-[#6D28D9] focus:bg-[#FFFDF9] focus:outline-none"
+          className="w-full h-10 px-3 rounded-xl border border-[#D8CBB8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#1F1813] text-xs font-mono font-semibold tracking-wider text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#9E8E7E] placeholder:font-sans focus:border-[#6D28D9] focus:bg-[#FFFDF9] focus:outline-none"
         />
       </div>
 
@@ -254,7 +258,7 @@ export function WaiterCardDetailsForm({
         <div className="space-y-1">
           <label
             htmlFor={`${idBase}-expiry`}
-            className="text-[11px] font-bold text-[#2B1F17] dark:text-[#F5EEE0] block"
+            className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0] block"
           >
             Expiry
           </label>
@@ -275,14 +279,14 @@ export function WaiterCardDetailsForm({
               })
             }
             placeholder="MM/YY"
-            className="w-full h-10 px-3 rounded-xl border border-[#D8CBB8] dark:border-[#43352A] bg-[#FAF3E6]/60 dark:bg-[#1F1813] text-xs font-mono font-semibold text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#9E8E7E] placeholder:font-sans focus:border-[#6D28D9] focus:bg-[#FFFDF9] focus:outline-none"
+            className="w-full h-10 px-3 rounded-xl border border-[#D8CBB8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#1F1813] text-xs font-mono font-semibold text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#9E8E7E] placeholder:font-sans focus:border-[#6D28D9] focus:bg-[#FFFDF9] focus:outline-none"
           />
         </div>
 
         <div className="space-y-1">
           <label
             htmlFor={`${idBase}-auth`}
-            className="text-[11px] font-bold text-[#2B1F17] dark:text-[#F5EEE0] block"
+            className="text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0] block"
           >
             Approval / Auth Code
           </label>
@@ -302,13 +306,13 @@ export function WaiterCardDetailsForm({
               })
             }
             placeholder="Enter 6-digit auth / approval code"
-            className="w-full h-10 px-3 rounded-xl border border-[#D8CBB8] dark:border-[#43352A] bg-[#FAF3E6]/60 dark:bg-[#1F1813] text-xs font-mono font-semibold text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#9E8E7E] placeholder:font-sans focus:border-[#6D28D9] focus:bg-[#FFFDF9] focus:outline-none"
+            className="w-full h-10 px-3 rounded-xl border border-[#D8CBB8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#1F1813] text-xs font-mono font-semibold text-[#2B1F17] dark:text-[#F5EEE0] placeholder:text-[#9E8E7E] placeholder:font-sans focus:border-[#6D28D9] focus:bg-[#FFFDF9] focus:outline-none"
           />
         </div>
       </div>
 
-      <p className="flex items-start gap-1.5 text-[10.5px] leading-snug text-[#5B21B6]/90 dark:text-[#C4B5FD]">
-        <ShieldCheck size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <p className="flex items-center gap-2.5 pt-2.5 border-t border-[#E6DEC8] dark:border-[#43352A] text-[11px] leading-snug text-[#5B21B6]/90 dark:text-[#C4B5FD]">
+        <ShieldCheck size={22} className="w-[22px] h-[22px] shrink-0 text-[#6D28D9] dark:text-[#C4B5FD]" aria-hidden="true" />
         <span>
           Customer screen shows <strong>Payment Processing by Card</strong>. Only network, last 4 digits, and approval code are saved to the bill.
         </span>
