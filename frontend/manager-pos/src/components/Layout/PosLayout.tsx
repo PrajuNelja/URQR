@@ -72,7 +72,7 @@ export default function PosLayout() {
     pathname.startsWith("/pos/kitchen/");
 
   const { hotelName } = useHotelProfile();
-  const { hasModule, packageName } = useHotelEntitlements();
+  const { hasModule, packageName, isEntitlementsLoading } = useHotelEntitlements();
 
   const isManagerRoute =
     pathname.startsWith("/pos") || pathname.startsWith("/dashboard");
@@ -167,7 +167,11 @@ export default function PosLayout() {
         >
           {!isKitchen && <PlatformMessageBanner />}
           <ErrorBoundary>
-            {isLockedModule ? (
+            {isEntitlementsLoading && (isKitchen || isManagerRoute) ? (
+              <div className="min-h-[60vh] flex items-center justify-center text-sm font-medium text-[#6f5e50]">
+                Checking package access...
+              </div>
+            ) : isLockedModule ? (
               <PackageUpgradeScreen
                 requiredModule={lockedLabel}
                 currentPackage={packageName}

@@ -5,7 +5,9 @@ import com.nelja.urqr.common.access.HotelEntitlementService.HotelEntitlements;
 import com.nelja.urqr.common.access.HotelModule;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
@@ -32,7 +34,7 @@ public class PackageEntitlementInterceptor implements HandlerInterceptor {
             return true;
         }
         String hotelId = jwt.getClaimAsString("hotel_id");
-        String role = jwt.getClaimAsString("role");
+        String role = extractRole(jwt, auth);
         if (hotelId == null || hotelId.isBlank() || role == null) {
             return true;
         }
@@ -92,5 +94,27 @@ public class PackageEntitlementInterceptor implements HandlerInterceptor {
     private static boolean hasAnyWaiter(HotelEntitlements ent) {
         return ent.modules().contains(HotelModule.WAITER_MOBILE)
                 || ent.modules().contains(HotelModule.WAITER_TABLET);
+    }
+
+    private static String extractRole(Jwt jwt, Authentication auth) {
+        String single = jwt.getClaimAsString("role");
+        if (single != null && !single.isBlank()) {
+            return single.trim();
+        }
+        List<String> roles = jwt.getClaimAsStringList("roles");
+        if (roles != null) {
+            for (String r : roles) {
+                if (r != null && !r.isBlank()) {
+                    return r.trim();
+                }
+            }
+        }
+        for (GrantedAuthority authority : auth.getAuthorities()) {
+            String raw = authority.getAuthority();
+            if (raw != null && !raw.isBlank()) {
+                return raw.startsWith("ROLE_") ? raw.substring(5) : raw;
+            }
+        }
+        return null;
     }
 }

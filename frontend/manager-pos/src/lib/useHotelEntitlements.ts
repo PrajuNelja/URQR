@@ -40,7 +40,8 @@ export function useHotelEntitlements() {
         const res = await apiClient.get<HotelEntitlements>("/hotel/entitlements");
         return res.data;
       },
-      staleTime: 1000 * 60 * 5,
+      staleTime: 30_000,
+      refetchOnWindowFocus: true,
       retry: false,
       enabled:
         Boolean(token) &&
@@ -51,9 +52,11 @@ export function useHotelEntitlements() {
   );
 
   const enabledModules = query.data?.enabledModules ?? ALL_MODULES;
+  const isEntitlementsLoading = Boolean(token && tenantId && query.isLoading);
 
   return {
     ...query,
+    isEntitlementsLoading,
     packageCode: query.data?.packageCode ?? "ALL_IN_ONE_FLAGSHIP",
     packageName: query.data?.packageName ?? "All-In-One Flagship Suite",
     enabledModules,

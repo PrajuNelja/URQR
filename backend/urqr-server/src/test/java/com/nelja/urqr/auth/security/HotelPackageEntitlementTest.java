@@ -83,11 +83,37 @@ class HotelPackageEntitlementTest {
         assertTrue(mgrRes.getContentAsString().contains("PACKAGE_MODULE_DISABLED"));
     }
 
+    @Test
+    void customerKitchenPackageBlocksWaiterFromChairsLiveUsingRealRolesListClaim() throws Exception {
+        HotelEntitlementService entitlements = mock(HotelEntitlementService.class);
+        when(entitlements.getEntitlements("SKYLINE-BISTRO")).thenReturn(new HotelEntitlements(
+                HotelPackage.CUSTOMER_KITCHEN.code(),
+                HotelPackage.CUSTOMER_KITCHEN.displayName(),
+                HotelPackage.CUSTOMER_KITCHEN.priceInr(),
+                HotelPackage.CUSTOMER_KITCHEN.modules()));
+
+        PackageEntitlementInterceptor interceptor = new PackageEntitlementInterceptor(entitlements);
+
+        // Waiter blocked on /api/v1/chairs/live
+        setJwt("SKYLINE-BISTRO", "WAITER");
+        MockHttpServletRequest waiterReq = new MockHttpServletRequest("GET", "/api/v1/chairs/live");
+        MockHttpServletResponse waiterRes = new MockHttpServletResponse();
+        assertFalse(interceptor.preHandle(waiterReq, waiterRes, new Object()));
+        assertEquals(403, waiterRes.getStatus());
+        assertTrue(waiterRes.getContentAsString().contains("WAITER_MOBILE"));
+
+        // Cook allowed on /api/v1/kitchen/orders
+        setJwt("SKYLINE-BISTRO", "COOK");
+        MockHttpServletRequest cookReq = new MockHttpServletRequest("GET", "/api/v1/kitchen/orders");
+        MockHttpServletResponse cookRes = new MockHttpServletResponse();
+        assertTrue(interceptor.preHandle(cookReq, cookRes, new Object()));
+    }
+
     private static void setJwt(String hotelId, String role) {
         Jwt jwt = Jwt.withTokenValue("tok")
                 .header("alg", "none")
                 .claim("hotel_id", hotelId)
-                .claim("role", role)
+                .claim("roles", List.of(role))
                 .build();
         SecurityContextHolder.getContext().setAuthentication(
                 new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + role))));

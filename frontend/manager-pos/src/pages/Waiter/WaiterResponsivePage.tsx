@@ -15,7 +15,7 @@ function getIsMobileViewport(): boolean {
 
 export default function WaiterResponsivePage() {
   const [isMobile, setIsMobile] = useState<boolean>(getIsMobileViewport);
-  const { hasModule, packageName } = useHotelEntitlements();
+  const { hasModule, packageName, isEntitlementsLoading } = useHotelEntitlements();
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -30,6 +30,14 @@ export default function WaiterResponsivePage() {
       media.removeEventListener("change", onChange);
     };
   }, []);
+
+  if (isEntitlementsLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f6f1ea] text-sm font-medium text-[#6f5e50]">
+        Checking package access...
+      </div>
+    );
+  }
 
   if (!hasModule("WAITER_MOBILE") && !hasModule("WAITER_TABLET")) {
     return (
