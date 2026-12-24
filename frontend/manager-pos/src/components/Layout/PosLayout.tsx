@@ -14,6 +14,7 @@ import { PosSidebar } from "../SideBar/PosSidebar";
 import { ErrorBoundary } from "../ErrorBoundary/ErrorBoundary";
 import { PlatformMessageBanner } from "../../pages/Table_Management/Components/MessageInbox/PlatformMessageBanner";
 import { useHotelEntitlements } from "../../lib/useHotelEntitlements";
+import { isKitchenHost, isWaiterHost } from "../../pages/Table_Management/Config/Login.config";
 import { PackageUpgradeScreen } from "./PackageUpgradeScreen";
 import { useAuthStore } from "../../lib/authStore";
 import { useHotelProfile } from "../../lib/useHotelProfile";
@@ -74,12 +75,22 @@ export default function PosLayout() {
   const { hotelName } = useHotelProfile();
   const { hasModule, packageName, isEntitlementsLoading } = useHotelEntitlements();
 
+  const isKitchenSubdomain = isKitchenHost();
+  const isWaiterSubdomain = isWaiterHost();
   const isManagerRoute =
     pathname.startsWith("/pos") || pathname.startsWith("/dashboard");
+  const isLockedBySubdomain =
+    (isKitchenSubdomain && !hasModule("KITCHEN_KDS")) ||
+    (isWaiterSubdomain && !hasModule("WAITER_MOBILE") && !hasModule("WAITER_TABLET"));
   const isLockedModule =
+    isLockedBySubdomain ||
     (isKitchen && !hasModule("KITCHEN_KDS")) ||
     (isManagerRoute && !isKitchen && !hasModule("MANAGER_POS"));
-  const lockedLabel = isKitchen ? "Kitchen KDS" : "Manager POS";
+  const lockedLabel = isKitchenSubdomain || isKitchen
+    ? "Kitchen KDS"
+    : isWaiterSubdomain
+      ? "Waiter Ordering"
+      : "Manager POS";
 
   const context = useMemo(
     () => ({

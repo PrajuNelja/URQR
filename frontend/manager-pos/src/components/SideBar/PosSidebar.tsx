@@ -8,6 +8,7 @@ import { PosIcon } from "../Icons/PosIcon";
 import { Button } from "../Buttons/Button";
 
 import { isWaiterRole, useAuthStore } from "../../lib/authStore";
+import { useHotelEntitlements } from "../../lib/useHotelEntitlements";
 import { teardownCentrifugoSession } from "../../lib/centrifugo/centrifugoClient";
 import {
   AlertDialog,
@@ -52,9 +53,14 @@ export function PosSidebar({
   const isWaiter = isWaiterRole(userRole);
   const isCashier =
     normalizedRole === "CASHIER" || normalizedRole === "ROLE_CASHIER";
-  const canAccessPosNav = !isCook && !isWaiter;
-  const canAccessKitchen = isCook || isManager;
-  const canAccessTables = isManager || isCashier;
+  const { hasModule } = useHotelEntitlements();
+  const hasManagerPos = hasModule("MANAGER_POS");
+  const canAccessPosNav = !isCook && !isWaiter && hasManagerPos;
+  const canAccessManagerPos = isManager && hasManagerPos;
+  const canAccessWaiter =
+    isManager && (hasModule("WAITER_MOBILE") || hasModule("WAITER_TABLET"));
+  const canAccessKitchen = (isCook || isManager) && hasModule("KITCHEN_KDS");
+  const canAccessTables = (isManager || isCashier) && hasManagerPos;
   const [logoutConfirmationOpen, setLogoutConfirmationOpen] = useState(false);
 
   useEffect(() => {
@@ -97,7 +103,7 @@ export function PosSidebar({
       } else if (canAccessPosNav && (key === "d" || key === "2")) {
         event.preventDefault();
         void navigate({ to: "/pos/dashboard" });
-      } else if (isManager && (key === "m" || key === "3")) {
+      } else if (canAccessManagerPos && (key === "m" || key === "3")) {
         event.preventDefault();
         void navigate({ to: "/pos/menu" as "/pos/billing" });
       } else if (canAccessKitchen && key === "4") {
@@ -111,7 +117,7 @@ export function PosSidebar({
 
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
-  }, [canAccessKitchen, canAccessPosNav, isManager, navigate, navigationLocked, onToggleCollapse]);
+  }, [canAccessKitchen, canAccessManagerPos, canAccessPosNav, navigate, navigationLocked, onToggleCollapse]);
 
   const handleLogout = () => {
     teardownCentrifugoSession();
@@ -172,7 +178,7 @@ export function PosSidebar({
               <span>Chairs</span>
             </Link>
           )}
-          {isManager && (
+          {canAccessManagerPos && (
             <Link
               className="dashboard-nav-link"
               to={"/pos/menu" as "/pos/billing"}
@@ -186,7 +192,7 @@ export function PosSidebar({
               <span>Menu</span>
             </Link>
           )}
-          {isManager && (
+          {canAccessManagerPos && (
             <Link
               className="dashboard-nav-link"
               to={"/pos/staff" as "/pos/billing"}
@@ -199,7 +205,7 @@ export function PosSidebar({
               <span>Staff</span>
             </Link>
           )}
-          {isManager && (
+          {canAccessWaiter && (
             <Link
               className="dashboard-nav-link"
               to="/waiter"
