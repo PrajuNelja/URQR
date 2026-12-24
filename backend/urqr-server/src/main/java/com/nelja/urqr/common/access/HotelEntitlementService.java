@@ -66,9 +66,19 @@ public class HotelEntitlementService {
     }
 
     public HotelEntitlements updatePackage(String hotelId, HotelPackage pkg) {
+        return updatePackage(hotelId, pkg, null);
+    }
+
+    public HotelEntitlements updatePackage(String hotelId, HotelPackage pkg, Set<HotelModule> customModules) {
+        Set<HotelModule> effectiveModules = (pkg == HotelPackage.CUSTOM
+                && customModules != null
+                && !customModules.isEmpty())
+                        ? EnumSet.copyOf(customModules)
+                        : pkg.modules();
+        List<String> moduleNames = effectiveModules.stream().map(Enum::name).sorted().toList();
         String modulesJson;
         try {
-            modulesJson = objectMapper.writeValueAsString(pkg.moduleNames());
+            modulesJson = objectMapper.writeValueAsString(moduleNames);
         } catch (Exception ex) {
             throw new IllegalStateException("Failed to serialize package modules", ex);
         }
@@ -78,7 +88,8 @@ public class HotelEntitlementService {
         if (updated == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Hotel not found");
         }
-        return new HotelEntitlements(pkg.code(), pkg.displayName(), pkg.priceInr(), pkg.modules());
+        return new HotelEntitlements(pkg.code(), pkg.displayName(), pkg.priceInr(),
+                Collections.unmodifiableSet(effectiveModules));
     }
 
     private Set<HotelModule> parseModules(String rawJson, HotelPackage fallback) {

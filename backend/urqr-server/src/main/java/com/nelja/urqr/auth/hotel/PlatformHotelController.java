@@ -295,7 +295,27 @@ public class PlatformHotelController {
         if (entitlements == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Entitlement service unavailable");
         }
-        HotelEntitlements updated = entitlements.updatePackage(hotelId, pkg);
+        java.util.Set<com.nelja.urqr.common.access.HotelModule> customModules = null;
+        if (pkg == HotelPackage.CUSTOM && request.enabledModules() != null && !request.enabledModules().isEmpty()) {
+            java.util.EnumSet<com.nelja.urqr.common.access.HotelModule> parsed =
+                    java.util.EnumSet.noneOf(com.nelja.urqr.common.access.HotelModule.class);
+            for (String rawMod : request.enabledModules()) {
+                if (rawMod == null || rawMod.isBlank()) {
+                    continue;
+                }
+                try {
+                    parsed.add(com.nelja.urqr.common.access.HotelModule.valueOf(rawMod.trim().toUpperCase(java.util.Locale.ROOT)));
+                } catch (IllegalArgumentException ex) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown module: " + rawMod);
+                }
+            }
+            if (parsed.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Select at least one module for CUSTOM package");
+            }
+            customModules = parsed;
+        }
+        HotelEntitlements updated = entitlements.updatePackage(hotelId, pkg, customModules);
         audit.recordSystem(hotelId, "HOTEL_PACKAGE_CHANGED", "Hotel", hotelId,
                 "packageCode=" + updated.packageCode() + ";priceInr=" + updated.packagePriceInr());
         return new HotelPackageState(hotelId, updated.packageCode(), updated.packageName(),
@@ -305,7 +325,9 @@ public class PlatformHotelController {
     public record PackageOption(String packageCode, String packageName, int priceInr, List<String> enabledModules) { }
     public record HotelPackageState(String hotelId, String packageCode, String packageName,
             int packagePriceInr, List<String> enabledModules) { }
-    public record PackageUpdateRequest(@jakarta.validation.constraints.NotBlank String packageCode) { }
+    public record PackageUpdateRequest(
+            @jakarta.validation.constraints.NotBlank String packageCode,
+            List<String> enabledModules) { }
 
     private record Counts(long activeChairs, long todayOrders) { }
 }

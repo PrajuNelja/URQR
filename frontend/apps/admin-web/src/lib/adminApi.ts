@@ -1293,11 +1293,116 @@ export async function updateKitchenStation(
 }
 
 export const HotelPackageCodeSchema = z.enum([
-  "ALL_IN_ONE_FLAGSHIP",
-  "CUSTOMER_KITCHEN",
+  "CUSTOMER_QR_BASIC",
+  "CUSTOM",
   "WAITER_SINGLE",
+  "MANAGER_SINGLE",
+  "CUSTOMER_KITCHEN",
+  "KITCHEN_MANAGER",
+  "CUSTOMER_MANAGER",
+  "WAITER_DUAL_KITCHEN",
+  "WAITER_DUAL_MANAGER",
+  "KITCHEN_WAITER_DUAL_MANAGER",
+  "CUSTOMER_WAITER_DUAL_MANAGER",
+  "ALL_IN_ONE_FLAGSHIP",
 ]);
 export type HotelPackageCode = z.infer<typeof HotelPackageCodeSchema>;
+
+export const HOTEL_MODULE_OPTIONS = [
+  { code: "CUSTOMER_QR", label: "Customer QR" },
+  { code: "WAITER_MOBILE", label: "Waiter Mobile" },
+  { code: "WAITER_TABLET", label: "Waiter Tablet" },
+  { code: "KITCHEN_KDS", label: "Kitchen KDS" },
+  { code: "MANAGER_POS", label: "Manager POS" },
+] as const;
+
+export type HotelModuleCode = (typeof HOTEL_MODULE_OPTIONS)[number]["code"];
+
+export const HOTEL_PACKAGE_CATALOG: ReadonlyArray<{
+  code: HotelPackageCode;
+  name: string;
+  priceInr: number;
+  modules: HotelModuleCode[];
+}> = [
+  {
+    code: "CUSTOMER_QR_BASIC",
+    name: "Customer QR, Menu Display, Rating",
+    priceInr: 7999,
+    modules: ["CUSTOMER_QR"],
+  },
+  {
+    code: "CUSTOM",
+    name: "Custom",
+    priceInr: 10999,
+    modules: ["CUSTOMER_QR"],
+  },
+  {
+    code: "WAITER_SINGLE",
+    name: "Waiter",
+    priceInr: 13999,
+    modules: ["WAITER_MOBILE"],
+  },
+  {
+    code: "MANAGER_SINGLE",
+    name: "Manager",
+    priceInr: 14999,
+    modules: ["MANAGER_POS"],
+  },
+  {
+    code: "CUSTOMER_KITCHEN",
+    name: "Customer and Kitchen",
+    priceInr: 17999,
+    modules: ["CUSTOMER_QR", "KITCHEN_KDS"],
+  },
+  {
+    code: "KITCHEN_MANAGER",
+    name: "Kitchen and Manager",
+    priceInr: 18499,
+    modules: ["KITCHEN_KDS", "MANAGER_POS"],
+  },
+  {
+    code: "CUSTOMER_MANAGER",
+    name: "Customer + Manager",
+    priceInr: 19999,
+    modules: ["CUSTOMER_QR", "MANAGER_POS"],
+  },
+  {
+    code: "WAITER_DUAL_KITCHEN",
+    name: "Waiter Mobile and Tablet, Kitchen",
+    priceInr: 26999,
+    modules: ["WAITER_MOBILE", "WAITER_TABLET", "KITCHEN_KDS"],
+  },
+  {
+    code: "WAITER_DUAL_MANAGER",
+    name: "Waiter Mobile and Tablet, Manager",
+    priceInr: 28999,
+    modules: ["WAITER_MOBILE", "WAITER_TABLET", "MANAGER_POS"],
+  },
+  {
+    code: "KITCHEN_WAITER_DUAL_MANAGER",
+    name: "Kitchen, Waiter Tablet & Mobile, Manager",
+    priceInr: 37999,
+    modules: ["WAITER_MOBILE", "WAITER_TABLET", "KITCHEN_KDS", "MANAGER_POS"],
+  },
+  {
+    code: "CUSTOMER_WAITER_DUAL_MANAGER",
+    name: "Customer, Waiter Mobile & Tablet, Manager",
+    priceInr: 39999,
+    modules: ["CUSTOMER_QR", "WAITER_MOBILE", "WAITER_TABLET", "MANAGER_POS"],
+  },
+  {
+    code: "ALL_IN_ONE_FLAGSHIP",
+    name: "All-In-One Flagship Suite",
+    priceInr: 49999,
+    modules: [
+      "CUSTOMER_QR",
+      "WAITER_MOBILE",
+      "WAITER_TABLET",
+      "KITCHEN_KDS",
+      "MANAGER_POS",
+    ],
+  },
+];
 
 export const HotelPackageStateSchema = z.object({
   hotelId: z.string(),
@@ -1320,10 +1425,13 @@ export async function fetchPlatformHotelPackage(
 export async function updatePlatformHotelPackage(
   hotelId: string,
   packageCode: HotelPackageCode,
+  enabledModules?: HotelModuleCode[],
 ): Promise<HotelPackageState> {
   const res = await apiClient.put<unknown>(
     `/platform/hotels/${encodeURIComponent(hotelId)}/package`,
-    { packageCode },
+    enabledModules && enabledModules.length > 0
+      ? { packageCode, enabledModules }
+      : { packageCode },
   );
   return HotelPackageStateSchema.parse(res.data);
 }

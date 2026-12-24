@@ -1609,8 +1609,69 @@ export const adminMockHandlers = [
   http.put(
     "*/api/v1/platform/hotels/:hotelId/package",
     async ({ params, request }) => {
-      const body = (await request.json()) as { packageCode: string };
+      const body = (await request.json()) as {
+        packageCode: string;
+        enabledModules?: string[];
+      };
       const map: Record<string, { name: string; price: number; mods: string[] }> = {
+        CUSTOMER_QR_BASIC: {
+          name: "Customer QR, Menu Display, Rating",
+          price: 7999,
+          mods: ["CUSTOMER_QR"],
+        },
+        CUSTOM: {
+          name: "Custom",
+          price: 10999,
+          mods:
+            body.enabledModules && body.enabledModules.length > 0
+              ? body.enabledModules
+              : ["CUSTOMER_QR"],
+        },
+        WAITER_SINGLE: {
+          name: "Waiter",
+          price: 13999,
+          mods: ["WAITER_MOBILE"],
+        },
+        MANAGER_SINGLE: {
+          name: "Manager",
+          price: 14999,
+          mods: ["MANAGER_POS"],
+        },
+        CUSTOMER_KITCHEN: {
+          name: "Customer and Kitchen",
+          price: 17999,
+          mods: ["CUSTOMER_QR", "KITCHEN_KDS"],
+        },
+        KITCHEN_MANAGER: {
+          name: "Kitchen and Manager",
+          price: 18499,
+          mods: ["KITCHEN_KDS", "MANAGER_POS"],
+        },
+        CUSTOMER_MANAGER: {
+          name: "Customer + Manager",
+          price: 19999,
+          mods: ["CUSTOMER_QR", "MANAGER_POS"],
+        },
+        WAITER_DUAL_KITCHEN: {
+          name: "Waiter Mobile and Tablet, Kitchen",
+          price: 26999,
+          mods: ["WAITER_MOBILE", "WAITER_TABLET", "KITCHEN_KDS"],
+        },
+        WAITER_DUAL_MANAGER: {
+          name: "Waiter Mobile and Tablet, Manager",
+          price: 28999,
+          mods: ["WAITER_MOBILE", "WAITER_TABLET", "MANAGER_POS"],
+        },
+        KITCHEN_WAITER_DUAL_MANAGER: {
+          name: "Kitchen, Waiter Tablet & Mobile, Manager",
+          price: 37999,
+          mods: ["WAITER_MOBILE", "WAITER_TABLET", "KITCHEN_KDS", "MANAGER_POS"],
+        },
+        CUSTOMER_WAITER_DUAL_MANAGER: {
+          name: "Customer, Waiter Mobile & Tablet, Manager",
+          price: 39999,
+          mods: ["CUSTOMER_QR", "WAITER_MOBILE", "WAITER_TABLET", "MANAGER_POS"],
+        },
         ALL_IN_ONE_FLAGSHIP: {
           name: "All-In-One Flagship Suite",
           price: 49999,
@@ -1621,16 +1682,6 @@ export const adminMockHandlers = [
             "WAITER_MOBILE",
             "WAITER_TABLET",
           ],
-        },
-        CUSTOMER_KITCHEN: {
-          name: "Customer and Kitchen",
-          price: 17999,
-          mods: ["CUSTOMER_QR", "KITCHEN_KDS"],
-        },
-        WAITER_SINGLE: {
-          name: "Waiter",
-          price: 13999,
-          mods: ["WAITER_MOBILE"],
         },
       };
       const entry = map[body.packageCode] ?? map.ALL_IN_ONE_FLAGSHIP;

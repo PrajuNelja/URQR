@@ -109,6 +109,22 @@ class HotelPackageEntitlementTest {
         assertTrue(interceptor.preHandle(cookReq, cookRes, new Object()));
     }
 
+    @Test
+    void allTwelveBrochurePackagesExistInOrderWithExpectedModules() {
+        HotelPackage[] values = HotelPackage.values();
+        assertEquals(12, values.length);
+        assertEquals(HotelPackage.CUSTOMER_QR_BASIC, values[0]);
+        assertEquals(7999, HotelPackage.CUSTOMER_QR_BASIC.priceInr());
+        assertEquals(HotelPackage.CUSTOM, values[1]);
+        assertEquals(10999, HotelPackage.CUSTOM.priceInr());
+        assertEquals(HotelPackage.ALL_IN_ONE_FLAGSHIP, values[11]);
+        assertEquals(49999, HotelPackage.ALL_IN_ONE_FLAGSHIP.priceInr());
+        assertTrue(HotelPackage.KITCHEN_WAITER_DUAL_MANAGER.modules().contains(HotelModule.WAITER_TABLET));
+        assertFalse(HotelPackage.KITCHEN_WAITER_DUAL_MANAGER.modules().contains(HotelModule.CUSTOMER_QR));
+        assertTrue(HotelPackage.CUSTOMER_WAITER_DUAL_MANAGER.modules().contains(HotelModule.CUSTOMER_QR));
+        assertFalse(HotelPackage.CUSTOMER_WAITER_DUAL_MANAGER.modules().contains(HotelModule.KITCHEN_KDS));
+    }
+
     private static void setJwt(String hotelId, String role) {
         Jwt jwt = Jwt.withTokenValue("tok")
                 .header("alg", "none")
