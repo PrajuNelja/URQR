@@ -217,8 +217,8 @@ describe("KitchenBoardPage", () => {
     expect(screen.getByTestId("kitchen-item-qty-i-3").textContent).toBe("1x");
 
     const addonsList = screen.getByTestId("kitchen-item-addons-i-1");
-    expect(addonsList.textContent).toContain("+ Extra Herb Butter");
-    expect(addonsList.textContent).toContain("+ Medium Rare");
+    expect(addonsList.textContent).toContain("+ 2× Extra Herb Butter");
+    expect(addonsList.textContent).toContain("+ 2× Medium Rare");
 
     expect(
       screen.getByTestId("kitchen-timer-t-green").getAttribute("data-severity"),
@@ -573,7 +573,7 @@ describe("KitchenBoardPage", () => {
     expect(screen.getByTestId("kitchen-count-queued").textContent).toBe("1");
     expect(screen.getByTestId("kitchen-item-qty-item-fast-1").textContent).toBe("2x");
     expect(screen.getByTestId("kitchen-item-addons-item-fast-1").textContent).toContain(
-      "+ Extra Garlic Naan",
+      "+ 2× Extra Garlic Naan",
     );
     expect(screen.queryByTestId("kitchen-ticket-ord-other-99")).toBeNull();
   });

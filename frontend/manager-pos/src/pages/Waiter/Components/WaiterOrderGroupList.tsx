@@ -215,7 +215,7 @@ export function WaiterOrderGroupList({
                             <button
                               type="button"
                               data-testid={`${isMobile ? "waiter-mobile" : "waiter"}-serve-item-${group.itemIds[0]}`}
-                              disabled={isBusy}
+                              disabled={servingThisItem || (isBusy && !isServingItem)}
                               onClick={async () => {
                                 for (const id of group.itemIds) {
                                   await onServeItem(ticket.id, id);
