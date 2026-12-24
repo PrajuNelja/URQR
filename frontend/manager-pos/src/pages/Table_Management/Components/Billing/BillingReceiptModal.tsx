@@ -14,6 +14,11 @@ import { Button } from "../../../../components/Buttons/Button";
 import { useReceiptReprint } from "../../Hooks/useReceiptReprint";
 import { RECEIPT_BUSINESS } from "../../../../lib/bridge/printPayload";
 import { useAuthStore } from "../../../../lib/authStore";
+import {
+  getHotelSettings,
+  type HotelSettings,
+} from "../../../../lib/hotelSettingsApi";
+import { useHotelProfile } from "../../../../lib/useHotelProfile";
 
 import { LiveBillingReceipt } from "./LiveBillingReceipt";
 import type { ReceiptData } from "../../Types/billing.types";
@@ -70,6 +75,35 @@ export function BillingReceiptModal({
   const receiptDialogRef = useRef<HTMLDivElement>(null);
   const printableContentRef = useRef<HTMLDivElement>(null);
   const currentStaffName = useAuthStore((state) => state.user?.name?.trim());
+  const tenantId = useAuthStore((state) => state.tenantId);
+  const { hotelName, hotelAddress, hotelPhone, hotelGstin } = useHotelProfile();
+  const [hotelSettings, setHotelSettings] = useState<HotelSettings | null>(null);
+
+  useEffect(() => {
+    if (!tenantId || !isOpen) return;
+    const controller = new AbortController();
+    void getHotelSettings(tenantId, controller.signal)
+      .then((settings) => {
+        if (!controller.signal.aborted) {
+          setHotelSettings(settings);
+        }
+      })
+      .catch(() => {
+        // Keep fallback receipt details if settings fetch fails or is unavailable in tests
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [isOpen, tenantId]);
+
+  const liveReceiptBusiness = {
+    name: hotelName || RECEIPT_BUSINESS.name,
+    address: hotelAddress || RECEIPT_BUSINESS.address,
+    phone: hotelPhone || RECEIPT_BUSINESS.phone,
+    gstin: hotelGstin || undefined,
+    receiptHeader: hotelSettings?.receiptHeader?.trim() || undefined,
+    receiptFooter: hotelSettings?.receiptFooter?.trim() || undefined,
+  };
 
   const isPreview = Boolean(previewOrder);
 
@@ -404,10 +438,14 @@ export function BillingReceiptModal({
             className="overflow-y-auto flex-1 p-5 sm:p-6 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
           >
             {receipt?.backendReceipt ? (
-              <LiveBillingReceipt receipt={receipt} className="!p-0 !max-w-none [&>div]:!p-0 [&>div]:!max-w-none [&>div]:!bg-transparent dark:[&>div]:!text-[#F5EEE0]" />
+              <LiveBillingReceipt
+                receipt={receipt}
+                businessOverrides={liveReceiptBusiness}
+                className="!p-0 !max-w-none [&>div]:!p-0 [&>div]:!max-w-none [&>div]:!bg-transparent dark:[&>div]:!text-[#F5EEE0]"
+              />
             ) : receipt && (
               <Receipt
-                business={RECEIPT_BUSINESS}
+                business={liveReceiptBusiness}
                 orderId={receipt.orderId}
                 billNumber={`BILL-${receipt.orderId.replace(/^#/, "").replace(/^ORD-/, "")}`}
                 receiptNumber={`RCP-${receipt.orderId.replace(/^#/, "").replace(/^ORD-/, "")}`}

@@ -6,8 +6,25 @@ import {
 import { ReceiptBarcode } from "../../../../components/PopupModal/ReceiptBarcodeSvg";
 import type { ReceiptData } from "../../Types/billing.types";
 
+export interface LiveBillingReceiptBusinessOverrides {
+  name?: string;
+  address?: string;
+  phone?: string;
+  gstin?: string;
+  receiptHeader?: string;
+  receiptFooter?: string;
+}
+
 /** Billing-owned live receipt; keeps the existing receipt visual classes without editing shared components. */
-export function LiveBillingReceipt({ receipt, className = "" }: { receipt: ReceiptData; className?: string }) {
+export function LiveBillingReceipt({
+  receipt,
+  businessOverrides,
+  className = "",
+}: {
+  receipt: ReceiptData;
+  businessOverrides?: LiveBillingReceiptBusinessOverrides;
+  className?: string;
+}) {
   const view = receipt.backendReceipt;
   if (!view) return null;
   const { snapshot, receiptNumber } = view;
@@ -33,12 +50,12 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
   const formattedOrderType = formatReceiptOrderType(orderTypeLabel, resolvedChairCode);
   const formattedOrderNo = formatReceiptOrderNumberToken(orderId);
   const business = {
-    name: snapshot.hotelName,
-    address: read("address"),
-    phone: read("phone"),
-    gstin: read("gstin"),
-    receiptHeader: read("receiptHeader").trim(),
-    receiptFooter: read("receiptFooter").trim(),
+    name: snapshot.hotelName?.trim() || businessOverrides?.name?.trim() || "",
+    address: businessOverrides?.address?.trim() || read("address"),
+    phone: businessOverrides?.phone?.trim() || read("phone"),
+    gstin: businessOverrides?.gstin?.trim() || read("gstin"),
+    receiptHeader: businessOverrides?.receiptHeader?.trim() || read("receiptHeader").trim(),
+    receiptFooter: businessOverrides?.receiptFooter?.trim() || read("receiptFooter").trim(),
   };
   const resolvedBillNo =
     snapshot.billNumber?.trim() ||
@@ -77,17 +94,25 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
   const formatMoney = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: /^[A-Z]{3}$/.test(snapshot.currency) ? snapshot.currency : "INR" }).format(value);
   const barcodePayload = buildReceiptBarcodePayload({
     hotelName: business.name,
+    gstin: business.gstin,
     billNumber: read("billNumber").trim() || snapshot.billNumber?.trim() || receiptNumber,
+    receiptNumber,
     orderId,
+    orderType: formattedOrderType,
     date,
     time,
     paymentMethod,
+    paymentStatus: "Paid",
     items: items.map((item) => ({
       name: item.name,
       quantity: item.quantity,
+      unitPrice: item.price,
       lineTotal: item.lineTotal,
     })),
     subtotal,
+    cgst,
+    sgst,
+    vat: vat > 0 ? vat : undefined,
     tax: snapshot.taxTotal,
     discount: discountTotal,
     total,
@@ -283,12 +308,15 @@ export function LiveBillingReceipt({ receipt, className = "" }: { receipt: Recei
           </div>
 
           <div className="mt-2.5 flex flex-col items-center">
-            <div className="inline-flex items-center justify-center rounded-md bg-white px-2.5 py-1.5">
+            <div className="inline-flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#D1D5DB] bg-white p-3">
               <ReceiptBarcode
                 value={orderId}
                 orderId={orderId}
                 payload={barcodePayload}
               />
+              <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
+                Scan for full bill
+              </span>
             </div>
           </div>
         </div>

@@ -146,7 +146,8 @@ export function DashboardOrderDrawer({
     queryFn: ({ signal }) => getHotelSettings(tenantId!, signal),
     enabled: Boolean(tenantId && isManager && isOpen),
     retry: false,
-    staleTime: 60_000,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 
   const detailQuery = useOrderDetail(orderId, isOpen);
@@ -904,16 +905,16 @@ export function DashboardOrderDrawer({
           <Receipt
             business={{
               name: hotelName || "Grand Horizon",
-              address: readSnapshotDetail("address") || hotelAddress || undefined,
-              phone: readSnapshotDetail("phone") || hotelPhone || undefined,
-              gstin: readSnapshotDetail("gstin") || hotelGstin || undefined,
+              address: hotelAddress || readSnapshotDetail("address") || undefined,
+              phone: hotelPhone || readSnapshotDetail("phone") || undefined,
+              gstin: hotelGstin || readSnapshotDetail("gstin") || undefined,
               receiptHeader:
+                hotelSettingsQuery.data?.receiptHeader?.trim() ||
                 readSnapshotDetail("receiptHeader") ||
-                hotelSettingsQuery.data?.receiptHeader ||
                 undefined,
               receiptFooter:
+                hotelSettingsQuery.data?.receiptFooter?.trim() ||
                 readSnapshotDetail("receiptFooter") ||
-                hotelSettingsQuery.data?.receiptFooter ||
                 undefined,
             }}
             orderId={receiptPrimaryOrder?.orderNumber ?? order.orderNumber}
