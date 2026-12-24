@@ -134,6 +134,24 @@ describe("StaffManagementPage", () => {
     expect(waiterStatusBtn.textContent).toContain("Active");
     expect(cookStatusBtn.disabled).toBe(false);
     expect(screen.queryByTestId("staff-feedback-banner")).toBeNull();
+
+    // Suspending an Active staff member requires confirmation modal first
+    vi.mocked(staffApi.setStaffStatus).mockResolvedValueOnce({
+      ...makeStaff()[1],
+      status: "SUSPENDED",
+    });
+    fireEvent.click(cookStatusBtn);
+    expect(staffApi.setStaffStatus).not.toHaveBeenCalledWith("usr-2", false);
+    expect(await screen.findByText("Suspend cook1@urqr.test?")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(staffApi.setStaffStatus).not.toHaveBeenCalledWith("usr-2", false);
+
+    fireEvent.click(cookStatusBtn);
+    fireEvent.click(await screen.findByTestId("confirm-suspend-staff-btn"));
+    await waitFor(() => {
+      expect(staffApi.setStaffStatus).toHaveBeenCalledWith("usr-2", false);
+    });
   });
 
   it("creates a new COOK staff member with kitchen station and omits MANAGER from create roles", async () => {

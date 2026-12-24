@@ -7,9 +7,17 @@ import {
   useState,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Edit2, UserPlus, Users, X } from "lucide-react";
+import { Edit2, UserMinus, UserPlus, Users, X } from "lucide-react";
 
 import { Button } from "../../../../components/Buttons/Button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "../../../../components/ui/alert-dialog";
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
 import { PosLayoutContext } from "../../../../components/Layout/PosLayoutContext";
 import {
@@ -126,6 +134,7 @@ export function StaffManagementPage() {
   });
 
   const [pendingStatusUserId, setPendingStatusUserId] = useState<string | null>(null);
+  const [suspendTarget, setSuspendTarget] = useState<StaffUserDto | null>(null);
 
   const statusMutation = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
@@ -447,9 +456,13 @@ export function StaffManagementPage() {
                                     data-testid={`staff-status-btn-${member.id}`}
                                     disabled={pendingStatusUserId === member.id}
                                     onClick={() => {
+                                      if (isActive) {
+                                        setSuspendTarget(member);
+                                        return;
+                                      }
                                       statusMutation.mutate({
                                         id: member.id,
-                                        active: !isActive,
+                                        active: true,
                                       });
                                     }}
                                     className={`inline-flex !h-[26px] !min-h-[26px] w-[104px] items-center justify-center gap-1.5 !px-2.5 !py-0 rounded-full border text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors hover:opacity-85 disabled:opacity-50 ${
@@ -533,6 +546,50 @@ export function StaffManagementPage() {
         }}
         onSuccess={(msg) => setFeedback({ kind: "success", text: msg })}
       />
+
+      <AlertDialog
+        open={Boolean(suspendTarget)}
+        onOpenChange={(open) => {
+          if (!open) setSuspendTarget(null);
+        }}
+      >
+        <AlertDialogContent className="max-w-[400px] p-6 rounded-2xl border border-[#E3D9CB] dark:border-[#43352A] shadow-2xl bg-[#FFFDF8] dark:bg-[#251D17] text-[#3B2A1E] dark:text-[#F5EEE0]">
+          <div className="flex flex-col items-center text-center">
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#FFF1F1] dark:bg-[#361A1A] border-2 border-[#FEE2E2] dark:border-[#4A2020] text-[#B91C1C] dark:text-[#E55353] shadow-xs mb-4">
+              <UserMinus size={28} strokeWidth={2.5} aria-hidden="true" />
+            </div>
+
+            <AlertDialogTitle className="text-xl font-bold tracking-tight text-[#3B2A1E] dark:text-[#F5EEE0]">
+              Suspend {suspendTarget?.username}?
+            </AlertDialogTitle>
+
+            <AlertDialogDescription className="mt-2 text-sm leading-relaxed text-[#7A6A5A] dark:text-[#BFAEA0]">
+              Are you sure you want to suspend this staff member? They will be unable to sign in or access POS until reactivated.
+            </AlertDialogDescription>
+          </div>
+
+          <div className="mt-6 flex items-center justify-center gap-3 w-full">
+            <AlertDialogCancel className="flex-1 h-11 px-4 rounded-xl border border-[#E4D8C3] dark:border-[#43352A] bg-white dark:bg-[#2E241C] text-[#3B2A1E] dark:text-[#F5EEE0] font-semibold text-sm hover:bg-[#F5EEE0] dark:hover:bg-[#382A20] cursor-pointer shadow-xs transition-all">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="confirm-suspend-staff-btn"
+              onClick={() => {
+                if (!suspendTarget) return;
+                const targetId = suspendTarget.id;
+                setSuspendTarget(null);
+                statusMutation.mutate({
+                  id: targetId,
+                  active: false,
+                });
+              }}
+              className="flex-1 h-11 px-4 rounded-xl bg-[#B91C1C] dark:bg-[#E55353] hover:bg-[#991B1B] dark:hover:bg-[#C53030] text-white font-semibold text-sm cursor-pointer shadow-sm active:scale-98 transition-all"
+            >
+              Suspend
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
