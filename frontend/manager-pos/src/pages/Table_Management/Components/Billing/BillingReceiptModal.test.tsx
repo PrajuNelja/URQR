@@ -355,7 +355,7 @@ describe("BillingReceiptModal payment method display", () => {
 
     const barcode = screen.getByRole("img", { name: "Order barcode ORD-LIVE-2" });
     expect(barcode.tagName.toLowerCase()).toBe("svg");
-    expect(barcode.querySelectorAll("rect").length).toBeGreaterThan(10);
+    expect(barcode.querySelectorAll("rect, path").length).toBeGreaterThan(1);
     const payload = barcode.getAttribute("data-barcode-payload") ?? "";
     expect(payload).toContain("Hotel: Sunrise Bistro");
     expect(payload).toContain("Bill: RCP-LIVE-2");

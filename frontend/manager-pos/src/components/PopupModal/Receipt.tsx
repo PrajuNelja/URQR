@@ -84,17 +84,25 @@ export const Receipt = ({
 
   const barcodePayload = buildReceiptBarcodePayload({
     hotelName: business.name,
+    gstin: business.gstin,
     billNumber: resolvedBillNo,
+    receiptNumber,
     orderId: resolvedOrderNos,
+    orderType: formattedOrderType,
     date,
     time,
     paymentMethod,
+    paymentStatus: paymentStatusLabel,
     items: items.map((item) => ({
       name: item.name,
       quantity: item.quantity,
+      unitPrice: item.price,
       lineTotal: item.price * item.quantity,
     })),
     subtotal,
+    cgst,
+    sgst,
+    vat: otherTax > 0 ? otherTax : undefined,
     tax,
     discount,
     total,
@@ -306,12 +314,15 @@ export const Receipt = ({
           </div>
 
           <div className="mt-2.5 flex flex-col items-center">
-            <div className="inline-flex items-center justify-center rounded-md bg-white px-2.5 py-1.5">
+            <div className="inline-flex flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#D1D5DB] bg-white p-3">
               <ReceiptBarcode
                 value={orderId}
                 orderId={orderId}
                 payload={barcodePayload}
               />
+              <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#6B7280]">
+                Scan for full bill
+              </span>
             </div>
           </div>
         </div>

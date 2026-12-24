@@ -1,5 +1,4 @@
-import { useMemo } from "react";
-import { buildCode128Bars } from "./receiptBarcode";
+import { QRCodeSVG } from "qrcode.react";
 
 export interface ReceiptBarcodeProps {
   value: string;
@@ -9,7 +8,7 @@ export interface ReceiptBarcodeProps {
 }
 
 /**
- * Crisp 1D Code 128 SVG barcode for thermal/modal receipts (HRI disabled to avoid duplicating Order No.).
+ * Crisp 2D QR code for thermal/modal receipts encoding the complete itemized bill.
  */
 export function ReceiptBarcode({
   value,
@@ -17,29 +16,20 @@ export function ReceiptBarcode({
   payload,
   className = "",
 }: ReceiptBarcodeProps) {
-  const { totalWidth, bars } = useMemo(() => buildCode128Bars(value), [value]);
-
   return (
-    <svg
+    <QRCodeSVG
       role="img"
       aria-label={`Order barcode ${orderId}`}
       data-barcode-value={value}
       data-barcode-payload={payload}
-      viewBox={`0 0 ${totalWidth} 44`}
-      shapeRendering="crispEdges"
-      fill="currentColor"
-      className={`block w-[212px] max-w-full h-[44px] text-[#111827] ${className}`.trim()}
-    >
-      {bars.map((bar, index) => (
-        <rect
-          key={`${index}-${bar.x}`}
-          x={bar.x}
-          y={0}
-          width={bar.width}
-          height={44}
-        />
-      ))}
-    </svg>
+      value={payload || value}
+      size={132}
+      level="M"
+      includeMargin={false}
+      bgColor="#FFFFFF"
+      fgColor="#111827"
+      className={`block w-[132px] h-[132px] ${className}`.trim()}
+    />
   );
 }
 

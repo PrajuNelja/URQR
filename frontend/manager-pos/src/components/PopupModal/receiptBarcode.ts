@@ -23,13 +23,21 @@ export function formatReceiptOrderNumberToken(orderNo: string): string {
 
 export interface ReceiptBarcodeInput {
   hotelName: string;
+  gstin?: string;
   billNumber: string;
+  receiptNumber?: string;
   orderId: string;
+  orderType?: string;
   date: string;
   time: string;
   paymentMethod: string;
-  items: Array<{ name: string; quantity: number; lineTotal: number }>;
+  paymentStatus?: string;
+  settledBy?: string;
+  items: Array<{ name: string; quantity: number; unitPrice?: number; lineTotal: number }>;
   subtotal: number;
+  cgst?: number;
+  sgst?: number;
+  vat?: number;
   tax?: number;
   discount?: number;
   total: number;
@@ -48,24 +56,55 @@ export function buildReceiptBarcodePayload(input: ReceiptBarcodeInput): string {
 
   const lines = [
     `Hotel: ${input.hotelName}`,
-    `Bill: ${input.billNumber}`,
-    `Order: ${input.orderId}`,
-    `Date: ${input.date} ${input.time}`,
-    `Payment: ${input.paymentMethod.toUpperCase()}`,
-    ...input.items.map(
-      (item, index) =>
-        `${index + 1}. ${item.name} x${item.quantity} = ${money(item.lineTotal)}`
-    ),
-    `Subtotal: ${money(input.subtotal)}`,
   ];
-
+  if (input.gstin?.trim()) {
+    lines.push(`GSTIN: ${input.gstin.trim()}`);
+  }
+  lines.push("--------------------------------");
+  lines.push(`Bill: ${input.billNumber}`);
+  lines.push(`Order: ${input.orderId}`);
+  if (input.orderType?.trim()) {
+    lines.push(`Type: ${input.orderType.trim()}`);
+  }
+  lines.push(`Date: ${input.date} ${input.time}`);
+  lines.push("--------------------------------");
+  input.items.forEach((item, index) => {
+    const unit =
+      typeof item.unitPrice === "number"
+        ? item.unitPrice
+        : item.quantity > 0
+          ? item.lineTotal / item.quantity
+          : item.lineTotal;
+    lines.push(
+      `${index + 1}. ${item.name} x${item.quantity} (${money(unit)} ea) = ${money(item.lineTotal)}`
+    );
+  });
+  lines.push("--------------------------------");
+  lines.push(`Subtotal: ${money(input.subtotal)}`);
+  if (input.discount !== undefined && input.discount > 0) {
+    lines.push(`Discount: -${money(input.discount)}`);
+  }
+  if (input.cgst !== undefined && input.cgst > 0) {
+    lines.push(`CGST: ${money(input.cgst)}`);
+  }
+  if (input.sgst !== undefined && input.sgst > 0) {
+    lines.push(`SGST: ${money(input.sgst)}`);
+  }
+  if (input.vat !== undefined && input.vat > 0) {
+    lines.push(`VAT: ${money(input.vat)}`);
+  }
   if (input.tax !== undefined && input.tax > 0) {
     lines.push(`Tax: ${money(input.tax)}`);
   }
-  if (input.discount !== undefined && input.discount > 0) {
-    lines.push(`Discount: ${money(input.discount)}`);
-  }
   lines.push(`Total: ${money(input.total)}`);
+  lines.push("--------------------------------");
+  if (input.paymentStatus?.trim()) {
+    lines.push(`Status: ${input.paymentStatus.trim()}`);
+  }
+  lines.push(`Payment: ${input.paymentMethod.toUpperCase()}`);
+  if (input.receiptNumber?.trim()) {
+    lines.push(`Receipt Ref: ${input.receiptNumber.trim()}`);
+  }
 
   return lines.join("\n");
 }
