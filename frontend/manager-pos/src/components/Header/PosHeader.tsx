@@ -23,7 +23,7 @@ import { useAuthStore } from "../../lib/authStore";
 import { HOTEL_MESSAGES_KEY, getHotelMessages } from "../../lib/hotelMessageApi";
 import { useHotelProfile } from "../../lib/useHotelProfile";
 
-import "../../Styles/PosNavigation.css";
+import "../../styles/PosNavigation.css";
 
 export interface PosHeaderProps {
   searchText: string;

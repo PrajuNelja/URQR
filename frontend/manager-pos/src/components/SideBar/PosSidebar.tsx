@@ -1,5 +1,5 @@
 // src/components/SideBar/PosSidebar.tsx
-import "../../Styles/PosNavigation.css";
+import "../../styles/PosNavigation.css";
 import { useEffect, useState } from "react";
 import { Armchair, ChefHat, Users, Utensils, UtensilsCrossed } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";

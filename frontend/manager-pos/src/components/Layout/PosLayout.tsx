@@ -30,7 +30,7 @@ import type {
   PosPageHeader,
 } from "./PosLayoutContext";
 
-import "../../Styles/PosNavigation.css";
+import "../../styles/PosNavigation.css";
 
 const noop = () => {};
 
