@@ -37,13 +37,19 @@ public class HotelController {
     private final HotelService hotels;
     private final CurrentHotel tenant;
     private final AuditService audit;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private HotelEntitlementService entitlements;
+    private final HotelEntitlementService entitlements;
 
-    public HotelController(HotelService hotels, CurrentHotel tenant, AuditService audit) {
+    @org.springframework.beans.factory.annotation.Autowired
+    public HotelController(HotelService hotels, CurrentHotel tenant, AuditService audit,
+            HotelEntitlementService entitlements) {
         this.hotels = hotels;
         this.tenant = tenant;
         this.audit = audit;
+        this.entitlements = entitlements;
+    }
+
+    public HotelController(HotelService hotels, CurrentHotel tenant, AuditService audit) {
+        this(hotels, tenant, audit, null);
     }
 
     @GetMapping

@@ -60,13 +60,13 @@ public class CustomerPublicApiService {
     private final PublicChairTokenService chairTokens;
     private final ObjectMapper objectMapper;
     private final PublicMenuCacheService publicMenus;
-    @Autowired(required = false)
-    private com.nelja.urqr.common.access.HotelEntitlementService entitlements;
+    private final com.nelja.urqr.common.access.HotelEntitlementService entitlements;
 
     @Autowired
     public CustomerPublicApiService(JdbcTemplate jdbc, HotelRepository hotels, HotelRlsContext rls,
             BusinessIdGenerator ids, PublicTableTokenService tokens, ObjectMapper objectMapper,
-            PublicMenuCacheService publicMenus, PublicChairTokenService chairTokens) {
+            PublicMenuCacheService publicMenus, PublicChairTokenService chairTokens,
+            com.nelja.urqr.common.access.HotelEntitlementService entitlements) {
         this.jdbc = jdbc;
         this.hotels = hotels;
         this.rls = rls;
@@ -75,6 +75,13 @@ public class CustomerPublicApiService {
         this.chairTokens = chairTokens;
         this.objectMapper = objectMapper;
         this.publicMenus = publicMenus;
+        this.entitlements = entitlements;
+    }
+
+    public CustomerPublicApiService(JdbcTemplate jdbc, HotelRepository hotels, HotelRlsContext rls,
+            BusinessIdGenerator ids, PublicTableTokenService tokens, ObjectMapper objectMapper,
+            PublicMenuCacheService publicMenus, PublicChairTokenService chairTokens) {
+        this(jdbc, hotels, rls, ids, tokens, objectMapper, publicMenus, chairTokens, null);
     }
 
     /** Constructor retained for focused service tests that do not start Spring caching. */

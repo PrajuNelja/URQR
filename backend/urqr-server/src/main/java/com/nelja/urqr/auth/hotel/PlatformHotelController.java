@@ -66,12 +66,13 @@ public class PlatformHotelController {
     private final HotelRlsContext rlsContext;
     private final BusinessIdGenerator businessIds;
     private final JdbcTemplate jdbc;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private HotelEntitlementService entitlements;
+    private final HotelEntitlementService entitlements;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public PlatformHotelController(HotelRepository hotels, RoleRepository roles, StaffUserRepository users,
             PasswordEncoder encoder, AuditService audit, RedisAuthStateService authState,
-            HotelRlsContext rlsContext, BusinessIdGenerator businessIds, JdbcTemplate jdbc) {
+            HotelRlsContext rlsContext, BusinessIdGenerator businessIds, JdbcTemplate jdbc,
+            HotelEntitlementService entitlements) {
         this.hotels = hotels;
         this.roles = roles;
         this.users = users;
@@ -81,6 +82,13 @@ public class PlatformHotelController {
         this.rlsContext = rlsContext;
         this.businessIds = businessIds;
         this.jdbc = jdbc;
+        this.entitlements = entitlements;
+    }
+
+    public PlatformHotelController(HotelRepository hotels, RoleRepository roles, StaffUserRepository users,
+            PasswordEncoder encoder, AuditService audit, RedisAuthStateService authState,
+            HotelRlsContext rlsContext, BusinessIdGenerator businessIds, JdbcTemplate jdbc) {
+        this(hotels, roles, users, encoder, audit, authState, rlsContext, businessIds, jdbc, null);
     }
 
     @PostMapping
