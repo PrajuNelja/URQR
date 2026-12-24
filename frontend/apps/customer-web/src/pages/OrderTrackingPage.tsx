@@ -65,7 +65,12 @@ function groupTrackedOrderItems(
 
   for (const item of items) {
     const status = item.kitchenStatus ?? fallbackStatus;
-    const key = `${item.menuItemId || item.name.trim().toLowerCase()}::${(item.notes ?? "").trim()}::${status}`;
+    const addonsKey = (item.addons ?? [])
+      .map((addon) => addon.trim())
+      .filter(Boolean)
+      .sort()
+      .join("|");
+    const key = `${item.menuItemId || item.name.trim().toLowerCase()}::${addonsKey}::${(item.notes ?? "").trim()}::${status}`;
     const existingIdx = byKey.get(key);
     if (existingIdx === undefined) {
       const addonCounts = new Map<string, number>();
@@ -80,10 +85,27 @@ function groupTrackedOrderItems(
       });
     } else {
       const target = groups[existingIdx];
+      const sumOptional = (a?: number | null, b?: number | null) =>
+        typeof a === "number" || typeof b === "number"
+          ? (typeof a === "number" ? a : 0) + (typeof b === "number" ? b : 0)
+          : undefined;
+      const mergedPreTax = sumOptional(
+        target.item.preTaxTotalPaise,
+        item.preTaxTotalPaise,
+      );
+      const mergedDiscount = sumOptional(target.item.discountPaise, item.discountPaise);
+      const mergedCgst = sumOptional(target.item.cgstPaise, item.cgstPaise);
+      const mergedSgst = sumOptional(target.item.sgstPaise, item.sgstPaise);
+      const mergedVat = sumOptional(target.item.vatPaise, item.vatPaise);
       target.item = {
         ...target.item,
         quantity: target.item.quantity + item.quantity,
         lineTotalPaise: target.item.lineTotalPaise + item.lineTotalPaise,
+        ...(mergedPreTax !== undefined ? { preTaxTotalPaise: mergedPreTax } : {}),
+        ...(mergedDiscount !== undefined ? { discountPaise: mergedDiscount } : {}),
+        ...(mergedCgst !== undefined ? { cgstPaise: mergedCgst } : {}),
+        ...(mergedSgst !== undefined ? { sgstPaise: mergedSgst } : {}),
+        ...(mergedVat !== undefined ? { vatPaise: mergedVat } : {}),
       };
       for (const addon of item.addons ?? []) {
         const label = addon.trim();
@@ -95,7 +117,7 @@ function groupTrackedOrderItems(
   return groups.map(({ item, addonCounts }) => ({
     ...item,
     addons: Array.from(addonCounts.entries()).map(([label, count]) =>
-      item.quantity > 1 && count < item.quantity ? `+ ${count}× ${label}` : `+ ${label}`,
+      count > 1 ? `+ ${count}× ${label}` : `+ ${label}`,
     ),
   }));
 }
