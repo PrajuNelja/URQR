@@ -341,6 +341,26 @@ class PosOrderServiceTest {
     }
 
     @Test
+    void cancelOrderRejectsTakeawayOrderOnceKitchenPreparationStarts() {
+        String orderId = "GRA202612230001";
+        Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);
+        order.setPaymentStatus(PaymentStatus.PAID);
+        ReflectionTestUtils.setField(order, "id", orderId);
+
+        when(orders.findForUpdate(orderId, HOTEL_ID)).thenReturn(Optional.of(order));
+        when(jdbc.queryForObject(
+                eq("SELECT kitchen_status FROM pos_order WHERE id = ? AND hotel_id = ? FOR UPDATE"),
+                eq(String.class), eq(orderId), eq(HOTEL_ID)))
+                .thenReturn("PREPARING");
+        when(lines.findAllForUpdate(HOTEL_ID, orderId)).thenReturn(List.of());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.cancel(HOTEL_ID, USER_ID, orderId, "Too late", false));
+
+        assertEquals(409, ex.getStatusCode().value());
+    }
+
+    @Test
     void cancelOrderRejectsAlreadyCancelledOrderWithConflict() {
         String orderId = "GRA202611280007";
         Order order = new Order(orderId, HOTEL_ID, USER_ID, "ORD-" + orderId);

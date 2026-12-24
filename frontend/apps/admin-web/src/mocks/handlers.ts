@@ -1417,4 +1417,247 @@ export const adminMockHandlers = [
       ),
     );
   }),
+
+  http.get("*/api/v1/platform/analytics/overview", () => {
+    return HttpResponse.json({
+      orderCount: 42,
+      grossSales: 28450,
+      activeChairs: 18,
+      onlineBridges: 2,
+      totalChairs: 24,
+    });
+  }),
+
+  http.get("*/api/v1/platform/analytics/hotels/:hotelId", ({ params }) => {
+    const hotelId = String(params.hotelId);
+    const hotel = db.hotels.find((h) => h.hotelId === hotelId);
+    return HttpResponse.json({
+      hotelId,
+      hotelName: hotel?.name ?? hotelId,
+      currencyCode: hotel?.currencyCode ?? "INR",
+      orderCount: hotel?.todayOrderCount ?? 12,
+      grossSales: 14200,
+      activeChairs: hotel?.activeChairCount ?? 8,
+      totalChairs: 12,
+    });
+  }),
+
+  http.get("*/api/v1/platform/messages/hotels/:hotelId", () => {
+    const timestamp = new Date().toISOString();
+    return HttpResponse.json([
+      {
+        messageId: "MSG-1",
+        subject: "Welcome to URQR",
+        body: "Platform onboarding active.",
+        category: "GENERAL",
+        createdAt: timestamp,
+        validUntil: timestamp,
+        renewBy: null,
+        readAt: null,
+      },
+    ]);
+  }),
+
+  http.post("*/api/v1/platform/messages", async ({ request }) => {
+    const timestamp = new Date().toISOString();
+    const body = (await request.json()) as {
+      category?: string;
+      sendToAll?: boolean;
+      hotelIds?: string[];
+      validUntil?: string;
+      renewBy?: string;
+    };
+    return HttpResponse.json(
+      {
+        messageId: "MSG-NEW-1",
+        category: body.category ?? "GENERAL",
+        audience: body.sendToAll ? "ALL" : "SELECTED",
+        recipientCount: body.sendToAll ? db.hotels.length : (body.hotelIds?.length ?? 1),
+        createdAt: timestamp,
+        validUntil: body.validUntil ?? timestamp,
+        renewBy: body.renewBy ?? null,
+      },
+      { status: 201 },
+    );
+  }),
+
+  http.post("*/api/v1/platform/hotels/:hotelId/renewal-confirmation", ({ params }) => {
+    return HttpResponse.json({
+      hotelId: String(params.hotelId),
+      status: "ACTIVE",
+      clearedSubscriptionNotices: 1,
+      confirmedAt: new Date().toISOString(),
+    });
+  }),
+
+  http.get("*/api/v1/platform/telemetry", () => {
+    return HttpResponse.json({
+      pendingOutbox: 1,
+      failedOutbox: 0,
+      deadLetterOutbox: 1,
+      hotelsOnline: db.hotels.filter((h) => h.status === "ACTIVE").length,
+      bridgesOnline: 1,
+      bridgesOffline: 0,
+      centrifugoStatus: "UP",
+      hotelDevices: db.hotels.map((h) => ({
+        hotelId: h.hotelId,
+        onlineDevices: 1,
+        offlineDevices: 0,
+      })),
+    });
+  }),
+
+  http.post("*/api/v1/platform/outbox/:eventId/retry", ({ params }) => {
+    return HttpResponse.json({
+      eventId: String(params.eventId),
+      hotelId: db.hotels[0]?.hotelId ?? "HTLGRA0001",
+      state: "PENDING",
+      attempts: 2,
+      nextAttemptAt: new Date().toISOString(),
+    });
+  }),
+
+  http.get("*/api/v1/platform/audit-records", () => {
+    return HttpResponse.json({
+      content: [
+        {
+          id: "PAUD-1",
+          hotelId: null,
+          userId: "platform-admin@neljatech.in",
+          action: "HOTEL_GROUP_CREATED",
+          entity: "HotelGroup",
+          entityId: "HG-1",
+          oldValue: null,
+          newValue: "Grand Horizon Group",
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      totalElements: 1,
+      totalPages: 1,
+      number: 0,
+      size: 50,
+    });
+  }),
+
+  http.get("*/api/v1/hotel/chair-code", () => {
+    return HttpResponse.json({ chairCode: "GRA" });
+  }),
+
+  http.post("*/api/v1/hotel/chair-code", async ({ request }) => {
+    const body = (await request.json()) as { chairCode: string };
+    return HttpResponse.json({ chairCode: body.chairCode }, { status: 201 });
+  }),
+
+  http.get("*/api/v1/chairs", () => {
+    return HttpResponse.json([
+      {
+        id: "CHR-1",
+        hotelId: "HTLGRA0001",
+        hotelCode: "GRA",
+        section: "A",
+        chairNumber: 1,
+        chairCode: "GRAA1",
+        active: true,
+        qrUrl: "http://localhost:5174/?chair=GRAA1&qr_token=tok-1",
+        assignedWaiterId: null,
+        assignedWaiterUsername: null,
+      },
+    ]);
+  }),
+
+  http.post("*/api/v1/chairs/bulk", async ({ request }) => {
+    const body = (await request.json()) as {
+      section: string;
+      firstNumber: number;
+      lastNumber: number;
+    };
+    const created = [];
+    for (let n = body.firstNumber; n <= body.lastNumber; n++) {
+      const code = `GRA${body.section}${n}`;
+      created.push({
+        id: `CHR-${code}`,
+        hotelId: "HTLGRA0001",
+        hotelCode: "GRA",
+        section: body.section,
+        chairNumber: n,
+        chairCode: code,
+        active: true,
+        qrUrl: `http://localhost:5174/?chair=${code}&qr_token=tok-${n}`,
+        assignedWaiterId: null,
+        assignedWaiterUsername: null,
+      });
+    }
+    return HttpResponse.json(created, { status: 201 });
+  }),
+
+  http.post("*/api/v1/chairs/:chairCode/rotate-qr", ({ params }) => {
+    const chairCode = String(params.chairCode);
+    return HttpResponse.json({
+      id: `CHR-${chairCode}`,
+      hotelId: "HTLGRA0001",
+      hotelCode: "GRA",
+      section: chairCode.slice(3, 4) || "A",
+      chairNumber: Number(chairCode.slice(4)) || 1,
+      chairCode,
+      active: true,
+      qrUrl: `http://localhost:5174/?chair=${chairCode}&qr_token=rotated`,
+      assignedWaiterId: null,
+      assignedWaiterUsername: null,
+    });
+  }),
+
+  http.patch("*/api/v1/chairs/:chairCode/status", async ({ params, request }) => {
+    const chairCode = String(params.chairCode);
+    const body = (await request.json()) as { active: boolean };
+    return HttpResponse.json({
+      id: `CHR-${chairCode}`,
+      hotelId: "HTLGRA0001",
+      hotelCode: "GRA",
+      section: chairCode.slice(3, 4) || "A",
+      chairNumber: Number(chairCode.slice(4)) || 1,
+      chairCode,
+      active: body.active,
+      qrUrl: null,
+      assignedWaiterId: null,
+      assignedWaiterUsername: null,
+    });
+  }),
+
+  http.put("*/api/v1/chairs/:chairCode/assignment", async ({ params, request }) => {
+    const chairCode = String(params.chairCode);
+    const body = (await request.json()) as { waiterId: string | null };
+    return HttpResponse.json({
+      id: `CHR-${chairCode}`,
+      hotelId: "HTLGRA0001",
+      hotelCode: "GRA",
+      section: chairCode.slice(3, 4) || "A",
+      chairNumber: Number(chairCode.slice(4)) || 1,
+      chairCode,
+      active: true,
+      qrUrl: null,
+      assignedWaiterId: body.waiterId,
+      assignedWaiterUsername: body.waiterId ? "waiter@grandhorizon.in" : null,
+    });
+  }),
+
+  http.post("*/api/v1/chairs/assignments", async ({ request }) => {
+    const body = (await request.json()) as {
+      fromChairCode: string;
+      waiterId: string | null;
+    };
+    return HttpResponse.json([
+      {
+        id: `CHR-${body.fromChairCode}`,
+        hotelId: "HTLGRA0001",
+        hotelCode: "GRA",
+        section: "A",
+        chairNumber: 1,
+        chairCode: body.fromChairCode,
+        active: true,
+        qrUrl: null,
+        assignedWaiterId: body.waiterId,
+        assignedWaiterUsername: body.waiterId ? "waiter@grandhorizon.in" : null,
+      },
+    ]);
+  }),
 ];

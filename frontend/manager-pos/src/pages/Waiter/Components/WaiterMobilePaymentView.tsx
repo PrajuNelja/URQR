@@ -240,13 +240,13 @@ export function WaiterMobilePaymentView({
                     </span>
                   )}
                   <span
-                    className={`w-[36px] h-[36px] rounded-[10px] flex items-center justify-center ${
+                    className={`w-[42px] h-[42px] rounded-[12px] flex items-center justify-center shrink-0 ${
                       active
                         ? "bg-[#FAF3E6] text-[#8A5634]"
                         : "bg-[#FAF3E6]/75 text-[#78695B]"
                     }`}
                   >
-                    <Icon size={20} aria-hidden="true" />
+                    <Icon size={24} className="w-6 h-6 shrink-0" aria-hidden="true" />
                   </span>
                   <span className="truncate max-w-full">{label}</span>
                 </button>
@@ -302,6 +302,24 @@ export function WaiterMobilePaymentView({
 
         {paymentMode === "CASH" && (
           <div className="w-full min-w-0 p-[16px] rounded-[12px] bg-[#FFFDF9] dark:bg-[#251D17] border border-[#E6DEC8] dark:border-[#43352A] space-y-[14px] shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[#E6DEC8] dark:border-[#43352A] pb-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-10 h-10 rounded-xl bg-[#EEF7F0] border border-[#CBE3D1] flex items-center justify-center text-[#2A7B46] shrink-0">
+                  <Banknote size={22} className="w-[22px] h-[22px] shrink-0" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] truncate">
+                    Cash Payment
+                  </p>
+                  <p className="text-[10.5px] font-medium text-[#6B5A4D] dark:text-[#BFAEA0]">
+                    Enter cash received &amp; return change
+                  </p>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-[#EEF7F0] border border-[#CBE3D1] font-mono text-xs font-extrabold text-[#2A7B46] tabular-nums shrink-0">
+                {formatInr(paymentTotal)}
+              </span>
+            </div>
             <div className="space-y-[6px]">
               <label
                 htmlFor="waiter-mobile-cash-tendered"

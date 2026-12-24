@@ -77,9 +77,9 @@ body:has(.pos-shared-layout.pos-kitchen-screen) .urqr-network-banner {
   overflow: hidden;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 761px) {
   .kds-pos-root {
-    --s: clamp(0.5333px, 0.069444vw, 1.3333px);
+    --s: clamp(0.528px, 0.069444vw, 1.3333px);
   }
   .kds-pos-root .kds-screen {
     height: 100dvh;
@@ -1163,8 +1163,8 @@ body:has(.pos-shared-layout.pos-kitchen-screen) .urqr-network-banner {
   background: #991b1b;
 }
 
-/* Exact fluid 1440px -> 768px..1920px+ proportional scaling matching :5176 */
-@media (min-width: 768px) {
+/* Exact fluid 1440px -> 761px..1920px+ proportional scaling matching :5176 */
+@media (min-width: 761px) {
   .kds-pos-root .app-header {
     min-height: calc(90 * var(--s));
     gap: calc(18 * var(--s));
@@ -1450,7 +1450,7 @@ body:has(.pos-shared-layout.pos-kitchen-screen) .urqr-network-banner {
   }
 }
 
-@media (max-width: 767px) {
+@media (max-width: 760px) {
   .kds-pos-root .kds-screen {
     height: auto;
     overflow: visible;
@@ -1575,7 +1575,7 @@ body:has(.pos-shared-layout.pos-kitchen-screen) .urqr-network-banner {
   margin: 0 auto;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 761px) {
   .kds-pos-root .menu-search {
     width: calc(290 * var(--s));
   }

@@ -14,16 +14,25 @@ public record CatalogProductDto(
         BigDecimal sgstRate,
         BigDecimal vatRate,
         String kitchenStation,
-        String imageUrl) {
+        String imageUrl,
+        boolean vegetarian,
+        String dietaryType) {
     public CatalogProductDto(String id, String categoryId, String name, BigDecimal price, boolean available,
             BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate, BigDecimal vatRate) {
-        this(id, categoryId, name, price, available, discountPercent, cgstRate, sgstRate, vatRate, "ALL", null);
+        this(id, categoryId, name, price, available, discountPercent, cgstRate, sgstRate, vatRate, "ALL", null, true, "ALL");
     }
 
     public CatalogProductDto(String id, String categoryId, String name, BigDecimal price, boolean available,
             BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate, BigDecimal vatRate,
             String kitchenStation) {
         this(id, categoryId, name, price, available, discountPercent, cgstRate, sgstRate, vatRate,
-                kitchenStation, null);
+                kitchenStation, null, true, "ALL");
+    }
+
+    public CatalogProductDto(String id, String categoryId, String name, BigDecimal price, boolean available,
+            BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate, BigDecimal vatRate,
+            String kitchenStation, String imageUrl) {
+        this(id, categoryId, name, price, available, discountPercent, cgstRate, sgstRate, vatRate,
+                kitchenStation, imageUrl, true, "ALL");
     }
 }

@@ -1,7 +1,10 @@
 
-import { useQuery } from "@tanstack/react-query";
+import { useContext } from "react";
+import { QueryClient, QueryClientContext, useQuery } from "@tanstack/react-query";
 import { apiClient } from "./apiClient";
 import { useAuthStore } from "./authStore";
+
+const fallbackHotelQueryClient = new QueryClient();
 
 export interface HotelProfile {
   id: string;
@@ -21,26 +24,22 @@ function readDetailString(
 
 const DEFAULT_HOTEL_NAME = "Grand Horizon Hotel & Restaurant";
 
-function isCookRole(role?: string | null): boolean {
-  if (!role) return false;
-  const normalized = role.trim().toUpperCase();
-  return normalized === "COOK" || normalized === "ROLE_COOK";
-}
-
 export function useHotelProfile() {
   const tenantId = useAuthStore((state) => state.tenantId);
-  const userRole = useAuthStore((state) => state.user?.role);
-  const cookOnly = isCookRole(userRole);
+  const existingClient = useContext(QueryClientContext);
 
-  const query = useQuery({
-    queryKey: ["hotelProfile", tenantId],
-    queryFn: async () => {
-      const res = await apiClient.get<HotelProfile>("/hotel");
-      return res.data;
+  const query = useQuery(
+    {
+      queryKey: ["hotelProfile", tenantId],
+      queryFn: async () => {
+        const res = await apiClient.get<HotelProfile>("/hotel");
+        return res.data;
+      },
+      staleTime: 1000 * 60 * 30,
+      enabled: !!tenantId && (typeof navigator === "undefined" || navigator.onLine),
     },
-    staleTime: 1000 * 60 * 30,
-    enabled: !!tenantId && !cookOnly && (typeof navigator === "undefined" || navigator.onLine),
-  });
+    existingClient ?? fallbackHotelQueryClient,
+  );
 
   return {
     ...query,

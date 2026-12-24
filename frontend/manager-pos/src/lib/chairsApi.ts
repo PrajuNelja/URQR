@@ -300,6 +300,20 @@ export async function assignChair(
 }
 
 /**
+ * View a chair's existing QR URL without rotating it (`GET /api/v1/chairs/{chairCode}/qr`).
+ */
+export async function getChairQr(
+  chairCode: string,
+  signal?: AbortSignal,
+): Promise<ChairResponse> {
+  const response = await apiClient.get<unknown>(
+    `/chairs/${encodeURIComponent(chairCode)}/qr`,
+    { signal },
+  );
+  return ChairResponseSchema.parse(response.data);
+}
+
+/**
  * Regenerate a chair's QR secret and URL (`POST /api/v1/chairs/{chairCode}/rotate-qr`).
  */
 export async function rotateChairQr(

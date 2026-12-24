@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import WaiterMobile from "./WaiterMobile";
 import WaiterTablet from "./WaiterTablet";
 
-const MOBILE_QUERY = "(max-width: 767px)";
+const MOBILE_QUERY = "(max-width: 760px)";
 
 function getIsMobileViewport(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {

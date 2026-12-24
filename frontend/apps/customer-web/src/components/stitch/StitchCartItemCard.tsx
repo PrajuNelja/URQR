@@ -20,10 +20,12 @@ export function StitchCartItemCard({
   onDecrement,
   onRemove,
 }: StitchCartItemCardProps) {
-  const subtitleParts: string[] = [
+  const formattedAddons = (item.addons ?? []).map((addon) =>
+    item.quantity > 1 ? `+ ${item.quantity}× ${addon}` : `+ ${addon}`,
+  );
+  const metaParts: string[] = [
     item.veg ? "Veg" : "Non-Veg",
-    ...(item.addons ?? []),
-    ...(item.notes ? [item.notes] : []),
+    ...(item.quantity > 1 ? [`${formatINR(item.unitPricePaise)} each`] : []),
   ];
 
   return (
@@ -46,11 +48,18 @@ export function StitchCartItemCard({
               {item.name}
             </h2>
             <p className="mt-0.5 truncate text-[11px] text-[var(--urqr-text-muted)]">
-              {subtitleParts.join(" · ")}
-              {item.quantity > 1 && (
-                <> · {formatINR(item.unitPricePaise)} each</>
-              )}
+              {metaParts.join(" · ")}
             </p>
+            {formattedAddons.length > 0 ? (
+              <p className="mt-0.5 break-words text-[11px] font-medium text-[var(--urqr-text-secondary)]">
+                Add-ons: {formattedAddons.join(", ")}
+              </p>
+            ) : null}
+            {item.notes ? (
+              <p className="mt-0.5 break-words text-[11px] italic text-[var(--urqr-text-muted)]">
+                Note: &ldquo;{item.notes}&rdquo;
+              </p>
+            ) : null}
           </div>
 
           <button

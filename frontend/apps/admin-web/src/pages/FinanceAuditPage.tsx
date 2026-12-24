@@ -7,10 +7,12 @@ import {
   fetchCentrifugoTelemetry,
   fetchDailySales,
   fetchHotelSettings,
+  fetchPlatformTelemetry,
   formatAdminApiError,
   listAuditRecords,
   listOrderFeedback,
   listOrders,
+  listPlatformAuditRecords,
 } from "../lib/adminApi";
 import { adminQueryKeys } from "../lib/queryClient";
 import { formatCsvCell, triggerFileDownload } from "../lib/qrSvg";
@@ -50,7 +52,9 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
   const [ratingFilter, setRatingFilter] = useState("ALL");
   const [auditActionFilter, setAuditActionFilter] = useState("ALL");
   const [auditEntityFilter, setAuditEntityFilter] = useState("ALL");
-  const [auditSearch, setAuditSearch] = useState("");
+  const auditSearch = useAdminAuthStore((s) => s.globalSearch);
+  const [auditScope, setAuditScope] = useState<"HOTEL" | "PLATFORM">("HOTEL");
+  const isPlatformAdmin = useAdminAuthStore((s) => s.isPlatformAdmin());
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -92,22 +96,53 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
 
   const healthQuery = useQuery({
     queryKey: adminQueryKeys.health(),
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
     queryFn: fetchActuatorHealth,
   });
 
+  const telemetryQuery = useQuery({
+    queryKey: adminQueryKeys.platformTelemetry(),
+    enabled: isPlatformAdmin,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+    queryFn: fetchPlatformTelemetry,
+  });
+
   const centrifugoQuery = useQuery({
-    queryKey: adminQueryKeys.centrifugo(role || "PROPERTY_ADMIN", hotelId),
+    queryKey: [
+      ...adminQueryKeys.centrifugo(role || "PROPERTY_ADMIN", hotelId),
+      telemetryQuery.data?.centrifugoStatus ?? null,
+    ],
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
     queryFn: () =>
       fetchCentrifugoTelemetry({
         role,
         hotelId,
         health: healthQuery.data ?? null,
+        centrifugoStatus: telemetryQuery.data?.centrifugoStatus ?? null,
       }),
   });
 
   const auditQuery = useQuery({
-    queryKey: adminQueryKeys.audit(hotelId, 0),
-    queryFn: () => listAuditRecords(0, 50),
+    queryKey:
+      isPlatformAdmin && auditScope === "PLATFORM"
+        ? adminQueryKeys.platformAudit(
+            `${auditActionFilter}:${auditEntityFilter}:${rangeFromIso}:${rangeToIso}`,
+          )
+        : adminQueryKeys.audit(hotelId, 0),
+    queryFn: () =>
+      isPlatformAdmin && auditScope === "PLATFORM"
+        ? listPlatformAuditRecords({
+            page: 0,
+            size: 50,
+            ...(auditActionFilter !== "ALL" ? { action: auditActionFilter } : {}),
+            ...(auditEntityFilter !== "ALL" ? { entityType: auditEntityFilter } : {}),
+            ...(rangeFromIso ? { from: rangeFromIso } : {}),
+            ...(rangeToIso ? { to: rangeToIso } : {}),
+          })
+        : listAuditRecords(0, 50),
   });
 
   const auditRecords = useMemo(() => auditQuery.data ?? [], [auditQuery.data]);
@@ -242,7 +277,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
   return (
     <div data-testid="layer5-finance-page" className="flex flex-col gap-6">
       <header className="no-print flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-wider text-[var(--urqr-primary)]">
             Layer 5 · Finance, SLA, Ratings &amp; Audit
           </p>
@@ -273,7 +308,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
             type="button"
             data-testid="export-gst-csv-btn"
             onClick={handleExportGstCsv}
-            className="h-9 px-3 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{ADMIN_COPY.finance.exportCsv}</span>
@@ -282,7 +317,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
             type="button"
             data-testid="export-gst-pdf-btn"
             onClick={handleExportGstPdf}
-            className="h-9 px-3 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{ADMIN_COPY.finance.exportPdf}</span>
@@ -387,8 +422,8 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
         data-testid="finance-telemetry-strip"
         className="no-print grid grid-cols-1 sm:grid-cols-2 gap-4"
       >
-        <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 flex items-center justify-between gap-3">
-          <div>
+        <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 flex items-center justify-between gap-3 min-w-0">
+          <div className="min-w-0">
             <p className="text-xs font-semibold text-[var(--urqr-text-secondary)]">
               Backend Outbox &amp; API Health
             </p>
@@ -396,11 +431,24 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
               data-testid="finance-outbox-status"
               className="mt-1 text-sm font-bold text-[var(--urqr-text)]"
             >
-              {healthQuery.data?.status ?? "CHECKING"}
-              {healthQuery.data?.outboxPendingCount !== null &&
-              healthQuery.data?.outboxPendingCount !== undefined
-                ? ` · ${healthQuery.data.outboxPendingCount} pending · ${healthQuery.data.outboxFailedCount ?? 0} failed`
-                : ""}
+              {(() => {
+                const pendingCount =
+                  telemetryQuery.data?.pendingOutbox ??
+                  healthQuery.data?.outboxPendingCount ??
+                  null;
+                const failedCount =
+                  telemetryQuery.data?.failedOutbox ??
+                  healthQuery.data?.outboxFailedCount ??
+                  0;
+                return (
+                  <>
+                    {healthQuery.data?.status ?? "CHECKING"}
+                    {pendingCount !== null && pendingCount !== undefined
+                      ? ` · ${pendingCount} pending · ${failedCount} failed`
+                      : ""}
+                  </>
+                );
+              })()}
             </p>
             {healthQuery.data?.errorMessage && (
               <p className="text-[11px] font-semibold text-[var(--urqr-error)]">
@@ -411,7 +459,9 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
           <Activity
             className={`w-5 h-5 shrink-0 ${
               healthQuery.data?.status === "DOWN" ||
-              (healthQuery.data?.outboxFailedCount ?? 0) > 0
+              (telemetryQuery.data?.failedOutbox ??
+                healthQuery.data?.outboxFailedCount ??
+                0) > 0
                 ? "text-[var(--urqr-error)]"
                 : "text-[var(--urqr-success)]"
             }`}
@@ -419,8 +469,8 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
           />
         </div>
 
-        <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 flex items-center justify-between gap-3">
-          <div>
+        <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4 flex items-center justify-between gap-3 min-w-0">
+          <div className="min-w-0">
             <p className="text-xs font-semibold text-[var(--urqr-text-secondary)]">
               Centrifugo Realtime Connection
             </p>
@@ -430,7 +480,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
             >
               {centrifugoQuery.data?.status ?? "CHECKING"}
             </p>
-            <p className="text-[11px] text-[var(--urqr-text-muted)]">
+            <p className="text-[11px] text-[var(--urqr-text-muted)] truncate">
               {centrifugoQuery.data?.detail ?? "Checking realtime token..."}
             </p>
           </div>
@@ -446,11 +496,11 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
         </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* Live Order SLA Panel */}
         <section
           data-testid="live-order-sla-panel"
-          className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-3"
+          className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-3 min-w-0"
         >
           <h2 className="text-sm font-bold">{ADMIN_COPY.finance.liveOrderSla}</h2>
           <div className="divide-y divide-[var(--urqr-border)]">
@@ -463,10 +513,10 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
               return (
                 <div
                   key={order.id}
-                  className="py-2.5 flex items-center justify-between text-xs"
+                  className="py-2.5 flex items-center justify-between gap-2 text-xs"
                 >
-                  <div>
-                    <p className="font-bold">
+                  <div className="min-w-0">
+                    <p className="font-bold truncate">
                       #{order.orderNumber} · {order.tableCode || "Counter"}
                     </p>
                     <p className="text-[var(--urqr-text-muted)]">
@@ -475,7 +525,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
                     </p>
                   </div>
                   <span
-                    className={`px-2.5 py-0.5 rounded-full font-mono font-bold ${
+                    className={`shrink-0 whitespace-nowrap px-2.5 py-0.5 rounded-full font-mono font-bold ${
                       breached
                         ? "bg-[var(--urqr-error-bg)] text-[var(--urqr-error)]"
                         : "bg-[var(--urqr-success-bg)] text-[var(--urqr-success)]"
@@ -601,7 +651,37 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
         className="no-print rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] overflow-hidden"
       >
         <div className="p-4 border-b border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-bold">{ADMIN_COPY.finance.auditViewer}</h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-sm font-bold">{ADMIN_COPY.finance.auditViewer}</h2>
+            {isPlatformAdmin && (
+              <div className="inline-flex rounded-lg border border-[var(--urqr-border-strong)] bg-white p-0.5 text-xs font-semibold">
+                <button
+                  type="button"
+                  data-testid="audit-scope-hotel"
+                  onClick={() => setAuditScope("HOTEL")}
+                  className={`px-2.5 py-1 rounded-md cursor-pointer ${
+                    auditScope === "HOTEL"
+                      ? "bg-[var(--urqr-primary)] text-white"
+                      : "text-[var(--urqr-text-secondary)]"
+                  }`}
+                >
+                  Hotel Audit
+                </button>
+                <button
+                  type="button"
+                  data-testid="audit-scope-platform"
+                  onClick={() => setAuditScope("PLATFORM")}
+                  className={`px-2.5 py-1 rounded-md cursor-pointer ${
+                    auditScope === "PLATFORM"
+                      ? "bg-[var(--urqr-primary)] text-white"
+                      : "text-[var(--urqr-text-secondary)]"
+                  }`}
+                >
+                  All Platform
+                </button>
+              </div>
+            )}
+          </div>
           <div className="flex flex-wrap gap-2">
             <select
               aria-label={ADMIN_COPY.finance.filterActionAria}
@@ -632,46 +712,37 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
                 </option>
               ))}
             </select>
-
-            <input
-              type="text"
-              data-testid="audit-search-input"
-              value={auditSearch}
-              onChange={(e) => setAuditSearch(e.target.value)}
-              placeholder={ADMIN_COPY.finance.auditSearchPlaceholder}
-              className="h-9 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-xs"
-            />
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="max-h-[420px] overflow-y-auto overflow-x-auto no-scrollbar">
           <table className="w-full text-left text-xs">
-            <thead className="bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
+            <thead className="sticky top-0 z-10 bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
               <tr>
-                <th className="px-3 py-2.5">{ADMIN_COPY.finance.timestamp}</th>
-                <th className="px-3 py-2.5">{ADMIN_COPY.finance.action}</th>
-                <th className="px-3 py-2.5">{ADMIN_COPY.finance.entity}</th>
-                <th className="px-3 py-2.5">{ADMIN_COPY.finance.actor}</th>
-                <th className="px-3 py-2.5">{ADMIN_COPY.finance.change}</th>
+                <th className="px-4 py-3 whitespace-nowrap">{ADMIN_COPY.finance.timestamp}</th>
+                <th className="px-4 py-3 whitespace-nowrap">{ADMIN_COPY.finance.action}</th>
+                <th className="px-4 py-3 whitespace-nowrap">{ADMIN_COPY.finance.entity}</th>
+                <th className="px-4 py-3 whitespace-nowrap">{ADMIN_COPY.finance.actor}</th>
+                <th className="px-4 py-3">{ADMIN_COPY.finance.change}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--urqr-border)]">
               {filteredAudit.map((record) => (
-                <tr key={record.id} data-testid={`audit-row-${record.id}`}>
-                  <td className="px-3 py-2.5 font-mono text-[var(--urqr-text-muted)]">
+                <tr key={record.id} data-testid={`audit-row-${record.id}`} className="align-top">
+                  <td className="px-4 py-3 font-mono text-[var(--urqr-text-muted)] whitespace-nowrap">
                     {record.createdAt}
                   </td>
-                  <td className="px-3 py-2.5 font-mono font-bold">
+                  <td className="px-4 py-3 font-mono font-bold whitespace-nowrap">
                     {record.action}
                   </td>
-                  <td className="px-3 py-2.5 font-mono">
+                  <td className="px-4 py-3 font-mono whitespace-nowrap">
                     {record.entity}
                     {record.entityId ? ` · ${record.entityId}` : ""}
                   </td>
-                  <td className="px-3 py-2.5 font-mono">
+                  <td className="px-4 py-3 font-mono whitespace-nowrap">
                     {record.userId ?? "SYSTEM"}
                   </td>
-                  <td className="px-3 py-2.5">
+                  <td className="px-4 py-3 min-w-[220px] break-words">
                     {record.oldValue ? `${record.oldValue} → ` : ""}
                     {record.newValue ?? "—"}
                   </td>

@@ -43,19 +43,19 @@ public class HotelController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public HotelResponse get(@AuthenticationPrincipal Jwt jwt) {
         return hotels.getCurrentHotel(tenant.hotelId(jwt));
     }
 
     @GetMapping("/chair-code")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public ChairCodeResponse chairCode(@AuthenticationPrincipal Jwt jwt) {
         return new ChairCodeResponse(hotels.getChairCode(tenant.hotelId(jwt)));
     }
 
     @PostMapping("/chair-code")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public ChairCodeResponse setChairCode(@AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody ChairCodeRequest request) {
         String hotelId = tenant.hotelId(jwt);

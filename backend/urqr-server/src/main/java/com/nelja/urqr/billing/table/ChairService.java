@@ -86,13 +86,16 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                 throw conflict("Chair code already exists: " + chairCode);
             }
             String secret = newSecret();
-            qrSecrets.put(chairCode, secret);
-            created.add(new DiningChair(UUID.randomUUID().toString(), hotelId, chairCode,
-                    section, number, hashSecret(secret)));
+            DiningChair createdChair = new DiningChair(UUID.randomUUID().toString(), hotelId, chairCode,
+                    section, number, hashSecret(secret));
+            String url = qrUrl(createdChair, secret);
+            createdChair.setQrUrl(url);
+            qrSecrets.put(chairCode, url);
+            created.add(createdChair);
         }
         try {
             return chairs.saveAllAndFlush(created).stream()
-                    .map(chair -> response(chair, qrUrl(chair, qrSecrets.get(chair.getChairCode())))).toList();
+                    .map(chair -> response(chair, qrSecrets.get(chair.getChairCode()))).toList();
         } catch (DataIntegrityViolationException exception) {
             throw conflict("One or more chair codes already exist");
         }
@@ -102,14 +105,24 @@ public class ChairService implements WaiterChairSubscriptionProvider {
     public List<ChairResponse> list(String hotelId) {
         rls.bindHotel(hotelId);
         return chairs.findAllByHotelIdOrderByChairCodeAsc(hotelId).stream()
-                .map(chair -> response(chair, null)).toList();
+                .map(chair -> response(chair, chair.getQrUrl())).toList();
     }
 
     @Transactional(readOnly = true)
     public List<ChairResponse> assignedTo(String hotelId, String waiterId) {
         rls.bindHotel(hotelId);
         return chairs.findAllByHotelIdAndAssignedWaiterIdAndActiveTrueOrderByChairCodeAsc(hotelId, waiterId).stream()
-                .map(chair -> response(chair, null)).toList();
+                .map(chair -> response(chair, chair.getQrUrl())).toList();
+    }
+
+    @Transactional
+    public ChairResponse getQr(String hotelId, String chairCode) {
+        rls.bindHotel(hotelId);
+        DiningChair chair = chair(hotelId, chairCode);
+        if (chair.getQrUrl() != null && !chair.getQrUrl().isBlank()) {
+            return response(chair, chair.getQrUrl());
+        }
+        return rotateQr(hotelId, chairCode);
     }
 
     @Transactional(readOnly = true)
@@ -215,6 +228,7 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         DiningChair chair = chair(hotelId, chairCode);
         String secret = newSecret();
         chair.rotateQrTokenHash(hashSecret(secret));
+        chair.setQrUrl(qrUrl(chair, secret));
         try {
             chairs.saveAndFlush(chair);
         } catch (DataIntegrityViolationException exception) {
@@ -258,6 +272,26 @@ public class ChairService implements WaiterChairSubscriptionProvider {
     public ChairResponse setActive(String hotelId, String chairCode, boolean active) {
         rls.bindHotel(hotelId);
         DiningChair chair = chair(hotelId, chairCode);
+        if (!active) {
+            Integer openOrders = jdbc.queryForObject("""
+                    SELECT COUNT(*)
+                      FROM pos_order o
+                     WHERE o.hotel_id = ? AND o.chair_id = ?
+                       AND o.status <> 'CANCELLED' AND o.vacated_at IS NULL
+                    """, Integer.class, hotelId, chair.getId());
+            Integer lockedSessions = jdbc.queryForObject("""
+                    SELECT COUNT(*)
+                      FROM dining_chair c
+                     WHERE c.hotel_id = ? AND c.id = ?
+                       AND c.active_session_token_hash IS NOT NULL
+                    """, Integer.class, hotelId, chair.getId());
+            boolean hasOpenOrder = openOrders != null && openOrders > 0;
+            boolean hasLockedSession = lockedSessions != null && lockedSessions > 0;
+            if (hasOpenOrder || hasLockedSession) {
+                throw conflict("Chair " + chair.getChairCode()
+                        + " is currently occupied and cannot be made inactive until vacated");
+            }
+        }
         chair.setActive(active);
         if (!active) chair.assignTo(null);
         return response(chairs.save(chair), null);

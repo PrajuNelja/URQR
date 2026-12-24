@@ -858,10 +858,17 @@ public class CustomerPublicApiService {
     public record CategoryResponse(String id, String name) implements java.io.Serializable { }
     public record MenuItemResponse(String id, String categoryId, String name, long pricePaise,
             BigDecimal cgstRate, BigDecimal sgstRate, boolean available, boolean veg, String description,
-            String imageUrl, List<MenuAddonResponse> addons) implements java.io.Serializable {
+            String imageUrl, List<MenuAddonResponse> addons, String dietaryType) implements java.io.Serializable {
         public MenuItemResponse(String id, String categoryId, String name, long pricePaise,
                 BigDecimal cgstRate, BigDecimal sgstRate, boolean available, boolean veg, String description) {
-            this(id, categoryId, name, pricePaise, cgstRate, sgstRate, available, veg, description, null, List.of());
+            this(id, categoryId, name, pricePaise, cgstRate, sgstRate, available, veg, description, null, List.of(),
+                    veg ? "VEG" : "NON_VEG");
+        }
+        public MenuItemResponse(String id, String categoryId, String name, long pricePaise,
+                BigDecimal cgstRate, BigDecimal sgstRate, boolean available, boolean veg, String description,
+                String imageUrl, List<MenuAddonResponse> addons) {
+            this(id, categoryId, name, pricePaise, cgstRate, sgstRate, available, veg, description, imageUrl, addons,
+                    veg ? "VEG" : "NON_VEG");
         }
     }
     public record MenuAddonResponse(String id, String name, long priceDeltaPaise, boolean available, int sortOrder)

@@ -195,9 +195,9 @@ function CategoryDeleteModalBody({
         aria-modal="true"
         aria-labelledby="delete-category-title"
         aria-describedby="delete-category-message"
-        className="w-full max-w-sm overflow-hidden rounded-2xl border border-border bg-surface text-text shadow-xl focus:outline-none"
+        className="w-full max-w-[420px] overflow-hidden rounded-2xl border border-border bg-surface text-text shadow-xl focus:outline-none"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-solid border-border px-6 py-[16px]">
+        <div className="flex items-center justify-between gap-3 border-b border-solid border-border px-6 py-4">
           <div className="flex items-center gap-2">
             <AlertTriangle
               size={20}
@@ -223,22 +223,22 @@ function CategoryDeleteModalBody({
           />
         </div>
 
-        <div className="space-y-[16px] px-6 py-[20px]">
+        <div className="flex flex-col gap-4 px-6 py-5">
           <p
             id="delete-category-message"
-            className="m-0 font-body-md text-[14px] leading-[20px] text-text-secondary"
+            className="m-0 font-body-md text-[14px] leading-[22px] text-text-secondary"
           >
             {confirmationCopy}
           </p>
 
           {displayError && (
-            <Alert type="error" title={alertTitle} className="p-3">
+            <Alert type="error" title={alertTitle} className="!p-3.5 !rounded-xl">
               {displayError}
             </Alert>
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-solid border-border bg-surface-alt/50 px-6 py-[16px]">
+        <div className="flex items-center justify-end gap-3 border-t border-solid border-border bg-surface-alt/50 px-6 py-4">
           <Button
             ref={cancelBtnRef}
             id="cancel-delete-category-btn"

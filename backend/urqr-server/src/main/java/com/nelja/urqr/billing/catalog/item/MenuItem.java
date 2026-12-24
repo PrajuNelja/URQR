@@ -20,6 +20,7 @@ public class MenuItem {
  @Column(name="kitchen_station",nullable=false,length=32) private String kitchenStation="ALL";
  @Column(name="image_url",length=2048) private String imageUrl;
  @Column(name="is_vegetarian",nullable=false) private boolean vegetarian;
+ @Column(name="dietary_type",length=16) private String dietaryType;
  @ManyToOne(fetch=FetchType.LAZY) @JoinColumns({@JoinColumn(name="hotel_id",referencedColumnName="hotel_id",insertable=false,updatable=false),@JoinColumn(name="category_id",referencedColumnName="id",insertable=false,updatable=false)}) private MenuCategory category;
  protected MenuItem(){} public MenuItem(String id,String h,String c,String n,BigDecimal p){this.id=id;hotelId=h;categoryId=c;update(c,n,p);}
  public String getId(){return id;} public String getHotelId(){return hotelId;} public String getCategoryId(){return categoryId;} public String getCategoryName(){return category==null?null:category.getName();} public String getName(){return name;} public BigDecimal getPrice(){return price;} public boolean isAvailable(){return available&&active;}
@@ -40,6 +41,13 @@ public class MenuItem {
  }
  public boolean isVegetarian(){return vegetarian;}
  public void setVegetarian(boolean vegetarian){this.vegetarian=vegetarian;}
+ public String getDietaryType(){return dietaryType==null||dietaryType.isBlank()?null:dietaryType;}
+ public void setDietaryType(String dietaryType){
+  if(dietaryType==null||dietaryType.isBlank()){this.dietaryType="ALL";return;}
+  String normalized=dietaryType.trim().toUpperCase(java.util.Locale.ROOT).replace('-','_');
+  if(!java.util.Set.of("ALL","VEG","NON_VEG").contains(normalized))throw new IllegalArgumentException("Unsupported dietary type");
+  this.dietaryType=normalized;
+ }
  public void setKitchenStation(String station){
   String normalized=station==null||station.isBlank()?"ALL":station.trim().toUpperCase(java.util.Locale.ROOT);
   if(!java.util.Set.of("ALL","HOT_KITCHEN","GRILL","BEVERAGES","DESSERTS").contains(normalized))throw new IllegalArgumentException("Unsupported kitchen station");

@@ -1395,4 +1395,43 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
     drawer = await screen.findByRole("dialog");
     expect(await within(drawer).findByRole("button", { name: /Vacate Chair/i })).toBeTruthy();
   });
+
+  it("hides Cancel Order on Takeaway orders once kitchen status reaches PREPARING", async () => {
+    const takeawayPreparing: OrderView = {
+      ...sampleOrders[0],
+      id: "ord-takeaway-prep",
+      orderNumber: "ORD-TK-1",
+      chairCode: null,
+      tableCode: null,
+      tableId: null,
+      tableLabel: null,
+      orderSource: "POS",
+      status: "OPEN",
+      paymentStatus: "PAID",
+      kitchenStatus: "PREPARING",
+    };
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    vi.spyOn(ordersApi, "getOrderById").mockResolvedValue(takeawayPreparing);
+    vi.spyOn(chairsApi, "getLiveChairs").mockResolvedValue([]);
+    vi.spyOn(networkHooks, "useNetworkStatus").mockReturnValue(true);
+    useAuthStore.setState({ user: { id: "u-mgr", name: "Mgr", role: "MANAGER" } });
+
+    render(
+      <DashboardOrderDrawer
+        orderId="ord-takeaway-prep"
+        isOpen={true}
+        onClose={vi.fn()}
+      />,
+      { wrapper: createWrapper(client) },
+    );
+
+    const drawer = await screen.findByRole("dialog");
+    await waitFor(() => {
+      expect(within(drawer).getByText("#ORD-TK-1")).toBeTruthy();
+    });
+    expect(within(drawer).queryByRole("button", { name: /Cancel Order/i })).toBeNull();
+  });
 });

@@ -15,6 +15,7 @@ export interface WaiterMobileCallsViewProps {
   isError: boolean;
   error: unknown;
   isAttendingCall: boolean;
+  attendingCallId?: string | null;
   onRetry: () => void;
   onSelectChair: (chairCode: string) => void;
   onSettleBillCall?: (call: CustomerCallItem) => void;
@@ -27,6 +28,7 @@ export function WaiterMobileCallsView({
   isError,
   error,
   isAttendingCall,
+  attendingCallId,
   onRetry,
   onSelectChair,
   onSettleBillCall,
@@ -216,7 +218,9 @@ export function WaiterMobileCallsView({
                   <button
                     type="button"
                     data-testid={`waiter-mobile-attend-call-${call.id}`}
-                    disabled={isAttendingCall}
+                    disabled={Boolean(
+                      isAttendingCall && (!attendingCallId || attendingCallId === call.id),
+                    )}
                     onClick={() => {
                       onAttendCall(call.id);
                       if (isBillSettlement) {

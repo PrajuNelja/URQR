@@ -55,19 +55,21 @@ describe("useHotelProfile", () => {
     expect(result.current.hotelUpiId).toBe("");
   });
 
-  it("disables GET /hotel query for COOK accounts to prevent 403 errors", async () => {
+  it("fetches GET /hotel dynamically for COOK accounts", async () => {
     useAuthStore.setState({
       tenantId: "HTLGRA0001",
       user: { id: "cook-1", name: "Chef", role: "COOK" },
     });
-    const getSpy = vi.spyOn(apiClient, "get");
+    const getSpy = vi.spyOn(apiClient, "get").mockResolvedValue({
+      data: { id: "HTLGRA0001", name: "Coastal Spice" },
+    });
 
     const { result } = renderHook(() => useHotelProfile(), {
       wrapper: createWrapper(),
     });
 
-    expect(result.current.fetchStatus).toBe("idle");
-    expect(getSpy).not.toHaveBeenCalled();
-    expect(result.current.hotelName).toBe("Grand Horizon Hotel & Restaurant");
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(getSpy).toHaveBeenCalledWith("/hotel");
+    expect(result.current.hotelName).toBe("Coastal Spice");
   });
 });

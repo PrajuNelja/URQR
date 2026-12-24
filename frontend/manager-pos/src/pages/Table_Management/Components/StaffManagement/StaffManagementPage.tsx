@@ -7,9 +7,17 @@ import {
   useState,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Edit2, UserPlus, Users, X } from "lucide-react";
+import { Edit2, UserMinus, UserPlus, Users, X } from "lucide-react";
 
 import { Button } from "../../../../components/Buttons/Button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "../../../../components/ui/alert-dialog";
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
 import { PosLayoutContext } from "../../../../components/Layout/PosLayoutContext";
 import {
@@ -35,6 +43,13 @@ const ROLE_FILTER_TABS: ReadonlyArray<{ key: RoleFilter; label: string }> = [
   { key: "CASHIER", label: "Cashier" },
   { key: "COOK", label: "Cook" },
   { key: "WAITER", label: "Waiter" },
+];
+
+const ROLE_SECTION_ORDER: ReadonlyArray<{ role: "MANAGER" | "COOK" | "WAITER" | "CASHIER"; title: string; testId: string }> = [
+  { role: "MANAGER", title: "Managers", testId: "staff-section-manager" },
+  { role: "COOK", title: "Cook", testId: "staff-section-cook" },
+  { role: "WAITER", title: "Waiter", testId: "staff-section-waiter" },
+  { role: "CASHIER", title: "Cashiers", testId: "staff-section-cashier" },
 ];
 
 const ROLE_BADGE_CLASS: Record<string, string> = {
@@ -119,6 +134,7 @@ export function StaffManagementPage() {
   });
 
   const [pendingStatusUserId, setPendingStatusUserId] = useState<string | null>(null);
+  const [suspendTarget, setSuspendTarget] = useState<StaffUserDto | null>(null);
 
   const statusMutation = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
@@ -188,6 +204,23 @@ export function StaffManagementPage() {
       );
     });
   }, [staffList, roleFilter, searchQuery]);
+
+  const filteredStaffBySection = useMemo(() => {
+    return ROLE_SECTION_ORDER.map((section) => ({
+      ...section,
+      members: filteredStaff.filter(
+        (member) => member.role.toUpperCase() === section.role,
+      ),
+    })).filter((section) => {
+      if (roleFilter !== "ALL") {
+        return section.role === roleFilter && section.members.length > 0;
+      }
+      if (section.role === "CASHIER") {
+        return section.members.length > 0;
+      }
+      return true;
+    });
+  }, [filteredStaff, roleFilter]);
 
   return (
     <>
@@ -276,9 +309,9 @@ export function StaffManagementPage() {
           </div>
         </div>
 
-        {/* Staff Table Card */}
-        <section className="rounded-[14px] border border-[#E4D8C3] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] shadow-[0_4px_16px_rgba(59,42,30,0.05)] overflow-hidden">
-          {staffQuery.isPending ? (
+        {/* Staff Tables by Role (Manager, Cook, Waiter) */}
+        {staffQuery.isPending ? (
+          <section className="rounded-[14px] border border-[#E4D8C3] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] shadow-[0_4px_16px_rgba(59,42,30,0.05)] overflow-hidden">
             <div className="p-6 space-y-3 animate-pulse" role="status">
               {[0, 1, 2, 3].map((idx) => (
                 <div
@@ -287,7 +320,9 @@ export function StaffManagementPage() {
                 />
               ))}
             </div>
-          ) : staffQuery.isError ? (
+          </section>
+        ) : staffQuery.isError ? (
+          <section className="rounded-[14px] border border-[#E4D8C3] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] shadow-[0_4px_16px_rgba(59,42,30,0.05)] overflow-hidden">
             <div className="p-8 text-center space-y-3">
               <p className="text-sm font-semibold text-[#B91C1C]">
                 {extractStaffApiErrorMessage(
@@ -304,7 +339,9 @@ export function StaffManagementPage() {
                 Retry
               </Button>
             </div>
-          ) : filteredStaff.length === 0 ? (
+          </section>
+        ) : filteredStaff.length === 0 ? (
+          <section className="rounded-[14px] border border-[#E4D8C3] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] shadow-[0_4px_16px_rgba(59,42,30,0.05)] overflow-hidden">
             <div className="p-10 text-center space-y-2">
               <Users
                 size={28}
@@ -315,121 +352,172 @@ export function StaffManagementPage() {
                 No staff accounts match your filter.
               </p>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] table-fixed text-left border-collapse">
-                <thead>
-                  <tr className="bg-[#FAF3E6] dark:bg-[#2E241C] border-b border-[#E4D8C3] dark:border-[#43352A] text-[11.5px] font-bold uppercase tracking-[0.06em] text-[#7A6A5A] dark:text-[#BFAEA0]">
-                    <th className="py-[13px] px-[20px] w-[28%]">Staff Email</th>
-                    <th className="py-[13px] px-[20px] w-[14%]">Role</th>
-                    <th className="py-[13px] px-[20px] w-[18%]">Kitchen Station</th>
-                    <th className="py-[13px] px-[20px] w-[15%]">Status</th>
-                    <th className="py-[13px] px-[20px] w-[14%]">Created</th>
-                    <th className="py-[13px] px-[20px] w-[11%] text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E4D8C3]/60 dark:divide-[#43352A] text-[13.5px]">
-                  {filteredStaff.map((member) => {
-                    const roleKey = member.role.toUpperCase();
-                    const isActive = member.status === "ACTIVE";
-                    const badgeClass =
-                      ROLE_BADGE_CLASS[roleKey] ??
-                      "bg-[#FAF3E6] text-[#5C3D26] border-[#D5C5AA]";
+          </section>
+        ) : (
+          <div className="flex flex-col gap-5">
+            {filteredStaffBySection.map((section) => (
+              <section
+                key={section.role}
+                data-testid={section.testId}
+                aria-label={`${section.title} staff`}
+                className="rounded-[14px] border border-[#E4D8C3] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] shadow-[0_4px_16px_rgba(59,42,30,0.05)] overflow-hidden"
+              >
+                <div className="flex items-center justify-between gap-3 px-[20px] py-3 bg-[#FAF3E6]/75 dark:bg-[#2E241C]/75 border-b border-[#E4D8C3] dark:border-[#43352A]">
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="text-[14px] font-bold tracking-[-0.01em] text-[#3B2A1E] dark:text-[#F5EEE0]">
+                      {section.title}
+                    </h2>
+                    <span className="inline-flex items-center justify-center min-w-[24px] h-5 px-2 rounded-full border border-[#D5C5AA] dark:border-[#43352A] bg-[#FFFDF8] dark:bg-[#251D17] text-[11px] font-bold tabular-nums text-[#5C3D26] dark:text-[#F5EEE0]">
+                      {section.members.length}
+                    </span>
+                  </div>
+                </div>
 
-                    return (
-                      <tr
-                        key={member.id}
-                        data-testid={`staff-row-${member.id}`}
-                        className="hover:bg-[#FFFBF2] dark:hover:bg-[#2E241C]/60 transition-colors"
-                      >
-                        <td className="py-[14px] px-[20px] w-[28%]">
-                          <div className="flex items-center gap-[11px] min-w-0">
-                            <span
-                              className="!w-[32px] !h-[32px] !min-w-[32px] !min-h-[32px] rounded-full bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#D5C5AA] dark:border-[#43352A] text-[#5C3D26] dark:text-[#F5EEE0] text-[11.5px] font-bold inline-flex items-center justify-center shrink-0 leading-none select-none"
-                              aria-hidden="true"
+                {section.members.length === 0 ? (
+                  <div className="px-[20px] py-6 text-center text-xs font-medium text-[#7A6A5A] dark:text-[#BFAEA0]">
+                    No {section.title.toLowerCase()} accounts found.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[820px] table-fixed text-left border-collapse">
+                      <thead>
+                        <tr className="bg-[#FAF3E6] dark:bg-[#2E241C] border-b border-[#E4D8C3] dark:border-[#43352A] text-[11.5px] font-bold uppercase tracking-[0.06em] text-[#7A6A5A] dark:text-[#BFAEA0]">
+                          <th className="py-[13px] px-[20px] w-[28%]">Staff Email</th>
+                          <th className="py-[13px] px-[20px] w-[14%]">Role</th>
+                          <th className="py-[13px] px-[20px] w-[18%]">Kitchen Station</th>
+                          <th className="py-[13px] px-[20px] w-[15%]">Status</th>
+                          <th className="py-[13px] px-[20px] w-[14%]">Created</th>
+                          <th className="py-[13px] px-[20px] w-[11%] text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#E4D8C3]/60 dark:divide-[#43352A] text-[13.5px]">
+                        {section.members.map((member) => {
+                          const roleKey = member.role.toUpperCase();
+                          const isActive = member.status === "ACTIVE";
+                          const isManagerRole = roleKey === "MANAGER";
+                          const badgeClass =
+                            ROLE_BADGE_CLASS[roleKey] ??
+                            "bg-[#FAF3E6] text-[#5C3D26] border-[#D5C5AA]";
+
+                          return (
+                            <tr
+                              key={member.id}
+                              data-testid={`staff-row-${member.id}`}
+                              className="hover:bg-[#FFFBF2] dark:hover:bg-[#2E241C]/60 transition-colors"
                             >
-                              {getStaffInitials(member.username)}
-                            </span>
-                            <span
-                              title={member.username}
-                              className="font-semibold text-[#3B2A1E] dark:text-[#F5EEE0] truncate"
-                            >
-                              {member.username}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="py-[14px] px-[20px] w-[14%]">
-                          <span
-                            className={`inline-flex items-center px-2.5 py-[3px] rounded-full border text-[11px] font-bold tracking-[0.04em] uppercase whitespace-nowrap ${badgeClass}`}
-                          >
-                            {member.role}
-                          </span>
-                        </td>
-                        <td className="py-[14px] px-[20px] w-[18%] text-[13px] text-[#7A6A5A] dark:text-[#BFAEA0] whitespace-nowrap">
-                          {roleKey === "COOK"
-                            ? formatStationLabel(member.kitchenStation)
-                            : "—"}
-                        </td>
-                        <td className="py-[14px] px-[20px] w-[15%]">
-                          <button
-                            type="button"
-                            data-testid={`staff-status-btn-${member.id}`}
-                            disabled={pendingStatusUserId === member.id}
-                            onClick={() => {
-                              statusMutation.mutate({
-                                id: member.id,
-                                active: !isActive,
-                              });
-                            }}
-                            className={`inline-flex !h-[26px] !min-h-[26px] w-[104px] items-center justify-center gap-1.5 !px-2.5 !py-0 rounded-full border text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors hover:opacity-85 disabled:opacity-50 ${
-                              isActive
-                                ? "bg-[#EBF5EC] text-[#2F6B3B] border-[#C5E2C8]"
-                                : "bg-[#F2ECE0] text-[#7A6A5A] border-[#D5C5AA]"
-                            }`}
-                          >
-                            <span
-                              className="w-1.5 h-1.5 rounded-full bg-current shrink-0"
-                              aria-hidden="true"
-                            />
-                            <span>{isActive ? "Active" : "Suspended"}</span>
-                          </button>
-                        </td>
-                        <td className="py-[14px] px-[20px] w-[14%] text-[13px] text-[#7A6A5A] dark:text-[#BFAEA0] tabular-nums whitespace-nowrap">
-                          {member.createdAt
-                            ? formatIstDate(member.createdAt)
-                            : "—"}
-                        </td>
-                        <td className="py-[14px] px-[20px] w-[11%] text-right">
-                          {roleKey === "MANAGER" ? (
-                            <span className="text-xs font-medium text-[#A39587]">
-                              —
-                            </span>
-                          ) : (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              data-testid={`staff-edit-btn-${member.id}`}
-                              onClick={() => {
-                                setFeedback(null);
-                                setEditingUser(member);
-                                setModalOpen(true);
-                              }}
-                              leftIcon={<Edit2 size={13} aria-hidden="true" />}
-                              className="!h-[32px] !min-h-[32px] !px-[12px] !py-0 !rounded-[8px] !border !border-[#D5C5AA] dark:!border-[#43352A] !bg-[#FFFDF8] dark:!bg-[#251D17] !text-[12.5px] !font-semibold !text-[#3B2A1E] dark:!text-[#F5EEE0] hover:!bg-[#FAF3E6] hover:!border-[#8B5E3C] whitespace-nowrap"
-                            >
-                              Edit
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+                              <td className="py-[14px] px-[20px] w-[28%]">
+                                <div className="flex items-center gap-[11px] min-w-0">
+                                  <span
+                                    className="!w-[32px] !h-[32px] !min-w-[32px] !min-h-[32px] rounded-full bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#D5C5AA] dark:border-[#43352A] text-[#5C3D26] dark:text-[#F5EEE0] text-[11.5px] font-bold inline-flex items-center justify-center shrink-0 leading-none select-none"
+                                    aria-hidden="true"
+                                  >
+                                    {getStaffInitials(member.username)}
+                                  </span>
+                                  <span
+                                    title={member.username}
+                                    className="font-semibold text-[#3B2A1E] dark:text-[#F5EEE0] truncate"
+                                  >
+                                    {member.username}
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="py-[14px] px-[20px] w-[14%]">
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-[3px] rounded-full border text-[11px] font-bold tracking-[0.04em] uppercase whitespace-nowrap ${badgeClass}`}
+                                >
+                                  {member.role}
+                                </span>
+                              </td>
+                              <td className="py-[14px] px-[20px] w-[18%] text-[13px] text-[#7A6A5A] dark:text-[#BFAEA0] whitespace-nowrap">
+                                {roleKey === "COOK"
+                                  ? formatStationLabel(member.kitchenStation)
+                                  : "—"}
+                              </td>
+                              <td className="py-[14px] px-[20px] w-[15%]">
+                                {isManagerRole ? (
+                                  <span
+                                    data-testid={`staff-status-badge-${member.id}`}
+                                    title="Manager accounts cannot be suspended or activated here"
+                                    className={`inline-flex !h-[26px] !min-h-[26px] w-[104px] items-center justify-center gap-1.5 !px-2.5 !py-0 rounded-full border text-xs font-semibold whitespace-nowrap ${
+                                      isActive
+                                        ? "bg-[#EBF5EC] text-[#2F6B3B] border-[#C5E2C8]"
+                                        : "bg-[#F2ECE0] text-[#7A6A5A] border-[#D5C5AA]"
+                                    }`}
+                                  >
+                                    <span
+                                      className="w-1.5 h-1.5 rounded-full bg-current shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                    <span>{isActive ? "Active" : "Suspended"}</span>
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    data-testid={`staff-status-btn-${member.id}`}
+                                    disabled={pendingStatusUserId === member.id}
+                                    onClick={() => {
+                                      if (isActive) {
+                                        setSuspendTarget(member);
+                                        return;
+                                      }
+                                      statusMutation.mutate({
+                                        id: member.id,
+                                        active: true,
+                                      });
+                                    }}
+                                    className={`inline-flex !h-[26px] !min-h-[26px] w-[104px] items-center justify-center gap-1.5 !px-2.5 !py-0 rounded-full border text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors hover:opacity-85 disabled:opacity-50 ${
+                                      isActive
+                                        ? "bg-[#EBF5EC] text-[#2F6B3B] border-[#C5E2C8]"
+                                        : "bg-[#F2ECE0] text-[#7A6A5A] border-[#D5C5AA]"
+                                    }`}
+                                  >
+                                    <span
+                                      className="w-1.5 h-1.5 rounded-full bg-current shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                    <span>{isActive ? "Active" : "Suspended"}</span>
+                                  </button>
+                                )}
+                              </td>
+                              <td className="py-[14px] px-[20px] w-[14%] text-[13px] text-[#7A6A5A] dark:text-[#BFAEA0] tabular-nums whitespace-nowrap">
+                                {member.createdAt
+                                  ? formatIstDate(member.createdAt)
+                                  : "—"}
+                              </td>
+                              <td className="py-[14px] px-[20px] w-[11%] text-right">
+                                {isManagerRole ? (
+                                  <span className="text-xs font-medium text-[#A39587]">
+                                    —
+                                  </span>
+                                ) : (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    data-testid={`staff-edit-btn-${member.id}`}
+                                    onClick={() => {
+                                      setFeedback(null);
+                                      setEditingUser(member);
+                                      setModalOpen(true);
+                                    }}
+                                    leftIcon={<Edit2 size={13} aria-hidden="true" />}
+                                    className="!h-[32px] !min-h-[32px] !px-[12px] !py-0 !rounded-[8px] !border !border-[#D5C5AA] dark:!border-[#43352A] !bg-[#FFFDF8] dark:!bg-[#251D17] !text-[12.5px] !font-semibold !text-[#3B2A1E] dark:!text-[#F5EEE0] hover:!bg-[#FAF3E6] hover:!border-[#8B5E3C] whitespace-nowrap"
+                                  >
+                                    Edit
+                                  </Button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            ))}
+          </div>
+        )}
       </div>
 
       {keyboardOpen && (
@@ -458,6 +546,50 @@ export function StaffManagementPage() {
         }}
         onSuccess={(msg) => setFeedback({ kind: "success", text: msg })}
       />
+
+      <AlertDialog
+        open={Boolean(suspendTarget)}
+        onOpenChange={(open) => {
+          if (!open) setSuspendTarget(null);
+        }}
+      >
+        <AlertDialogContent className="max-w-[400px] p-6 rounded-2xl border border-[#E3D9CB] dark:border-[#43352A] shadow-2xl bg-[#FFFDF8] dark:bg-[#251D17] text-[#3B2A1E] dark:text-[#F5EEE0]">
+          <div className="flex flex-col items-center text-center">
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#FFF1F1] dark:bg-[#361A1A] border-2 border-[#FEE2E2] dark:border-[#4A2020] text-[#B91C1C] dark:text-[#E55353] shadow-xs mb-4">
+              <UserMinus size={28} strokeWidth={2.5} aria-hidden="true" />
+            </div>
+
+            <AlertDialogTitle className="text-xl font-bold tracking-tight text-[#3B2A1E] dark:text-[#F5EEE0]">
+              Suspend {suspendTarget?.username}?
+            </AlertDialogTitle>
+
+            <AlertDialogDescription className="mt-2 text-sm leading-relaxed text-[#7A6A5A] dark:text-[#BFAEA0]">
+              Are you sure you want to suspend this staff member? They will be unable to sign in or access POS until reactivated.
+            </AlertDialogDescription>
+          </div>
+
+          <div className="mt-6 flex items-center justify-center gap-3 w-full">
+            <AlertDialogCancel className="flex-1 h-11 px-4 rounded-xl border border-[#E4D8C3] dark:border-[#43352A] bg-white dark:bg-[#2E241C] text-[#3B2A1E] dark:text-[#F5EEE0] font-semibold text-sm hover:bg-[#F5EEE0] dark:hover:bg-[#382A20] cursor-pointer shadow-xs transition-all">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              data-testid="confirm-suspend-staff-btn"
+              onClick={() => {
+                if (!suspendTarget) return;
+                const targetId = suspendTarget.id;
+                setSuspendTarget(null);
+                statusMutation.mutate({
+                  id: targetId,
+                  active: false,
+                });
+              }}
+              className="flex-1 h-11 px-4 rounded-xl bg-[#B91C1C] dark:bg-[#E55353] hover:bg-[#991B1B] dark:hover:bg-[#C53030] text-white font-semibold text-sm cursor-pointer shadow-sm active:scale-98 transition-all"
+            >
+              Suspend
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

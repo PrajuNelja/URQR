@@ -48,9 +48,27 @@ export interface WaiterMobileMenuViewProps {
 }
 
 function isMenuItemVeg(item: WaiterMenuItem): boolean {
+  const normalizedType = item.dietaryType?.trim().toUpperCase();
+  if (normalizedType === "VEG") return true;
+  if (normalizedType === "NON_VEG" || normalizedType === "NON-VEG") return false;
+  if (typeof item.vegetarian === "boolean") return item.vegetarian;
   if (typeof item.veg === "boolean") return item.veg;
   if (typeof item.isVeg === "boolean") return item.isVeg;
   return inferDietaryTags(item.name, item.categoryName ?? undefined).includes("veg");
+}
+
+function matchesVegFilter(item: WaiterMenuItem, vegFilter: VegFilterMode): boolean {
+  if (vegFilter === "all") return true;
+  const normalizedType = item.dietaryType?.trim().toUpperCase();
+  if (normalizedType === "ALL") return false;
+  if (vegFilter === "veg") {
+    if (normalizedType === "VEG") return true;
+    if (normalizedType === "NON_VEG" || normalizedType === "NON-VEG") return false;
+    return isMenuItemVeg(item);
+  }
+  if (normalizedType === "NON_VEG" || normalizedType === "NON-VEG") return true;
+  if (normalizedType === "VEG") return false;
+  return !isMenuItemVeg(item);
 }
 
 function buildIdempotencyKey(prefix: string): string {
@@ -139,8 +157,7 @@ export function WaiterMobileMenuView({
       if (activeCategoryId !== "ALL" && item.categoryId !== activeCategoryId) {
         return false;
       }
-      if (vegFilter === "veg" && !isMenuItemVeg(item)) return false;
-      if (vegFilter === "nonveg" && isMenuItemVeg(item)) return false;
+      if (!matchesVegFilter(item, vegFilter)) return false;
       if (needle) {
         const hay = `${item.name} ${item.categoryName ?? ""}`.toLowerCase();
         if (!hay.includes(needle)) return false;

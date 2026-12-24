@@ -600,6 +600,7 @@ export async function fetchCentrifugoTelemetry(options: {
   role?: string | null;
   hotelId?: string | null;
   health?: ActuatorHealthTelemetry | null;
+  centrifugoStatus?: string | null;
 }): Promise<AdminCentrifugoTelemetry> {
   const checkedAt = new Date().toISOString();
   const normalizedRole = options.role?.trim().toUpperCase().replace(/^ROLE_/, "");
@@ -615,14 +616,23 @@ export async function fetchCentrifugoTelemetry(options: {
         checkedAt,
       };
     }
-    const brokerStatus = (actuator.centrifugoHealth ?? "UNKNOWN")
+    const brokerStatus = (
+      options.centrifugoStatus ??
+      actuator.centrifugoHealth ??
+      "UNKNOWN"
+    )
       .trim()
       .toUpperCase();
     const channel = options.hotelId
       ? `orders:hotel-${options.hotelId}`
       : "platform:stream";
     return {
-      status: brokerStatus === "UP" ? "CONNECTED" : "DEGRADED",
+      status:
+        brokerStatus === "UP"
+          ? "CONNECTED"
+          : brokerStatus === "DOWN"
+            ? "DISCONNECTED"
+            : "DEGRADED",
       detail:
         brokerStatus === "DOWN"
           ? ADMIN_COPY.telemetry.brokerReportedDown
@@ -841,6 +851,92 @@ export async function toggleTableStatus(
   return AdminDiningTableSchema.parse(res.data);
 }
 
+export const AdminChairSchema = z.object({
+  id: z.string().min(1),
+  hotelId: z.string().optional(),
+  hotelCode: z.string().optional(),
+  section: z.string().optional(),
+  chairNumber: z.number().optional(),
+  chairCode: z.string().min(1),
+  active: z.boolean(),
+  qrUrl: z.string().nullable().optional(),
+  assignedWaiterId: z.string().nullable().optional(),
+  assignedWaiterUsername: z.string().nullable().optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
+});
+export type AdminChair = z.infer<typeof AdminChairSchema>;
+
+export async function fetchHotelChairCode(): Promise<string | null> {
+  const res = await apiClient.get<{ chairCode?: string | null }>(
+    "/hotel/chair-code",
+  );
+  const code = res.data?.chairCode;
+  return typeof code === "string" && code.trim()
+    ? code.trim().toUpperCase()
+    : null;
+}
+
+export async function setHotelChairCode(chairCode: string): Promise<string> {
+  const normalized = chairCode.trim().toUpperCase();
+  const res = await apiClient.post<{ chairCode: string }>("/hotel/chair-code", {
+    chairCode: normalized,
+  });
+  return res.data.chairCode;
+}
+
+export async function listChairs(): Promise<AdminChair[]> {
+  const res = await apiClient.get<unknown>("/chairs");
+  return z.array(AdminChairSchema).parse(res.data);
+}
+
+export async function createChairsBulk(payload: {
+  section: string;
+  firstNumber: number;
+  lastNumber: number;
+}): Promise<AdminChair[]> {
+  const res = await apiClient.post<unknown>("/chairs/bulk", payload);
+  return z.array(AdminChairSchema).parse(res.data);
+}
+
+export async function rotateChairQr(chairCode: string): Promise<AdminChair> {
+  const res = await apiClient.post<unknown>(
+    `/chairs/${encodeURIComponent(chairCode)}/rotate-qr`,
+  );
+  return AdminChairSchema.parse(res.data);
+}
+
+export async function toggleChairStatus(
+  chairCode: string,
+  active: boolean,
+): Promise<AdminChair> {
+  const res = await apiClient.patch<unknown>(
+    `/chairs/${encodeURIComponent(chairCode)}/status`,
+    { active },
+  );
+  return AdminChairSchema.parse(res.data);
+}
+
+export async function assignChairWaiter(
+  chairCode: string,
+  waiterId: string | null,
+): Promise<AdminChair> {
+  const res = await apiClient.put<unknown>(
+    `/chairs/${encodeURIComponent(chairCode)}/assignment`,
+    { waiterId },
+  );
+  return AdminChairSchema.parse(res.data);
+}
+
+export async function assignChairRangeWaiters(payload: {
+  fromChairCode: string;
+  toChairCode: string;
+  waiterId: string | null;
+}): Promise<AdminChair[]> {
+  const res = await apiClient.post<unknown>("/chairs/assignments", payload);
+  return z.array(AdminChairSchema).parse(res.data);
+}
+
 export async function rotateTableQr(
   tableId: string,
 ): Promise<AdminDiningTable> {
@@ -974,6 +1070,185 @@ export async function listAuditRecords(
 ): Promise<AuditRecord[]> {
   const res = await apiClient.get<unknown>("/audit", {
     params: { page, size },
+  });
+  if (Array.isArray(res.data)) {
+    return z.array(AuditRecordSchema).parse(res.data);
+  }
+  return PageAuditSchema.parse(res.data).content;
+}
+
+export const PlatformOverviewSchema = z.object({
+  orderCount: z.number(),
+  grossSales: z.number(),
+  activeChairs: z.number(),
+  onlineBridges: z.number(),
+  totalChairs: z.number(),
+});
+export type PlatformOverview = z.infer<typeof PlatformOverviewSchema>;
+
+export const PlatformHotelAnalyticsSchema = z.object({
+  hotelId: z.string(),
+  hotelName: z.string(),
+  currencyCode: z.string(),
+  orderCount: z.number(),
+  grossSales: z.number(),
+  activeChairs: z.number(),
+  totalChairs: z.number(),
+});
+export type PlatformHotelAnalytics = z.infer<typeof PlatformHotelAnalyticsSchema>;
+
+export const PlatformMessageCategorySchema = z.enum([
+  "GENERAL",
+  "SUBSCRIPTION",
+  "FESTIVAL",
+  "OFFER",
+]);
+export type PlatformMessageCategory = z.infer<typeof PlatformMessageCategorySchema>;
+
+export const PlatformMessageSendResponseSchema = z.object({
+  messageId: z.string(),
+  category: PlatformMessageCategorySchema,
+  audience: z.enum(["ALL", "SELECTED"]),
+  recipientCount: z.number(),
+  createdAt: z.string(),
+  validUntil: z.string(),
+  renewBy: z.string().nullable().optional(),
+});
+export type PlatformMessageSendResponse = z.infer<
+  typeof PlatformMessageSendResponseSchema
+>;
+
+export const PlatformAdminHotelMessageSchema = z.object({
+  messageId: z.string(),
+  subject: z.string(),
+  body: z.string(),
+  category: PlatformMessageCategorySchema,
+  createdAt: z.string(),
+  validUntil: z.string(),
+  renewBy: z.string().nullable().optional(),
+  readAt: z.string().nullable().optional(),
+});
+export type PlatformAdminHotelMessage = z.infer<
+  typeof PlatformAdminHotelMessageSchema
+>;
+
+export const PlatformHotelRenewalConfirmationSchema = z.object({
+  hotelId: z.string(),
+  status: z.string(),
+  clearedSubscriptionNotices: z.number(),
+  confirmedAt: z.string(),
+});
+export type PlatformHotelRenewalConfirmation = z.infer<
+  typeof PlatformHotelRenewalConfirmationSchema
+>;
+
+export const PlatformTelemetrySchema = z.object({
+  pendingOutbox: z.number(),
+  failedOutbox: z.number(),
+  deadLetterOutbox: z.number(),
+  hotelsOnline: z.number(),
+  bridgesOnline: z.number(),
+  bridgesOffline: z.number(),
+  centrifugoStatus: z.string().optional(),
+  hotelDevices: z.array(
+    z.object({
+      hotelId: z.string(),
+      onlineDevices: z.number(),
+      offlineDevices: z.number(),
+    }),
+  ),
+});
+export type PlatformTelemetry = z.infer<typeof PlatformTelemetrySchema>;
+
+export const PlatformOutboxRetryResponseSchema = z.object({
+  eventId: z.string(),
+  hotelId: z.string(),
+  state: z.enum(["PENDING", "PROCESSING", "DELIVERED", "DEAD"]),
+  attempts: z.number(),
+  nextAttemptAt: z.string().nullable().optional(),
+});
+export type PlatformOutboxRetryResponse = z.infer<
+  typeof PlatformOutboxRetryResponseSchema
+>;
+
+export async function fetchPlatformOverview(): Promise<PlatformOverview> {
+  const res = await apiClient.get<unknown>("/platform/analytics/overview");
+  return PlatformOverviewSchema.parse(res.data);
+}
+
+export async function fetchPlatformHotelAnalytics(
+  hotelId: string,
+): Promise<PlatformHotelAnalytics> {
+  const res = await apiClient.get<unknown>(
+    `/platform/analytics/hotels/${encodeURIComponent(hotelId)}`,
+  );
+  return PlatformHotelAnalyticsSchema.parse(res.data);
+}
+
+export async function sendPlatformMessage(payload: {
+  subject: string;
+  body: string;
+  category: PlatformMessageCategory;
+  sendToAll: boolean;
+  hotelIds: string[];
+  validUntil: string;
+  renewBy?: string;
+}): Promise<PlatformMessageSendResponse> {
+  const res = await apiClient.post<unknown>("/platform/messages", payload);
+  return PlatformMessageSendResponseSchema.parse(res.data);
+}
+
+export async function listPlatformHotelMessages(
+  hotelId: string,
+): Promise<PlatformAdminHotelMessage[]> {
+  const res = await apiClient.get<unknown>(
+    `/platform/messages/hotels/${encodeURIComponent(hotelId)}`,
+  );
+  return z.array(PlatformAdminHotelMessageSchema).parse(res.data);
+}
+
+export async function confirmHotelRenewal(
+  hotelId: string,
+): Promise<PlatformHotelRenewalConfirmation> {
+  const res = await apiClient.post<unknown>(
+    `/platform/hotels/${encodeURIComponent(hotelId)}/renewal-confirmation`,
+  );
+  return PlatformHotelRenewalConfirmationSchema.parse(res.data);
+}
+
+export async function fetchPlatformTelemetry(): Promise<PlatformTelemetry> {
+  const res = await apiClient.get<unknown>("/platform/telemetry");
+  return PlatformTelemetrySchema.parse(res.data);
+}
+
+export async function retryPlatformOutbox(
+  eventId: string,
+): Promise<PlatformOutboxRetryResponse> {
+  const res = await apiClient.post<unknown>(
+    `/platform/outbox/${encodeURIComponent(eventId)}/retry`,
+  );
+  return PlatformOutboxRetryResponseSchema.parse(res.data);
+}
+
+export async function listPlatformAuditRecords(params: {
+  page?: number;
+  size?: number;
+  hotelId?: string;
+  action?: string;
+  entityType?: string;
+  from?: string;
+  to?: string;
+} = {}): Promise<AuditRecord[]> {
+  const res = await apiClient.get<unknown>("/platform/audit-records", {
+    params: {
+      page: params.page ?? 0,
+      size: params.size ?? 50,
+      ...(params.hotelId ? { hotelId: params.hotelId } : {}),
+      ...(params.action ? { action: params.action } : {}),
+      ...(params.entityType ? { entityType: params.entityType } : {}),
+      ...(params.from ? { from: params.from } : {}),
+      ...(params.to ? { to: params.to } : {}),
+    },
   });
   if (Array.isArray(res.data)) {
     return z.array(AuditRecordSchema).parse(res.data);

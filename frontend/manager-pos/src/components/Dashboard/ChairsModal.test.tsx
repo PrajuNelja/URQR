@@ -36,6 +36,7 @@ describe("ChairsModal range validation", () => {
       { id: "w1", username: "waiter@example.com", roleName: "WAITER", active: true },
     ]);
     vi.spyOn(chairsApi, "getHotelChairCode").mockResolvedValue("GRH");
+    vi.spyOn(chairsApi, "getLiveChairs").mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -117,5 +118,66 @@ describe("ChairsModal range validation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save Chair Code" }));
 
     await waitFor(() => expect(setPrefixSpy).toHaveBeenCalledWith("GRH"));
+  });
+
+  it("blocks making an occupied chair inactive", async () => {
+    vi.spyOn(chairsApi, "getLiveChairs").mockResolvedValue([
+      {
+        chairId: "c1",
+        chairCode: "GRHA1",
+        active: true,
+        floorState: "COOKING",
+        activeOrderId: "ord-1",
+        orderNumber: "ORD-1",
+        orderSource: "QR_CUSTOMER",
+        kitchenStatus: "QUEUED",
+        paymentStatus: "UNPAID",
+        itemCount: 2,
+        grandTotal: 250,
+        balanceDue: 250,
+        updatedAt: "2026-12-23T06:00:00Z",
+      },
+    ]);
+    const setStatusSpy = vi.spyOn(chairsApi, "setChairStatus");
+
+    render(
+      <QueryClientProvider client={client}>
+        <ChairsModal isOpen onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    const toggleBtn = (await screen.findByTestId(
+      "chair-status-toggle-GRHA1",
+    )) as HTMLButtonElement;
+    expect(toggleBtn.disabled).toBe(true);
+    fireEvent.click(toggleBtn);
+    expect(setStatusSpy).not.toHaveBeenCalled();
+  });
+
+  it("views existing chair QR without rotating it and rotates only when Rotate button is clicked", async () => {
+    const rotateSpy = vi.spyOn(chairsApi, "rotateChairQr").mockResolvedValue({
+      id: "c1",
+      chairCode: "GRHA1",
+      active: true,
+      assignedWaiterId: null,
+      qrUrl: "/order/GRHA1?t=new-tok",
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <ChairsModal isOpen onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    const viewBtn = await screen.findByTestId("chair-view-qr-GRHA1");
+    const rotateBtn = screen.getByTestId("chair-rotate-qr-GRHA1");
+
+    fireEvent.click(viewBtn);
+    expect(rotateSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(rotateBtn);
+    await waitFor(() => {
+      expect(rotateSpy).toHaveBeenCalledWith("GRHA1");
+    });
   });
 });

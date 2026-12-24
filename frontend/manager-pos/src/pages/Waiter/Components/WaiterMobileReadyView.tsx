@@ -161,7 +161,7 @@ export function WaiterMobileReadyView({
                             type="button"
                             data-testid={`waiter-mobile-ready-serve-item-${item.id}`}
                             aria-label={`Serve ${item.name}`}
-                            disabled={isServingItem}
+                            disabled={servingThis}
                             onClick={() => onServeItem(ticket.id, item.id!)}
                             className="shrink-0 min-h-[36px] rounded-xl bg-[#2A7B46] px-3.5 py-2 text-xs font-extrabold text-[#FFFDF9] whitespace-nowrap transition hover:bg-[#23663A] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                           >

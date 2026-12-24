@@ -279,7 +279,7 @@ function ItemDetailForm({
           </h1>
 
           <p className="mt-2 font-[var(--urqr-font-mono)] text-[18px] font-bold text-[#92501F]">
-            {formatINR(item.pricePaise + (addonsTotalPaise > 0 ? Math.round(addonsTotalPaise / quantity) : 0))}
+            {formatINR(item.pricePaise)}
           </p>
         </div>
 

@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Download, Printer, QrCode, RefreshCw, Upload, X } from "lucide-react";
+import { AlertTriangle, Download, Printer, Upload, X } from "lucide-react";
 import { KitchenStationSchema, type KitchenStation } from "@urqr/types";
 import { UnselectedHotelPrompt } from "../components/UnselectedHotelPrompt";
+import {
+  ConfirmActionModal,
+  type ConfirmActionRequest,
+} from "../components/ConfirmActionModal";
+import { ChairManagementSection } from "../components/operations/ChairManagementSection";
 import { useModalFocusTrap } from "../lib/useModalFocusTrap";
 import {
   createMenuItem,
-  createTable,
   fetchQrBatchStickers,
   formatAdminApiError,
   formatDeviceLastSeenAge,
@@ -14,10 +18,7 @@ import {
   listAllMenuItems,
   listDevices,
   listMenuCategories,
-  listTables,
-  rotateTableQr,
   toggleMenuItemAvailability,
-  toggleTableStatus,
   updateMenuItem,
 } from "../lib/adminApi";
 import { validateMenuCsv, type ParsedMenuCsvRow } from "../lib/menuCsv";
@@ -65,24 +66,21 @@ function OperationsPageContent({
     queryFn: listAllMenuItems,
   });
 
-  const tablesQuery = useQuery({
-    queryKey: adminQueryKeys.tables(hotelId),
-    queryFn: listTables,
-  });
-
   const devicesQuery = useQuery({
     queryKey: adminQueryKeys.devices(hotelId),
     queryFn: listDevices,
   });
 
-  const [csvText, setCsvText] = useState(
-    "CAT-1,Idli Sambar,90,2.5,2.5,HOT_KITCHEN",
-  );
+  const isManager = useAdminAuthStore((s) => s.isManager());
+  const isPropertyAdmin = useAdminAuthStore((s) => s.isPropertyAdmin());
+  const isPlatformAdmin = useAdminAuthStore((s) => s.isPlatformAdmin());
+  const canManageChairs = isManager || isPropertyAdmin || isPlatformAdmin;
+  const [csvText, setCsvText] = useState("");
   const [csvNotice, setCsvNotice] = useState<string | null>(null);
-  const [tableCode, setTableCode] = useState("");
-  const [tableLabel, setTableLabel] = useState("");
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [batchExportNotice, setBatchExportNotice] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] =
+    useState<ConfirmActionRequest | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const batchModalRef = useRef<HTMLDivElement>(null);
 
@@ -174,45 +172,6 @@ function OperationsPageContent({
     },
   });
 
-  const createTableMutation = useMutation({
-    mutationFn: createTable,
-    onSuccess: () => {
-      setTableCode("");
-      setTableLabel("");
-      void queryClient.invalidateQueries({
-        queryKey: adminQueryKeys.tables(hotelId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: adminQueryKeys.qrBatch(hotelId),
-      });
-    },
-  });
-
-  const rotateQrMutation = useMutation({
-    mutationFn: rotateTableQr,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: adminQueryKeys.tables(hotelId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: adminQueryKeys.qrBatch(hotelId),
-      });
-    },
-  });
-
-  const toggleTableMutation = useMutation({
-    mutationFn: ({ id, active }: { id: string; active: boolean }) =>
-      toggleTableStatus(id, active),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: adminQueryKeys.tables(hotelId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: adminQueryKeys.qrBatch(hotelId),
-      });
-    },
-  });
-
   const openBatchStickerSheet = () => {
     setBatchExportNotice(null);
     setBatchModalOpen(true);
@@ -225,15 +184,6 @@ function OperationsPageContent({
     const file = event.target.files?.[0];
     if (!file) return;
     void file.text().then((content) => setCsvText(content));
-  };
-
-  const handleCreateTableSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!tableCode.trim() || !tableLabel.trim()) return;
-    createTableMutation.mutate({
-      tableCode: tableCode.trim().toUpperCase(),
-      label: tableLabel.trim(),
-    });
   };
 
   const handleDownloadSvgSheet = () => {
@@ -259,21 +209,66 @@ function OperationsPageContent({
     );
   };
 
-  const menuItems = menuQuery.data ?? [];
-  const tables = tablesQuery.data ?? [];
-  const devices = devicesQuery.data ?? [];
-  const queryError =
-    menuQuery.error ?? tablesQuery.error ?? devicesQuery.error;
+  const search = useAdminAuthStore((s) => s.globalSearch).trim().toLowerCase();
+  const allMenuItems = menuQuery.data ?? [];
+  const allDevices = (devicesQuery.data ?? []).filter(
+    (d) => !d.hotelId || d.hotelId === hotelId,
+  );
+  const menuItems = search
+    ? allMenuItems.filter(
+        (item) =>
+          item.name.toLowerCase().includes(search) ||
+          (item.categoryName?.toLowerCase().includes(search) ?? false) ||
+          item.categoryId.toLowerCase().includes(search) ||
+          (item.kitchenStation?.toLowerCase().includes(search) ?? false),
+      )
+    : allMenuItems;
+  const devices = search
+    ? allDevices.filter(
+        (d) =>
+          d.label.toLowerCase().includes(search) ||
+          d.deviceType.toLowerCase().includes(search),
+      )
+    : allDevices;
+  const queryError = menuQuery.error ?? devicesQuery.error;
 
   return (
     <div data-testid="layer4-operations-page" className="flex flex-col gap-6">
-      <header className="no-print">
-        <p className="text-xs font-bold uppercase tracking-wider text-[var(--urqr-primary)]">
-          Layer 4 · Operations, Tables &amp; Devices
-        </p>
-        <h1 className="text-2xl font-bold text-[var(--urqr-text)]">
-          Menu Bulk CSV / 86 Toggles, Table QR Batch &amp; Bridge Health
-        </h1>
+      <header className="no-print flex flex-col gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-[var(--urqr-primary)]">
+            Layer 4 · Operations, Tables &amp; Devices
+          </p>
+          <h1 className="text-2xl font-bold text-[var(--urqr-text)]">
+            Menu Bulk CSV / 86 Toggles, Table QR Batch &amp; Bridge Health
+          </h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="#l4-menu-section"
+            className="h-8 px-3 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] hover:border-[var(--urqr-primary)] text-xs font-semibold text-[var(--urqr-text)] inline-flex items-center gap-1.5"
+          >
+            <span>Menu 86 &amp; CSV</span>
+            <span className="font-mono text-[11px] text-[var(--urqr-text-muted)]">
+              ({menuItems.length})
+            </span>
+          </a>
+          <a
+            href="#l4-chairs-section"
+            className="h-8 px-3 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] hover:border-[var(--urqr-primary)] text-xs font-semibold text-[var(--urqr-text)] inline-flex items-center gap-1.5"
+          >
+            <span>Dining Chairs &amp; QR</span>
+          </a>
+          <a
+            href="#l4-devices-section"
+            className="h-8 px-3 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] hover:border-[var(--urqr-primary)] text-xs font-semibold text-[var(--urqr-text)] inline-flex items-center gap-1.5"
+          >
+            <span>Device Health</span>
+            <span className="font-mono text-[11px] text-[var(--urqr-text-muted)]">
+              ({devices.length})
+            </span>
+          </a>
+        </div>
       </header>
 
       {queryError && (
@@ -287,23 +282,32 @@ function OperationsPageContent({
       )}
 
       {/* Menu Bulk CSV & 86 Toggles */}
-      <section className="no-print rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-4">
+      <section
+        id="l4-menu-section"
+        className="no-print scroll-mt-20 rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-4"
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h2 className="text-sm font-bold">{ADMIN_COPY.operations.menuTogglesImport}</h2>
-          <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--urqr-primary)] cursor-pointer">
-            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{ADMIN_COPY.operations.loadCsv}</span>
-            <input
-              type="file"
-              accept=".csv,text/csv"
-              data-testid="menu-csv-file-input"
-              onChange={handleCsvFileUpload}
-              className="sr-only"
-            />
-          </label>
+          <span className="font-mono text-[11px] text-[var(--urqr-text-muted)]">
+            Format: categoryId,name,price,cgstRate,sgstRate,kitchenStation
+          </span>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3">
+        {(categoriesQuery.data ?? []).length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--urqr-text-secondary)]">
+            <span className="font-semibold">Available Category IDs:</span>
+            {(categoriesQuery.data ?? []).map((cat) => (
+              <span
+                key={cat.id}
+                className="rounded-md border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-2 py-0.5 font-mono"
+              >
+                {cat.id} ({cat.name})
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-col gap-3">
           <textarea
             rows={3}
             aria-label={ADMIN_COPY.operations.csvInputAria}
@@ -311,85 +315,97 @@ function OperationsPageContent({
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
             placeholder={ADMIN_COPY.operations.csvPlaceholder}
-            className="flex-1 rounded-lg border border-[var(--urqr-border-strong)] bg-white p-2.5 text-xs font-mono"
+            className="w-full rounded-lg border border-[var(--urqr-border-strong)] bg-white p-3 text-xs font-mono"
           />
-          <button
-            type="button"
-            data-testid="import-menu-csv-btn"
-            disabled={
-              bulkCsvMutation.isPending ||
-              csvValidation.errors.length > 0 ||
-              csvValidation.validRows.length === 0
-            }
-            onClick={() => bulkCsvMutation.mutate(csvValidation.validRows)}
-            className="h-10 px-4 rounded-lg bg-[var(--urqr-primary)] disabled:opacity-50 text-white text-xs font-bold shrink-0 cursor-pointer"
-          >
-            {bulkCsvMutation.isPending
-              ? "Importing..."
-              : `Import Menu CSV (${csvValidation.validRows.length})`}
-          </button>
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <label className="h-9 px-3.5 rounded-lg border border-[var(--urqr-border-strong)] bg-white hover:bg-[var(--urqr-surface-alt)] inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--urqr-primary)] cursor-pointer">
+              <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{ADMIN_COPY.operations.loadCsv}</span>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                data-testid="menu-csv-file-input"
+                onChange={handleCsvFileUpload}
+                className="sr-only"
+              />
+            </label>
+            <button
+              type="button"
+              data-testid="import-menu-csv-btn"
+              disabled={
+                bulkCsvMutation.isPending ||
+                csvValidation.errors.length > 0 ||
+                csvValidation.validRows.length === 0
+              }
+              onClick={() => bulkCsvMutation.mutate(csvValidation.validRows)}
+              className="h-9 px-4 rounded-lg bg-[var(--urqr-primary)] disabled:opacity-50 text-white text-xs font-bold shrink-0 whitespace-nowrap cursor-pointer"
+            >
+              {bulkCsvMutation.isPending
+                ? "Importing..."
+                : `Import Menu CSV (${csvValidation.validRows.length})`}
+            </button>
+          </div>
         </div>
 
         {/* Client-side row-by-row CSV validation preview */}
-        <div
-          data-testid="csv-validation-preview"
-          className="rounded-lg border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] p-3 text-xs flex flex-col gap-2"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-bold text-[var(--urqr-text)]">
-              CSV Pre-Upload Validation: {csvValidation.validRows.length} valid row(s),{" "}
-              {csvValidation.errors.length} error(s)
-            </span>
-            <span className="font-mono text-[11px] text-[var(--urqr-text-muted)]">
-              Format: categoryId,name,price,cgstRate,sgstRate,kitchenStation
-            </span>
-          </div>
-
-          {csvValidation.errors.length > 0 && (
-            <ul
-              role="alert"
-              data-testid="csv-validation-errors"
-              className="rounded-lg border border-[var(--urqr-error)]/30 bg-[var(--urqr-error-bg)] px-3 py-2 text-[var(--urqr-error)] flex flex-col gap-1"
-            >
-              {csvValidation.errors.map((err) => (
-                <li key={err.lineNumber} className="font-mono font-semibold">
-                  Line {err.lineNumber}: {err.messages.join("; ")}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {csvValidation.validRows.length > 0 && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-[11px]">
-                <thead className="text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
-                  <tr>
-                    <th className="py-1 pr-2">{ADMIN_COPY.operations.line}</th>
-                    <th className="py-1 pr-2">{ADMIN_COPY.operations.category}</th>
-                    <th className="py-1 pr-2">{ADMIN_COPY.operations.name}</th>
-                    <th className="py-1 pr-2">{ADMIN_COPY.operations.price}</th>
-                    <th className="py-1 pr-2">{ADMIN_COPY.operations.gst}</th>
-                    <th className="py-1">{ADMIN_COPY.operations.station}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {csvValidation.validRows.slice(0, 5).map((row) => (
-                    <tr key={row.lineNumber}>
-                      <td className="py-1 pr-2 font-mono">{row.lineNumber}</td>
-                      <td className="py-1 pr-2 font-mono">{row.categoryId}</td>
-                      <td className="py-1 pr-2 font-semibold">{row.name}</td>
-                      <td className="py-1 pr-2 font-mono">₹{row.price.toFixed(2)}</td>
-                      <td className="py-1 pr-2 font-mono">
-                        {row.cgstRate}%+{row.sgstRate}%
-                      </td>
-                      <td className="py-1 font-mono">{row.kitchenStation}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        {csvText.trim().length > 0 && (
+          <div
+            data-testid="csv-validation-preview"
+            className="rounded-lg border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] p-3 text-xs flex flex-col gap-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-bold text-[var(--urqr-text)]">
+                CSV Pre-Upload Validation: {csvValidation.validRows.length} valid row(s),{" "}
+                {csvValidation.errors.length} error(s)
+              </span>
             </div>
-          )}
-        </div>
+
+            {csvValidation.errors.length > 0 && (
+              <ul
+                role="alert"
+                data-testid="csv-validation-errors"
+                className="rounded-lg border border-[var(--urqr-error)]/30 bg-[var(--urqr-error-bg)] px-3 py-2 text-[var(--urqr-error)] flex flex-col gap-1"
+              >
+                {csvValidation.errors.map((err) => (
+                  <li key={err.lineNumber} className="font-mono font-semibold">
+                    Line {err.lineNumber}: {err.messages.join("; ")}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {csvValidation.validRows.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
+                    <tr>
+                      <th className="py-1.5 pr-3">{ADMIN_COPY.operations.line}</th>
+                      <th className="py-1.5 pr-3">{ADMIN_COPY.operations.category}</th>
+                      <th className="py-1.5 pr-3">{ADMIN_COPY.operations.name}</th>
+                      <th className="py-1.5 pr-3">{ADMIN_COPY.operations.price}</th>
+                      <th className="py-1.5 pr-3">{ADMIN_COPY.operations.gst}</th>
+                      <th className="py-1.5">{ADMIN_COPY.operations.station}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {csvValidation.validRows.slice(0, 5).map((row) => (
+                      <tr key={row.lineNumber}>
+                        <td className="py-1.5 pr-3 font-mono">{row.lineNumber}</td>
+                        <td className="py-1.5 pr-3 font-mono">{row.categoryId}</td>
+                        <td className="py-1.5 pr-3 font-semibold">{row.name}</td>
+                        <td className="py-1.5 pr-3 font-mono">₹{row.price.toFixed(2)}</td>
+                        <td className="py-1.5 pr-3 font-mono">
+                          {row.cgstRate}%+{row.sgstRate}%
+                        </td>
+                        <td className="py-1.5 font-mono">{row.kitchenStation}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
 
         {csvNotice && (
           <p
@@ -401,9 +417,9 @@ function OperationsPageContent({
           </p>
         )}
 
-        <div className="overflow-x-auto">
+        <div className="max-h-[380px] overflow-y-auto overflow-x-auto no-scrollbar rounded-lg border border-[var(--urqr-border)]">
           <table className="w-full text-left text-sm">
-            <thead className="bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
+            <thead className="sticky top-0 z-10 bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
               <tr>
                 <th className="px-3 py-2.5">{ADMIN_COPY.operations.dish}</th>
                 <th className="px-3 py-2.5">{ADMIN_COPY.operations.price}</th>
@@ -448,12 +464,25 @@ function OperationsPageContent({
                       type="button"
                       data-testid={`toggle-86-${item.id}`}
                       onClick={() =>
-                        toggle86Mutation.mutate({
-                          id: item.id,
-                          available: !item.available,
+                        setPendingConfirm({
+                          title: item.available
+                            ? `Mark "${item.name}" as 86'd?`
+                            : `Restore "${item.name}" to In Stock?`,
+                          description: item.available
+                            ? `Marking "${item.name}" as 86'd (Unavailable) will immediately hide it from customer QR ordering and POS/waiter menus.`
+                            : `Restoring "${item.name}" to In Stock will make it orderable again across QR, POS, and waiter apps.`,
+                          confirmLabel: item.available
+                            ? "Mark 86'd"
+                            : "Restore In Stock",
+                          variant: item.available ? "danger" : "success",
+                          onConfirm: () =>
+                            toggle86Mutation.mutate({
+                              id: item.id,
+                              available: !item.available,
+                            }),
                         })
                       }
-                      className={`h-8 px-3 rounded-full text-xs font-bold cursor-pointer ${
+                      className={`h-8 min-w-[136px] px-3 rounded-full text-xs font-bold inline-flex items-center justify-center whitespace-nowrap cursor-pointer ${
                         item.available
                           ? "bg-[var(--urqr-success-bg)] text-[var(--urqr-success)]"
                           : "bg-[var(--urqr-error-bg)] text-[var(--urqr-error)]"
@@ -464,107 +493,34 @@ function OperationsPageContent({
                   </td>
                 </tr>
               ))}
+              {menuItems.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={4}
+                    className="px-3 py-6 text-center text-xs text-[var(--urqr-text-muted)]"
+                  >
+                    No menu items configured for this hotel yet.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
       </section>
 
-      {/* Dining Tables, QR Rotation & Batch QR PDF/SVG Sheet */}
-      <section className="no-print rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-bold">
-            Dining Tables, QR Rotation &amp; Batch Sticker Sheet
-          </h2>
-          <button
-            type="button"
-            data-testid="open-batch-qr-sheet-btn"
-            onClick={openBatchStickerSheet}
-            className="h-9 px-3.5 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <QrCode className="w-4 h-4" aria-hidden="true" />
-            <span>{ADMIN_COPY.operations.batchQr}</span>
-          </button>
-        </div>
-
-        <form
-          onSubmit={handleCreateTableSubmit}
-          className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
-        >
-          <input
-            type="text"
-            data-testid="ops-table-code-input"
-            value={tableCode}
-            onChange={(e) => setTableCode(e.target.value.toUpperCase())}
-            placeholder={ADMIN_COPY.operations.tableCodePlaceholder}
-            className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm font-mono"
-          />
-          <input
-            type="text"
-            data-testid="ops-table-label-input"
-            value={tableLabel}
-            onChange={(e) => setTableLabel(e.target.value)}
-            placeholder={ADMIN_COPY.operations.labelPlaceholder}
-            className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm"
-          />
-          <button
-            type="submit"
-            data-testid="ops-create-table-btn"
-            className="h-10 rounded-lg border border-[var(--urqr-primary)] text-[var(--urqr-primary)] hover:bg-[var(--urqr-surface-alt)] text-xs font-bold cursor-pointer"
-          >
-            Add Table
-          </button>
-        </form>
-
-        <div className="divide-y divide-[var(--urqr-border)] rounded-lg border border-[var(--urqr-border)]">
-          {tables.map((table) => (
-            <div
-              key={table.id}
-              data-testid={`ops-table-row-${table.tableCode}`}
-              className="p-3 flex flex-wrap items-center justify-between gap-3"
-            >
-              <div>
-                <p className="text-sm font-bold">
-                  {table.tableCode} · {table.label}
-                </p>
-                <p className="text-xs font-mono text-[var(--urqr-text-muted)] break-all">
-                  {table.qrUrl}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  data-testid={`rotate-qr-btn-${table.tableCode}`}
-                  onClick={() => rotateQrMutation.mutate(table.id)}
-                  className="h-8 px-2.5 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{ADMIN_COPY.operations.rotateQr}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid={`toggle-table-status-${table.tableCode}`}
-                  onClick={() =>
-                    toggleTableMutation.mutate({
-                      id: table.id,
-                      active: !table.active,
-                    })
-                  }
-                  className={`h-8 px-2.5 rounded-full text-xs font-bold cursor-pointer ${
-                    table.active
-                      ? "bg-[var(--urqr-success-bg)] text-[var(--urqr-success)]"
-                      : "bg-[var(--urqr-error-bg)] text-[var(--urqr-error)]"
-                  }`}
-                >
-                  {table.active ? "Active" : "Disabled"}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+      {/* Dining Chairs, QR Rotation & Batch QR PDF/SVG Sheet */}
+      <ChairManagementSection
+        hotelId={hotelId}
+        isManager={canManageChairs}
+        search={search}
+        onOpenBatchStickerSheet={openBatchStickerSheet}
+      />
 
       {/* Device & urqr-bridge Health View */}
-      <section className="no-print rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-3">
+      <section
+        id="l4-devices-section"
+        className="no-print scroll-mt-20 rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-3"
+      >
         <h2 className="text-sm font-bold">{ADMIN_COPY.operations.deviceHealth}</h2>
         <div className="overflow-x-auto">
           <table
@@ -637,7 +593,7 @@ function OperationsPageContent({
           data-testid="batch-qr-sheet-modal"
           className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
         >
-          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 shadow-xl">
+          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto no-scrollbar rounded-2xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 shadow-xl">
             <div className="no-print flex flex-wrap items-center justify-between gap-3 mb-4">
               <div>
                 <h2 className="text-lg font-bold">
@@ -737,6 +693,11 @@ function OperationsPageContent({
           </div>
         </div>
       )}
+      <ConfirmActionModal
+        request={pendingConfirm}
+        onClose={() => setPendingConfirm(null)}
+        testId="operations-confirm-modal"
+      />
     </div>
   );
 }

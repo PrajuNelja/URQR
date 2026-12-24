@@ -11,6 +11,7 @@ import { SearchInput } from "../InputField/SearchInput";
 import { Alert } from "../Notification/Alert";
 import { formatINR } from "../../lib/money";
 import type { Dish } from "../../pages/Table_Management/Types/billing.types";
+import type { ItemDietaryType } from "./menuItemForm.utils";
 import { MenuItemsTableSkeleton } from "./MenuSkeleton";
 
 /**
@@ -22,6 +23,7 @@ export interface MenuItemListItem extends Dish {
   categoryId?: string;
   available: boolean;
   pricePaise?: number;
+  dietaryType?: ItemDietaryType;
 }
 
 export interface MenuItemListProps {

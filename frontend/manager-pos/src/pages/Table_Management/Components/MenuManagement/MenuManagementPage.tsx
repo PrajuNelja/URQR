@@ -236,6 +236,7 @@ export default function MenuManagementPage() {
           price: paise,
           pricePaise: paise,
           available: item.available,
+          dietaryType: item.dietaryType,
           discountPercent: item.discountPercent,
           cgstRate: item.cgstRate,
           sgstRate: item.sgstRate,
@@ -416,6 +417,7 @@ export default function MenuManagementPage() {
         vatRate: editingItem.vatRate,
         categoryId: editingItem.categoryId,
         category: editingItem.category,
+        dietaryType: editingItem.dietaryType,
         available: editingItem.available,
         discountPercent: editingItem.discountPercent,
         imageUrl: editingItem.imageUrl,
@@ -572,6 +574,7 @@ export default function MenuManagementPage() {
                   category: categoryName,
                   price: payload.pricePaise,
                   pricePaise: payload.pricePaise,
+                  dietaryType: payload.dietaryType,
                   available: payload.available,
                   cgstRate: resolvedCgst,
                   sgstRate: resolvedSgst,
@@ -592,6 +595,7 @@ export default function MenuManagementPage() {
             description: "",
             price: payload.pricePaise,
             pricePaise: payload.pricePaise,
+            dietaryType: payload.dietaryType,
             available: payload.available,
             cgstRate: resolvedCgst,
             sgstRate: resolvedSgst,
@@ -620,6 +624,7 @@ export default function MenuManagementPage() {
       cgstRate: resolvedCgst,
       sgstRate: resolvedSgst,
       vatRate: resolvedVatRate,
+      dietaryType: payload.dietaryType,
     };
 
     try {

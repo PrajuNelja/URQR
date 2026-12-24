@@ -60,7 +60,7 @@ export function WaiterTabletFloorGrid({
   return (
     <div className="space-y-[14px] sm:space-y-[16px]">
       {/* Filter Pills + Search Row */}
-      <div className="flex flex-col md:flex-row md:flex-wrap lg:flex-nowrap md:items-center md:justify-between gap-2 lg:gap-3">
+      <div className="flex flex-col min-[761px]:flex-row min-[761px]:flex-wrap lg:flex-nowrap min-[761px]:items-center min-[761px]:justify-between gap-2 lg:gap-3">
         <div
           role="group"
           aria-label="Filter tables by floor status"
@@ -74,7 +74,7 @@ export function WaiterTabletFloorGrid({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => onFilterTabChange(tab.key)}
-                className={`px-2 md:px-2.5 lg:px-3 xl:px-3.5 py-1 md:py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-xs xl:text-[13px] 2xl:text-sm font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
+                className={`px-2 min-[761px]:px-2.5 lg:px-3 xl:px-3.5 py-1 min-[761px]:py-1.5 xl:py-2 rounded-xl text-[10px] lg:text-xs xl:text-[13px] 2xl:text-sm font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
                   isActive
                     ? "bg-[#8A5634] text-[#FFFDF9]"
                     : "bg-[#FAF3E6] dark:bg-[#2E241C] text-[#78695B] dark:text-[#E6D8C8] hover:bg-[#F5ECE4] hover:text-[#2B1F17] border border-[#E6DEC8] dark:border-[#43352A]"
@@ -86,7 +86,7 @@ export function WaiterTabletFloorGrid({
           })}
         </div>
 
-        <div className="w-full md:w-[240px] lg:w-[255px] xl:w-[285px] 2xl:w-[320px] shrink-0">
+        <div className="w-full min-[761px]:w-[240px] lg:w-[255px] xl:w-[285px] 2xl:w-[320px] shrink-0">
           <div className="flex items-center gap-2 w-full px-3 py-1.5 lg:py-2 xl:py-2.5 rounded-xl border border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] focus-within:border-[#8A5634]">
             <Search
               size={15}
@@ -137,11 +137,11 @@ export function WaiterTabletFloorGrid({
       <section aria-label="Floor chairs">
         {isPending ? (
           <div
-            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 md:gap-2 lg:gap-3 xl:gap-3.5 animate-pulse"
+            className="grid grid-cols-2 sm:grid-cols-3 min-[761px]:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 min-[1440px]:grid-cols-7 gap-2.5 lg:gap-3 xl:gap-3.5 animate-pulse"
             role="status"
             aria-busy="true"
           >
-            {[0, 1, 2, 3, 4, 5].map((idx) => (
+            {[0, 1, 2, 3, 4, 5, 6].map((idx) => (
               <div
                 key={idx}
                 className="h-44 rounded-2xl border border-[#E6DEC8] bg-[#FFFDF9]"
@@ -178,7 +178,7 @@ export function WaiterTabletFloorGrid({
         ) : (
           <div
             data-testid="waiter-tables-grid"
-            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 md:gap-2 lg:gap-3 xl:gap-3.5 items-stretch"
+            className="grid grid-cols-2 sm:grid-cols-3 min-[761px]:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 min-[1440px]:grid-cols-7 gap-2.5 lg:gap-3 xl:gap-3.5 items-stretch"
           >
             {filteredTables.map((table) => {
               const stateMeta = FLOOR_STATE_META[table.floorState];

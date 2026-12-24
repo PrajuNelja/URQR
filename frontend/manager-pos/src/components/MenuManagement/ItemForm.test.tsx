@@ -56,6 +56,7 @@ describe("ItemForm", () => {
         gstPercent: 12,
         vatRate: 0,
         categoryId: "cat-mains",
+        dietaryType: "ALL",
         available: true,
         discountPercent: 10,
         addons: [],
@@ -113,6 +114,7 @@ describe("ItemForm", () => {
         gstPercent: 18,
         vatRate: 4,
         categoryId: "cat-starters",
+        dietaryType: "ALL",
         available: true,
         discountPercent: 5,
         addons: [],
@@ -533,6 +535,7 @@ describe("ItemForm", () => {
     expect(availabilitySwitch.className).toContain("pos-availability-toggle--off");
     expect(screen.getByText("OUT OF STOCK")).toBeInTheDocument();
 
+    await user.selectOptions(screen.getByLabelText(/^Type$/i), "VEG");
     await user.click(saveBtn);
 
     await waitFor(() => {
@@ -544,6 +547,7 @@ describe("ItemForm", () => {
         sgstRate: 6.5,
         vatRate: 3.5,
         categoryId: "cat-starters",
+        dietaryType: "VEG",
         available: false,
         discountPercent: 15,
         addons: [],

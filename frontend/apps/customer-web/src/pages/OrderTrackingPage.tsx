@@ -22,7 +22,12 @@ import {
 import { StitchOrderItemCard } from "../components/stitch/StitchOrderItemCard";
 import { StitchTopHeader } from "../components/stitch/StitchTopHeader";
 import { fetchPublicOrder, isCustomerApiError, type PublicOrderTrackingExtended } from "../lib/customerApi";
-import { formatGstRateLabel, formatINR, isOrderSettledPaid } from "../lib/money";
+import {
+  compareOrdersChronologically,
+  formatGstRateLabel,
+  formatINR,
+  isOrderSettledPaid,
+} from "../lib/money";
 import {
   subscribeToPublicOrder,
   type PublicRealtimeConnectionState,
@@ -60,7 +65,12 @@ function groupTrackedOrderItems(
 
   for (const item of items) {
     const status = item.kitchenStatus ?? fallbackStatus;
-    const key = `${item.menuItemId || item.name.trim().toLowerCase()}::${(item.notes ?? "").trim()}::${status}`;
+    const addonsKey = (item.addons ?? [])
+      .map((addon) => addon.trim())
+      .filter(Boolean)
+      .sort()
+      .join("|");
+    const key = `${item.menuItemId || item.name.trim().toLowerCase()}::${addonsKey}::${(item.notes ?? "").trim()}::${status}`;
     const existingIdx = byKey.get(key);
     if (existingIdx === undefined) {
       const addonCounts = new Map<string, number>();
@@ -75,10 +85,27 @@ function groupTrackedOrderItems(
       });
     } else {
       const target = groups[existingIdx];
+      const sumOptional = (a?: number | null, b?: number | null) =>
+        typeof a === "number" || typeof b === "number"
+          ? (typeof a === "number" ? a : 0) + (typeof b === "number" ? b : 0)
+          : undefined;
+      const mergedPreTax = sumOptional(
+        target.item.preTaxTotalPaise,
+        item.preTaxTotalPaise,
+      );
+      const mergedDiscount = sumOptional(target.item.discountPaise, item.discountPaise);
+      const mergedCgst = sumOptional(target.item.cgstPaise, item.cgstPaise);
+      const mergedSgst = sumOptional(target.item.sgstPaise, item.sgstPaise);
+      const mergedVat = sumOptional(target.item.vatPaise, item.vatPaise);
       target.item = {
         ...target.item,
         quantity: target.item.quantity + item.quantity,
         lineTotalPaise: target.item.lineTotalPaise + item.lineTotalPaise,
+        ...(mergedPreTax !== undefined ? { preTaxTotalPaise: mergedPreTax } : {}),
+        ...(mergedDiscount !== undefined ? { discountPaise: mergedDiscount } : {}),
+        ...(mergedCgst !== undefined ? { cgstPaise: mergedCgst } : {}),
+        ...(mergedSgst !== undefined ? { sgstPaise: mergedSgst } : {}),
+        ...(mergedVat !== undefined ? { vatPaise: mergedVat } : {}),
       };
       for (const addon of item.addons ?? []) {
         const label = addon.trim();
@@ -90,7 +117,7 @@ function groupTrackedOrderItems(
   return groups.map(({ item, addonCounts }) => ({
     ...item,
     addons: Array.from(addonCounts.entries()).map(([label, count]) =>
-      item.quantity > 1 && count < item.quantity ? `+ ${count}× ${label}` : `+ ${label}`,
+      count > 1 ? `+ ${count}× ${label}` : `+ ${label}`,
     ),
   }));
 }
@@ -274,8 +301,8 @@ export function OrderTrackingPage({
     };
   }, [orderId, trackingToken, queryClient]);
 
-  const combinedOrders = useMemo(() => {
-    if (!order) return [];
+  const { combinedOrders, numberedOrdersNewestFirst } = useMemo(() => {
+    if (!order) return { combinedOrders: [], numberedOrdersNewestFirst: [] };
     const seen = new Set<string>([order.orderId]);
     const list = [order];
     for (const entry of siblingTableOrders) {
@@ -284,7 +311,15 @@ export function OrderTrackingPage({
         list.push(entry.order);
       }
     }
-    return list;
+    list.sort(compareOrdersChronologically);
+    const numbered = list.map((ord, idx) => ({
+      order: ord,
+      roundNumber: idx + 1,
+    }));
+    return {
+      combinedOrders: list,
+      numberedOrdersNewestFirst: [...numbered].reverse(),
+    };
   }, [order, siblingTableOrders]);
 
   const activeStepIndex = useMemo(() => {
@@ -575,8 +610,8 @@ export function OrderTrackingPage({
               >
                 <div className="flex flex-col gap-0.5 min-w-0">
                   <span className="min-w-0 break-words font-[var(--urqr-font-mono)] text-[12px] leading-[16px] tabular-nums text-[var(--urqr-text-muted)]">
-                    {combinedOrders.length > 1
-                      ? `Orders ${combinedOrders.map((ord) => `#${ord.orderNumber}`).join(", ")}`
+                    {numberedOrdersNewestFirst.length > 1
+                      ? `Orders ${numberedOrdersNewestFirst.map(({ order: ord }) => `#${ord.orderNumber}`).join(", ")}`
                       : `Order #${order.orderNumber}`}
                   </span>
                   <h1 className="font-[var(--urqr-font-display)] text-[20px] font-semibold leading-[28px] tracking-[-0.1px] text-[var(--urqr-text)]">
@@ -630,8 +665,8 @@ export function OrderTrackingPage({
                 </div>
 
                 <div className="flex flex-col gap-3">
-                  {combinedOrders.length > 1
-                    ? combinedOrders.map((trackedOrder, groupIndex) => (
+                  {numberedOrdersNewestFirst.length > 1
+                    ? numberedOrdersNewestFirst.map(({ order: trackedOrder, roundNumber }) => (
                         <div
                           key={trackedOrder.orderId}
                           data-testid={`customer-order-group-${trackedOrder.orderId}`}
@@ -639,7 +674,7 @@ export function OrderTrackingPage({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-dashed border-[var(--urqr-border)] pb-1.5">
                             <span className="inline-flex items-center rounded bg-[var(--urqr-primary)]/12 px-1.5 py-0.5 text-[10px] font-bold text-[var(--urqr-primary-active)]">
-                              Order {groupIndex + 1}
+                              Order {roundNumber}
                             </span>
                             <span className="min-w-0 break-all font-mono text-[11px] font-semibold text-[var(--urqr-text-muted)]">
                               #{trackedOrder.orderNumber}

@@ -37,6 +37,7 @@ export const PublicMenuItemSchema = z.object({
   sgstRate: z.number().min(0).max(100),
   available: z.boolean(),
   veg: z.boolean(),
+  dietaryType: z.string().nullable().optional(),
   description: z.string().nullable().optional(),
   imageUrl: z.string().nullable().optional(),
   addons: z.array(PublicMenuItemAddonSchema).optional(),

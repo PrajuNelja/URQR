@@ -224,11 +224,14 @@ export function CustomerMenuPage({
       if (activeCategoryId !== "all" && item.categoryId !== activeCategoryId) {
         return false;
       }
-      if (foodFilter === "veg" && !item.veg) {
-        return false;
+      const itemType = item.dietaryType?.trim().toUpperCase();
+      if (foodFilter === "veg") {
+        if (itemType === "ALL" || itemType === "NON_VEG") return false;
+        if (itemType !== "VEG" && !item.veg) return false;
       }
-      if (foodFilter === "non-veg" && item.veg) {
-        return false;
+      if (foodFilter === "non-veg") {
+        if (itemType === "ALL" || itemType === "VEG") return false;
+        if (itemType !== "NON_VEG" && item.veg) return false;
       }
       if (needle) {
         const haystack = `${item.name} ${item.description ?? ""}`.toLowerCase();
@@ -460,7 +463,7 @@ export function CustomerMenuPage({
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain bg-[var(--urqr-bg)] px-3.5 pb-5 pt-3"
+          className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain bg-[var(--urqr-bg)] px-2.5 pb-5 pt-3 min-[360px]:px-3.5"
         >
           <h1 className="urqr-visually-hidden">Restaurant Menu</h1>
 
@@ -700,7 +703,7 @@ export function CustomerMenuPage({
               ) : (
                 <ul
                   aria-label="Menu items"
-                  className="grid grid-cols-2 gap-2.5 sm:gap-3"
+                  className="grid grid-cols-2 gap-2 min-[360px]:gap-2.5 sm:gap-3"
                 >
                   {filteredItems.map((item) => {
                     const qtyInCart = getCartQuantityForMenuItem(item.id);

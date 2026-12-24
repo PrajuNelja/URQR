@@ -242,6 +242,8 @@ export const WaiterMenuItemSchema = z.object({
   sgstRate: OptionalFiniteNumberSchema,
   vatRate: OptionalFiniteNumberSchema,
   kitchenStation: z.string().nullable().optional(),
+  vegetarian: z.boolean().nullable().optional(),
+  dietaryType: z.string().nullable().optional(),
   veg: z.boolean().nullable().optional(),
   isVeg: z.boolean().nullable().optional(),
   addons: z.array(WaiterMenuItemAddonSchema).optional(),

@@ -333,9 +333,7 @@ export function KitchenTicketCard({
           return grouped.map((group) => {
             const formattedAddons = Array.from(group.addonCounts.entries()).map(
               ([label, count]) =>
-                group.quantity > 1 && count < group.quantity
-                  ? `${count}× ${label}`
-                  : label,
+                count > 1 ? `${count}× ${label}` : label,
             );
             return (
               <li

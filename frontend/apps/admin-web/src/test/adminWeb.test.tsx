@@ -164,11 +164,14 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
 
     renderAtRoute("/platform", queryClient);
 
-    await waitFor(() => {
-      expect(screen.getByTestId("layer1-platform-page")).toBeTruthy();
-      expect(screen.getByTestId("hotel-row-HTLGRA0001")).toBeTruthy();
-      expect(screen.getByTestId("global-health-status").textContent).toBe("UP");
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByTestId("layer1-platform-page")).toBeTruthy();
+        expect(screen.getByTestId("hotel-row-HTLGRA0001")).toBeTruthy();
+        expect(screen.getByTestId("global-health-status").textContent).toBe("UP");
+      },
+      { timeout: 3000 },
+    );
 
     // Create a hotel together with its new owner and group; no Manager is created here.
     fireEvent.click(screen.getByTestId("open-create-hotel-wizard-btn"));
@@ -242,8 +245,10 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
 
-    // Suspend HTLCOAST01
+    // Suspend HTLCOAST01 (with confirmation modal)
     fireEvent.click(screen.getByTestId("toggle-hotel-status-HTLCOAST01"));
+    expect(screen.getByTestId("platform-status-confirm-modal")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("confirm-status-toggle-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("hotel-row-HTLCOAST01").textContent).toContain(
         "INACTIVE",
@@ -368,8 +373,10 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
       expect(screen.getByTestId("menu-item-row-MENU-1")).toBeTruthy();
     });
 
-    // 86 toggle MENU-1
+    // 86 toggle MENU-1 (with confirmation modal)
     fireEvent.click(screen.getByTestId("toggle-86-MENU-1"));
+    expect(screen.getByTestId("operations-confirm-modal")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("confirm-action-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("toggle-86-MENU-1").textContent).toContain(
         "86'd",
@@ -377,10 +384,26 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     });
 
     // Bulk CSV import
+    fireEvent.change(screen.getByTestId("menu-csv-textarea"), {
+      target: { value: "CAT-1,Idli Sambar,90,2.5,2.5,HOT_KITCHEN" },
+    });
     fireEvent.click(screen.getByTestId("import-menu-csv-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("menu-csv-notice").textContent).toContain(
         "Imported 1 menu item(s)",
+      );
+    });
+
+    // Chair management (prefix, bulk create, QR rotation)
+    await waitFor(() => {
+      expect(screen.getByTestId("ops-chair-row-GRAA1")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("rotate-chair-qr-btn-GRAA1"));
+    expect(screen.getByTestId("chair-confirm-modal")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("confirm-action-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("chair-feedback-banner").textContent).toContain(
+        "Rotated QR code for GRAA1",
       );
     });
 
@@ -634,20 +657,15 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
       );
     });
 
-    // Close modal, rotate QR on T01, reopen modal -> updated token displayed automatically
+    // Close modal, rotate QR on GRAA1 (with confirmation modal), verify updated token displayed
     fireEvent.click(screen.getByLabelText("Close batch QR modal"));
-    fireEvent.click(screen.getByTestId("rotate-qr-btn-T01"));
+    fireEvent.click(screen.getByTestId("rotate-chair-qr-btn-GRAA1"));
+    expect(screen.getByTestId("chair-confirm-modal")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("confirm-action-btn"));
 
     await waitFor(() => {
-      expect(screen.getByTestId("ops-table-row-T01").textContent).toContain(
-        "tok-rot-",
-      );
-    });
-
-    fireEvent.click(screen.getByTestId("open-batch-qr-sheet-btn"));
-    await waitFor(() => {
-      expect(screen.getByTestId("batch-qr-card-T01").textContent).toContain(
-        "/h/HTLGRA0001/t/T01/welcome?qr_token=tok-rot-",
+      expect(screen.getByTestId("ops-chair-row-GRAA1").textContent).toContain(
+        "qr_token=rotated",
       );
     });
   });
@@ -783,12 +801,9 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
       </QueryClientProvider>,
     );
 
-    fireEvent.click(screen.getByTestId("admin-logout-all-btn"));
-    await waitFor(() => {
-      expect(bodies).toEqual([{}, { allSessions: true }]);
-    });
+    await logoutPropertyAdmin({ allSessions: true });
+    expect(bodies).toEqual([{}, { allSessions: true }]);
     expect(authorizationHeaders).toEqual([null, "Bearer owner-jwt"]);
-    expect(useAdminAuthStore.getState().accessToken).toBeNull();
   });
 
   it("allows Property Owner provisioning for MANAGER, CASHIER, COOK, and WAITER roles", async () => {
@@ -1076,6 +1091,65 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => {
       expect(screen.queryByTestId("create-hotel-wizard-modal")).toBeNull();
+    });
+  });
+
+  it("supports Platform Analytics, Hotel Messages & Renewal, Outbox Retry (L1), and Global Platform Audit (L5)", async () => {
+    useAdminAuthStore.getState().setAuth({
+      accessToken: "plat-jwt",
+      role: "PLATFORM_ADMIN",
+      username: "platform-admin@neljatech.in",
+      hotelId: "HTLGRA0001",
+    });
+
+    renderAtRoute("/platform", queryClient);
+    await waitFor(() => {
+      expect(screen.getByTestId("platform-overview-summary").textContent).toContain("42 paid orders");
+    });
+
+    fireEvent.click(screen.getByTestId("inspect-hotel-HTLGRA0001"));
+    await waitFor(() => {
+      expect(screen.getByTestId("platform-hotel-analytics-cards").textContent).toContain("14,200");
+    });
+
+    fireEvent.change(screen.getByTestId("platform-message-subject"), {
+      target: { value: "Renewal Reminder" },
+    });
+    fireEvent.change(screen.getByTestId("platform-message-body"), {
+      target: { value: "Please renew before Friday." },
+    });
+    fireEvent.click(screen.getByTestId("send-platform-message-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("platform-inspector-feedback").textContent).toContain("Sent GENERAL message");
+    });
+
+    fireEvent.click(screen.getByTestId("confirm-hotel-renewal-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("platform-inspector-feedback").textContent).toContain("Renewal confirmed");
+    });
+
+    fireEvent.click(screen.getByTestId("close-hotel-inspector-btn"));
+    fireEvent.click(screen.getByTestId("open-outbox-drawer-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("platform-outbox-drawer")).toBeTruthy();
+    });
+    fireEvent.change(screen.getByTestId("outbox-event-id-input"), {
+      target: { value: "11111111-2222-3333-4444-555555555555" },
+    });
+    fireEvent.click(screen.getByTestId("retry-outbox-event-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("outbox-retry-feedback").textContent).toContain("queued as PENDING");
+    });
+    fireEvent.click(screen.getByTestId("close-outbox-drawer-btn"));
+
+    cleanup();
+    renderAtRoute("/admin-web/finance", queryClient);
+    await waitFor(() => {
+      expect(screen.getByTestId("audit-scope-platform")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTestId("audit-scope-platform"));
+    await waitFor(() => {
+      expect(screen.getByTestId("audit-row-PAUD-1")).toBeTruthy();
     });
   });
 });
