@@ -290,7 +290,7 @@ export function WaiterFloorPage({
         {toastMessage && (
           <div
             role="status"
-            className={`rounded-2xl border px-[16px] py-2.5 text-xs font-semibold flex items-center justify-between gap-2 shadow-xs ${
+            className={`fixed top-[68px] right-4 z-[60] max-w-sm rounded-2xl border px-[16px] py-2.5 text-xs font-semibold flex items-center justify-between gap-2 shadow-lg pointer-events-auto ${
               toastMessage.kind === "success"
                 ? "bg-[#EEF7F0] border-[#CBE3D1] text-[#2A7B46]"
                 : "bg-[#FEF6E7] border-[#F3D9A4] text-[#92400E]"
@@ -384,6 +384,7 @@ export function WaiterFloorPage({
         isCallsError={isOnline && floorData.customerCallsQuery.isError}
         callsError={floorData.customerCallsQuery.error}
         isAttendingCall={floorData.attendCustomerCallMutation.isPending}
+        attendingCallId={floorData.attendCustomerCallMutation.variables ?? null}
         liveTables={floorData.liveTables}
         nowMs={nowMs}
         onClose={() => setActiveDrawer(null)}
