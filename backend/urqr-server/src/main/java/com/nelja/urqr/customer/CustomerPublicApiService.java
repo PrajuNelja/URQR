@@ -60,6 +60,8 @@ public class CustomerPublicApiService {
     private final PublicChairTokenService chairTokens;
     private final ObjectMapper objectMapper;
     private final PublicMenuCacheService publicMenus;
+    @Autowired(required = false)
+    private com.nelja.urqr.common.access.HotelEntitlementService entitlements;
 
     @Autowired
     public CustomerPublicApiService(JdbcTemplate jdbc, HotelRepository hotels, HotelRlsContext rls,
@@ -85,6 +87,7 @@ public class CustomerPublicApiService {
     @Transactional(readOnly = true)
     public MenuResponse menu(String hotelCode, String tableCode, String qrToken) {
         PublicTableTokenService.ResolvedTable table = tokens.resolveTable(hotelCode, tableCode, qrToken);
+        requireCustomerModule(table.hotelId());
         PublicMenuCacheService.MenuSnapshot menu = publicMenus.forHotel(table.hotelId());
         return new MenuResponse(menu.hotelName(), table.hotelId(), table.tableCode(), table.tableLabel(),
                 menu.categories(), menu.items(), null);
@@ -99,6 +102,7 @@ public class CustomerPublicApiService {
             throw new IllegalStateException("Chair QR service is not configured");
         }
         PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrSecret);
+        requireCustomerModule(chair.hotelId());
         verifyChairSessionAccess(chair.hotelId(), chair.chairId(), chairSessionToken);
         if (!hasChairSessionLock(chair.hotelId(), chair.chairId())
                 && isChairAwaitingVacate(chair.hotelId(), chair.chairId())) {
@@ -206,6 +210,7 @@ public class CustomerPublicApiService {
     public ChairMenuResponse chairMenu(String chairCode, String qrSecret, String chairSessionToken) {
         if (chairTokens == null) throw new IllegalStateException("Public chair ordering is not configured");
         PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrSecret);
+        requireCustomerModule(chair.hotelId());
         verifyChairSessionAccess(chair.hotelId(), chair.chairId(), chairSessionToken);
         PublicMenuCacheService.MenuSnapshot menu = publicMenus.forHotel(chair.hotelId());
         boolean vacatePending = isChairAwaitingVacate(chair.hotelId(), chair.chairId());
@@ -241,6 +246,7 @@ public class CustomerPublicApiService {
     private OrderCreatedResponse createOrderFor(String hotelId, String tableId, String chairId,
             String chairCode, String tableCode, String idempotencyKey, CreateOrderRequest request,
             String chairSessionToken) {
+        requireCustomerModule(hotelId);
         Hotel hotel = activeHotel(hotelId);
         rls.bindHotel(hotel.getId());
         if (chairId != null && isChairAwaitingVacate(hotel.getId(), chairId)) {
@@ -359,6 +365,12 @@ public class CustomerPublicApiService {
         return new OrderCreatedResponse(orderId, orderNumber, trackingToken, "QUEUED",
                 toPaise(subtotal), toPaise(taxTotal), toPaise(grandTotal), createdAt, chairCode,
                 issuedChairSessionToken);
+    }
+
+    private void requireCustomerModule(String hotelId) {
+        if (entitlements != null) {
+            entitlements.requireModule(hotelId, com.nelja.urqr.common.access.HotelModule.CUSTOMER_QR);
+        }
     }
 
     @Transactional(readOnly = true)

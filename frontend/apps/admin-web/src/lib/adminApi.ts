@@ -1291,3 +1291,39 @@ export async function updateKitchenStation(
   );
   return AdminKitchenStationSchema.parse(res.data);
 }
+
+export const HotelPackageCodeSchema = z.enum([
+  "ALL_IN_ONE_FLAGSHIP",
+  "CUSTOMER_KITCHEN",
+  "WAITER_SINGLE",
+]);
+export type HotelPackageCode = z.infer<typeof HotelPackageCodeSchema>;
+
+export const HotelPackageStateSchema = z.object({
+  hotelId: z.string(),
+  packageCode: z.string(),
+  packageName: z.string(),
+  packagePriceInr: z.number(),
+  enabledModules: z.array(z.string()),
+});
+export type HotelPackageState = z.infer<typeof HotelPackageStateSchema>;
+
+export async function fetchPlatformHotelPackage(
+  hotelId: string,
+): Promise<HotelPackageState> {
+  const res = await apiClient.get<unknown>(
+    `/platform/hotels/${encodeURIComponent(hotelId)}/package`,
+  );
+  return HotelPackageStateSchema.parse(res.data);
+}
+
+export async function updatePlatformHotelPackage(
+  hotelId: string,
+  packageCode: HotelPackageCode,
+): Promise<HotelPackageState> {
+  const res = await apiClient.put<unknown>(
+    `/platform/hotels/${encodeURIComponent(hotelId)}/package`,
+    { packageCode },
+  );
+  return HotelPackageStateSchema.parse(res.data);
+}

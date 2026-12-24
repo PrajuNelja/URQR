@@ -13,6 +13,8 @@ import { PosHeader } from "../Header/PosHeader";
 import { PosSidebar } from "../SideBar/PosSidebar";
 import { ErrorBoundary } from "../ErrorBoundary/ErrorBoundary";
 import { PlatformMessageBanner } from "../../pages/Table_Management/Components/MessageInbox/PlatformMessageBanner";
+import { useHotelEntitlements } from "../../lib/useHotelEntitlements";
+import { PackageUpgradeScreen } from "./PackageUpgradeScreen";
 import { useAuthStore } from "../../lib/authStore";
 import { useHotelProfile } from "../../lib/useHotelProfile";
 import { useDeviceHeartbeat } from "../../lib/bridge/useDeviceHeartbeat";
@@ -70,6 +72,14 @@ export default function PosLayout() {
     pathname.startsWith("/pos/kitchen/");
 
   const { hotelName } = useHotelProfile();
+  const { hasModule, packageName } = useHotelEntitlements();
+
+  const isManagerRoute =
+    pathname.startsWith("/pos") || pathname.startsWith("/dashboard");
+  const isLockedModule =
+    (isKitchen && !hasModule("KITCHEN_KDS")) ||
+    (isManagerRoute && !isKitchen && !hasModule("MANAGER_POS"));
+  const lockedLabel = isKitchen ? "Kitchen KDS" : "Manager POS";
 
   const context = useMemo(
     () => ({
@@ -157,7 +167,14 @@ export default function PosLayout() {
         >
           {!isKitchen && <PlatformMessageBanner />}
           <ErrorBoundary>
-            <Outlet />
+            {isLockedModule ? (
+              <PackageUpgradeScreen
+                requiredModule={lockedLabel}
+                currentPackage={packageName}
+              />
+            ) : (
+              <Outlet />
+            )}
           </ErrorBoundary>
         </main>
       </div>

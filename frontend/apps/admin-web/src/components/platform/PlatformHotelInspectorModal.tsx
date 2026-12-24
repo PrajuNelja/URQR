@@ -4,9 +4,12 @@ import { BarChart3, BadgeCheck, BellPlus, X } from "lucide-react";
 import {
   confirmHotelRenewal,
   fetchPlatformHotelAnalytics,
+  fetchPlatformHotelPackage,
   formatAdminApiError,
   listPlatformHotelMessages,
   sendPlatformMessage,
+  updatePlatformHotelPackage,
+  type HotelPackageCode,
   type PlatformHotelSummary,
   type PlatformMessageCategory,
 } from "../../lib/adminApi";
@@ -64,6 +67,27 @@ export function PlatformHotelInspectorModal({
     queryKey: adminQueryKeys.platformHotelMessages(hotelId),
     enabled: Boolean(hotelId) && !broadcastOnly,
     queryFn: () => listPlatformHotelMessages(hotelId),
+  });
+
+  const packageQuery = useQuery({
+    queryKey: ["platform", "hotel-package", hotelId] as const,
+    enabled: Boolean(hotelId) && !broadcastOnly,
+    queryFn: () => fetchPlatformHotelPackage(hotelId),
+  });
+
+  const packageMutation = useMutation({
+    mutationFn: (code: HotelPackageCode) =>
+      updatePlatformHotelPackage(hotelId, code),
+    onSuccess: (res) => {
+      setErrorMsg(null);
+      setFeedback(
+        `Package updated to ${res.packageName} (₹${res.packagePriceInr.toLocaleString("en-IN")}).`,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: ["platform", "hotel-package", hotelId],
+      });
+    },
+    onError: (err) => setErrorMsg(formatAdminApiError(err)),
   });
 
   const sendMutation = useMutation({
@@ -162,6 +186,49 @@ export function PlatformHotelInspectorModal({
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
+
+        {!broadcastOnly && hotel && (
+          <section className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] p-4 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--urqr-text-secondary)]">
+                  Commercial Package Plan
+                </h3>
+                <p className="text-[11px] text-[var(--urqr-text-muted)]">
+                  Active:{" "}
+                  <strong data-testid="platform-hotel-active-package">
+                    {packageQuery.data
+                      ? `${packageQuery.data.packageName} (₹${packageQuery.data.packagePriceInr.toLocaleString("en-IN")})`
+                      : "All-In-One Flagship Suite (₹49,999)"}
+                  </strong>
+                </p>
+              </div>
+              <select
+                aria-label="Commercial Package Plan"
+                data-testid="platform-hotel-package-select"
+                value={
+                  (packageQuery.data?.packageCode as HotelPackageCode) ??
+                  "ALL_IN_ONE_FLAGSHIP"
+                }
+                disabled={packageMutation.isPending}
+                onChange={(e) =>
+                  packageMutation.mutate(e.target.value as HotelPackageCode)
+                }
+                className="rounded-lg border border-[var(--urqr-border)] bg-white px-2.5 py-1.5 text-xs font-semibold text-[var(--urqr-text)]"
+              >
+                <option value="ALL_IN_ONE_FLAGSHIP">
+                  All-In-One Flagship Suite (₹49,999)
+                </option>
+                <option value="CUSTOMER_KITCHEN">
+                  Customer and Kitchen (₹17,999)
+                </option>
+                <option value="WAITER_SINGLE">
+                  Waiter Mobile Only (₹13,999)
+                </option>
+              </select>
+            </div>
+          </section>
+        )}
 
         {!broadcastOnly && hotel && (
           <section className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] p-4 flex flex-col gap-3">

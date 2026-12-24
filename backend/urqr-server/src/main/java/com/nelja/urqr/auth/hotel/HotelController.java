@@ -5,6 +5,8 @@ import com.nelja.urqr.auth.hotel.dto.HotelResponse;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettings;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettingsPatch;
 import com.nelja.urqr.auth.security.CurrentHotel;
+import com.nelja.urqr.common.access.HotelEntitlementService;
+import com.nelja.urqr.common.access.HotelEntitlementService.HotelEntitlements;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -35,6 +37,8 @@ public class HotelController {
     private final HotelService hotels;
     private final CurrentHotel tenant;
     private final AuditService audit;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private HotelEntitlementService entitlements;
 
     public HotelController(HotelService hotels, CurrentHotel tenant, AuditService audit) {
         this.hotels = hotels;
@@ -46,6 +50,18 @@ public class HotelController {
     @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
     public HotelResponse get(@AuthenticationPrincipal Jwt jwt) {
         return hotels.getCurrentHotel(tenant.hotelId(jwt));
+    }
+
+    @GetMapping("/entitlements")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','COOK','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
+    public HotelEntitlementResponse entitlements(@AuthenticationPrincipal Jwt jwt) {
+        String hotelId = tenant.hotelId(jwt);
+        if (entitlements == null) {
+            var def = com.nelja.urqr.common.access.HotelPackage.ALL_IN_ONE_FLAGSHIP;
+            return new HotelEntitlementResponse(hotelId, def.code(), def.displayName(), def.priceInr(), def.moduleNames());
+        }
+        HotelEntitlements e = entitlements.getEntitlements(hotelId);
+        return new HotelEntitlementResponse(hotelId, e.packageCode(), e.packageName(), e.packagePriceInr(), e.moduleNames());
     }
 
     @GetMapping("/chair-code")
@@ -109,4 +125,6 @@ public class HotelController {
     public record ChairCodeRequest(@NotBlank @Size(min = 3, max = 3)
             @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z]{3}") String chairCode) { }
     public record ChairCodeResponse(String chairCode) { }
+    public record HotelEntitlementResponse(String hotelId, String packageCode, String packageName,
+            int packagePriceInr, java.util.List<String> enabledModules) { }
 }

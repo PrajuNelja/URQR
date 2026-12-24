@@ -1590,6 +1590,60 @@ export const adminMockHandlers = [
     return HttpResponse.json(created, { status: 201 });
   }),
 
+  http.get("*/api/v1/platform/hotels/:hotelId/package", ({ params }) => {
+    return HttpResponse.json({
+      hotelId: String(params.hotelId),
+      packageCode: "ALL_IN_ONE_FLAGSHIP",
+      packageName: "All-In-One Flagship Suite",
+      packagePriceInr: 49999,
+      enabledModules: [
+        "CUSTOMER_QR",
+        "KITCHEN_KDS",
+        "MANAGER_POS",
+        "WAITER_MOBILE",
+        "WAITER_TABLET",
+      ],
+    });
+  }),
+
+  http.put(
+    "*/api/v1/platform/hotels/:hotelId/package",
+    async ({ params, request }) => {
+      const body = (await request.json()) as { packageCode: string };
+      const map: Record<string, { name: string; price: number; mods: string[] }> = {
+        ALL_IN_ONE_FLAGSHIP: {
+          name: "All-In-One Flagship Suite",
+          price: 49999,
+          mods: [
+            "CUSTOMER_QR",
+            "KITCHEN_KDS",
+            "MANAGER_POS",
+            "WAITER_MOBILE",
+            "WAITER_TABLET",
+          ],
+        },
+        CUSTOMER_KITCHEN: {
+          name: "Customer and Kitchen",
+          price: 17999,
+          mods: ["CUSTOMER_QR", "KITCHEN_KDS"],
+        },
+        WAITER_SINGLE: {
+          name: "Waiter",
+          price: 13999,
+          mods: ["WAITER_MOBILE"],
+        },
+      };
+      const entry = map[body.packageCode] ?? map.ALL_IN_ONE_FLAGSHIP;
+      return HttpResponse.json({
+        hotelId: String(params.hotelId),
+        packageCode: body.packageCode,
+        packageName: entry.name,
+        packagePriceInr: entry.price,
+        enabledModules: entry.mods,
+      });
+    },
+  ),
+
   http.post("*/api/v1/chairs/:chairCode/rotate-qr", ({ params }) => {
     const chairCode = String(params.chairCode);
     return HttpResponse.json({

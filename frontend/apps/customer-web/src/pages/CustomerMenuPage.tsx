@@ -243,7 +243,14 @@ export function CustomerMenuPage({
     });
   }, [menu, activeCategoryId, foodFilter, searchQuery]);
 
+  const isPackageDisabled =
+    isError &&
+    isCustomerApiError(error) &&
+    error.code === "FORBIDDEN" &&
+    error.message.includes("PACKAGE_MODULE_DISABLED");
+
   const isExpiredOrInvalidQr =
+    !isPackageDisabled &&
     isError &&
     isCustomerApiError(error) &&
     (error.code === "NOT_FOUND" || error.code === "FORBIDDEN");
@@ -260,6 +267,27 @@ export function CustomerMenuPage({
       clearSession();
     }
   }, [clearCart, clearSession, isExpiredOrInvalidQr]);
+
+  if (isPackageDisabled) {
+    return (
+      <div
+        data-testid="customer-package-disabled"
+        className="min-h-screen flex items-center justify-center p-6 bg-[#FAF7F2]"
+      >
+        <div className="max-w-sm w-full rounded-2xl border border-amber-200 bg-white p-6 text-center shadow-sm">
+          <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
+            Nelja Tech URQR
+          </p>
+          <h1 className="mt-2 text-lg font-bold text-stone-900">
+            QR Ordering Not Enabled
+          </h1>
+          <p className="mt-2 text-sm text-stone-600">
+            Contactless Customer QR ordering is not included in this hotel&apos;s active plan.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (isExpiredOrInvalidQr) {
     return <Navigate to="/invalid-qr" replace />;
