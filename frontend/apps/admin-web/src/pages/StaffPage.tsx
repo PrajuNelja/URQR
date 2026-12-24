@@ -60,7 +60,10 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
     queryFn: () => listKitchenStations(true),
   });
 
-  const configuredStations = stationsQuery.data ?? [];
+  const configuredStations = useMemo(
+    () => stationsQuery.data ?? [],
+    [stationsQuery.data],
+  );
   const stationOptions = useMemo(() => {
     const activeCodes = configuredStations
       .filter((s) => s.active)
