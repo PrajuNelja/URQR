@@ -80,6 +80,7 @@ export function PlatformHotelInspectorModal({
       updatePlatformHotelPackage(hotelId, code),
     onSuccess: (res) => {
       setErrorMsg(null);
+      queryClient.setQueryData(["platform", "hotel-package", hotelId], res);
       setFeedback(
         `Package updated to ${res.packageName} (₹${res.packagePriceInr.toLocaleString("en-IN")}).`,
       );

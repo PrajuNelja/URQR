@@ -265,6 +265,7 @@ public class PlatformHotelController {
     }
 
     @GetMapping("/{hotelId}/package")
+    @Transactional(readOnly = true)
     @Operation(summary = "Get the active commercial package and enabled modules for a hotel")
     public HotelPackageState getPackage(@PathVariable String hotelId) {
         rlsContext.allowPlatformAdministration();
