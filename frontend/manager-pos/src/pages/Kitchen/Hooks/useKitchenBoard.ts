@@ -11,6 +11,7 @@ import {
   updateKitchenStatus,
 } from "../kitchenApi";
 import {
+  DEFAULT_KITCHEN_STATIONS,
   KitchenStationSchema,
   NEXT_KITCHEN_STATUS,
   type KitchenCancelledAlert,
@@ -118,13 +119,16 @@ function writeCachedBoardTickets(
   }
 }
 
-export function readPersistedKitchenStation(): KitchenStation {
+export function readPersistedKitchenStation(
+  allowedStations: ReadonlySet<string> = new Set(DEFAULT_KITCHEN_STATIONS),
+): KitchenStation {
   if (typeof window === "undefined") return "ALL";
   try {
     const raw = window.localStorage.getItem(KITCHEN_STATION_STORAGE_KEY);
     if (!raw) return "ALL";
     const parsed = KitchenStationSchema.safeParse(raw.trim().toUpperCase());
-    return parsed.success ? parsed.data : "ALL";
+    if (!parsed.success) return "ALL";
+    return allowedStations.has(parsed.data) ? parsed.data : "ALL";
   } catch {
     return "ALL";
   }

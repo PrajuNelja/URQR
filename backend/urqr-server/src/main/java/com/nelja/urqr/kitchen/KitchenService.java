@@ -65,11 +65,19 @@ public class KitchenService {
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
     private final AuditService audit;
+    private final com.nelja.urqr.common.access.HotelKitchenStationService stationService;
 
     public KitchenService(JdbcTemplate jdbc, ObjectMapper objectMapper, AuditService audit) {
+        this(jdbc, objectMapper, audit, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public KitchenService(JdbcTemplate jdbc, ObjectMapper objectMapper, AuditService audit,
+            com.nelja.urqr.common.access.HotelKitchenStationService stationService) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.audit = audit;
+        this.stationService = stationService;
     }
 
     @Transactional(readOnly = true)
@@ -84,7 +92,7 @@ public class KitchenService {
 
     @Transactional(readOnly = true)
     public List<KitchenOrderTicketDto> list(String hotelId, String requestedStation, boolean includeServed) {
-        String station = normalizeStation(requestedStation);
+        String station = normalizeStation(hotelId, requestedStation);
         return tickets(hotelId, station, includeServed);
     }
 
@@ -96,7 +104,7 @@ public class KitchenService {
     @Transactional(readOnly = true)
     public List<KitchenOrderTicketDto> list(String hotelId, String requestedStation, int page, int size,
             boolean includeServed) {
-        String station = normalizeStation(requestedStation);
+        String station = normalizeStation(hotelId, requestedStation);
         if (page < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be zero or greater");
         }
@@ -110,7 +118,7 @@ public class KitchenService {
     @Transactional(readOnly = true)
     public List<KitchenOrderTicketDto> listForWaiter(String hotelId, String waiterId,
             String requestedStation, Integer page, Integer size, boolean includeServed) {
-        String station = normalizeStation(requestedStation);
+        String station = normalizeStation(hotelId, requestedStation);
         List<String> assignedCodes = jdbc.queryForList("""
                 SELECT chair_code FROM dining_chair
                  WHERE hotel_id = ? AND assigned_waiter_id = ? AND active = TRUE
@@ -150,7 +158,7 @@ public class KitchenService {
             String requestedStation, Integer page, Integer size, boolean includeServed,
             String tokenStation) {
         String assignedStation = resolveCookStation(hotelId, cookId, "COOK", tokenStation);
-        String requested = normalizeStation(requestedStation);
+        String requested = normalizeStation(hotelId, requestedStation);
         String effectiveStation;
         if (!"ALL".equals(assignedStation)) {
             if (requested != null && !"ALL".equals(requested) && !assignedStation.equals(requested)) {
@@ -698,8 +706,11 @@ public class KitchenService {
         return List.copyOf(allTickets.subList(start, end));
     }
 
-    private static String normalizeStation(String requestedStation) {
+    private String normalizeStation(String hotelId, String requestedStation) {
         if (requestedStation == null || requestedStation.isBlank()) return null;
+        if (stationService != null) {
+            return stationService.requireValidStation(hotelId, requestedStation, true);
+        }
         String station = requestedStation.trim().toUpperCase(java.util.Locale.ROOT);
         if (!List.of("ALL", "HOT_KITCHEN", "GRILL", "BEVERAGES", "DESSERTS").contains(station)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported kitchen station");

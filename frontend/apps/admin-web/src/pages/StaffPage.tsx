@@ -1,8 +1,8 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
-import { KeyRound, UserPlus, X } from "lucide-react";
-import { KitchenStationSchema, type KitchenStation } from "@urqr/types";
+import { KeyRound, Plus, UserPlus, X } from "lucide-react";
+import { DEFAULT_KITCHEN_STATIONS, type KitchenStation } from "@urqr/types";
 import { UnselectedHotelPrompt } from "../components/UnselectedHotelPrompt";
 import {
   ConfirmActionModal,
@@ -10,12 +10,15 @@ import {
 } from "../components/ConfirmActionModal";
 import { useModalFocusTrap } from "../lib/useModalFocusTrap";
 import {
+  createKitchenStation,
   createStaffUser,
   formatAdminApiError,
+  listKitchenStations,
   listPropertyAdminRoles,
   listRoles,
   listUsers,
   toggleStaffUserStatus,
+  updateKitchenStation,
   updateStaffUser,
   type StaffUserItem,
 } from "../lib/adminApi";
@@ -23,7 +26,6 @@ import { adminQueryKeys } from "../lib/queryClient";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
 import { ADMIN_COPY } from "../lib/adminCopy";
 
-const STATIONS = KitchenStationSchema.options;
 const STAFF_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function StaffPage() {
@@ -51,6 +53,69 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
   const usersQuery = useQuery({
     queryKey: adminQueryKeys.users(hotelId),
     queryFn: listUsers,
+  });
+
+  const stationsQuery = useQuery({
+    queryKey: adminQueryKeys.kitchenStations(hotelId, true),
+    queryFn: () => listKitchenStations(true),
+  });
+
+  const configuredStations = stationsQuery.data ?? [];
+  const stationOptions = useMemo(() => {
+    const activeCodes = configuredStations
+      .filter((s) => s.active)
+      .map((s) => s.code);
+    const base =
+      activeCodes.length > 0
+        ? ["ALL", ...activeCodes]
+        : [...DEFAULT_KITCHEN_STATIONS];
+    return Array.from(new Set(base));
+  }, [configuredStations]);
+
+  const [stationCode, setStationCode] = useState("");
+  const [stationLabel, setStationLabel] = useState("");
+  const [stationFeedback, setStationFeedback] = useState<string | null>(null);
+  const [stationError, setStationError] = useState<string | null>(null);
+
+  const createStationMutation = useMutation({
+    mutationFn: createKitchenStation,
+    onSuccess: (created) => {
+      setStationCode("");
+      setStationLabel("");
+      setStationError(null);
+      setStationFeedback(`Added kitchen station ${created.code} (${created.label}).`);
+      void queryClient.invalidateQueries({
+        queryKey: ["admin", "kitchen-stations", hotelId],
+      });
+    },
+    onError: (err) => {
+      setStationFeedback(null);
+      setStationError(formatAdminApiError(err, "Failed to add kitchen station."));
+    },
+  });
+
+  const toggleStationMutation = useMutation({
+    mutationFn: ({ code, active }: { code: string; active: boolean }) =>
+      updateKitchenStation(code, { active }),
+    onSuccess: (updated) => {
+      setStationError(null);
+      setStationFeedback(
+        `Station ${updated.code} is now ${updated.active ? "ACTIVE" : "DISABLED"}.`,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: ["admin", "kitchen-stations", hotelId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: adminQueryKeys.users(hotelId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: adminQueryKeys.menuItems(hotelId),
+      });
+    },
+    onError: (err) => {
+      setStationFeedback(null);
+      setStationError(formatAdminApiError(err, "Failed to update kitchen station."));
+    },
   });
 
   const [username, setUsername] = useState("");
@@ -307,7 +372,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
               }
               className="h-10 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-sm disabled:opacity-60"
             >
-              {STATIONS.map((station) => (
+              {stationOptions.map((station) => (
                 <option key={station} value={station}>
                   {station}
                 </option>
@@ -382,7 +447,10 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
                           }
                           className="h-8 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2 text-xs font-mono"
                         >
-                          {STATIONS.map((station) => (
+                          {(stationOptions.includes(user.kitchenStation ?? "ALL")
+                            ? stationOptions
+                            : [...stationOptions, user.kitchenStation ?? "ALL"]
+                          ).map((station) => (
                             <option key={station} value={station}>
                               {station}
                             </option>
@@ -456,6 +524,147 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
               })}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      <section
+        data-testid="kitchen-stations-section"
+        className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-[var(--urqr-text)]">
+              Hotel Kitchen Stations
+            </h2>
+            <p className="text-xs text-[var(--urqr-text-secondary)]">
+              Customize stations for this hotel. Disabling a station automatically reassigns its cooks and menu items to ALL.
+            </p>
+          </div>
+        </div>
+
+        <form
+          autoComplete="off"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setStationError(null);
+            setStationFeedback(null);
+            const normalizedCode = stationCode
+              .trim()
+              .replace(/[\s-]+/g, "_")
+              .toUpperCase();
+            if (!/^[A-Z0-9_]{2,32}$/.test(normalizedCode) || normalizedCode === "ALL") {
+              setStationError(
+                "Station code must be 2–32 letters, numbers, or underscores (cannot be ALL).",
+              );
+              return;
+            }
+            if (!stationLabel.trim()) {
+              setStationError("Enter a station display label.");
+              return;
+            }
+            createStationMutation.mutate({
+              code: normalizedCode,
+              label: stationLabel.trim(),
+            });
+          }}
+          className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
+        >
+          <div className="flex flex-col gap-1">
+            <label htmlFor="station-code-input" className="text-xs font-semibold">
+              Station Code
+            </label>
+            <input
+              id="station-code-input"
+              data-testid="station-code-input"
+              type="text"
+              value={stationCode}
+              onChange={(e) => setStationCode(e.target.value.toUpperCase())}
+              placeholder="e.g. TANDOOR"
+              className="h-9 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-xs font-mono uppercase"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="station-label-input" className="text-xs font-semibold">
+              Display Label
+            </label>
+            <input
+              id="station-label-input"
+              data-testid="station-label-input"
+              type="text"
+              value={stationLabel}
+              onChange={(e) => setStationLabel(e.target.value)}
+              placeholder="e.g. Tandoor & Clay Oven"
+              className="h-9 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-xs"
+            />
+          </div>
+          <button
+            type="submit"
+            data-testid="add-kitchen-station-btn"
+            disabled={createStationMutation.isPending}
+            className="h-9 px-4 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{createStationMutation.isPending ? "Adding..." : "Add Station"}</span>
+          </button>
+        </form>
+
+        {stationError && (
+          <p role="alert" className="text-xs font-semibold text-[var(--urqr-error)]">
+            {stationError}
+          </p>
+        )}
+        {stationFeedback && (
+          <p role="status" className="text-xs font-semibold text-[var(--urqr-success)]">
+            {stationFeedback}
+          </p>
+        )}
+
+        <div className="divide-y divide-[var(--urqr-border)] rounded-lg border border-[var(--urqr-border)]">
+          {configuredStations.map((st) => (
+            <div
+              key={st.code}
+              data-testid={`station-row-${st.code}`}
+              className="px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="font-mono font-bold text-[var(--urqr-primary)]">
+                  {st.code}
+                </span>
+                <span className="font-semibold text-[var(--urqr-text)]">
+                  {st.label}
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid={`toggle-station-status-${st.code}`}
+                disabled={toggleStationMutation.isPending}
+                onClick={() =>
+                  setPendingConfirm({
+                    title: st.active
+                      ? `Disable station ${st.code}?`
+                      : `Enable station ${st.code}?`,
+                    description: st.active
+                      ? `Disabling ${st.code} (${st.label}) will automatically reassign all menu items and cooks on this station to ALL.`
+                      : `Enabling ${st.code} (${st.label}) will make it available again for cooks and menu items.`,
+                    confirmLabel: st.active ? "Disable Station" : "Enable Station",
+                    variant: st.active ? "danger" : "success",
+                    onConfirm: () =>
+                      toggleStationMutation.mutate({
+                        code: st.code,
+                        active: !st.active,
+                      }),
+                  })
+                }
+                className={`h-7 min-w-[78px] px-2.5 rounded-full text-[11px] font-bold inline-flex items-center justify-center cursor-pointer ${
+                  st.active
+                    ? "bg-[var(--urqr-success-bg)] text-[var(--urqr-success)]"
+                    : "bg-[var(--urqr-error-bg)] text-[var(--urqr-error)]"
+                }`}
+              >
+                {st.active ? "Active" : "Disabled"}
+              </button>
+            </div>
+          ))}
         </div>
       </section>
 

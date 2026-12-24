@@ -21,8 +21,14 @@ import {
 import { VirtualKeyboard } from "../../../../components/Keyboard/VirtualKeyboard";
 import { PosLayoutContext } from "../../../../components/Layout/PosLayoutContext";
 import {
+  KITCHEN_STATIONS_QUERY_KEY,
+  buildStationOptions,
+  getKitchenStations,
+} from "../../../../lib/kitchenStationsApi";
+import {
   STAFF_LIST_KEY,
   STAFF_ROLES_KEY,
+  createStaffRole,
   extractStaffApiErrorMessage,
   getStaff,
   getStaffRoles,
@@ -70,9 +76,12 @@ function getStaffInitials(username: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-function formatStationLabel(station?: string | null): string {
+function formatStationLabel(
+  station: string | null | undefined,
+  stationOptions: ReadonlyArray<{ value: string; label: string }> = KITCHEN_STATION_OPTIONS,
+): string {
   if (!station || station === "ALL") return "All Stations";
-  const found = KITCHEN_STATION_OPTIONS.find((opt) => opt.value === station);
+  const found = stationOptions.find((opt) => opt.value === station);
   return found ? found.label : station;
 }
 
@@ -132,6 +141,35 @@ export function StaffManagementPage() {
     queryKey: STAFF_ROLES_KEY,
     queryFn: ({ signal }) => getStaffRoles(signal),
   });
+
+  const stationsQuery = useQuery({
+    queryKey: KITCHEN_STATIONS_QUERY_KEY,
+    queryFn: ({ signal }) => getKitchenStations(signal),
+    retry: false,
+  });
+
+  const stationOptions = useMemo(
+    () => buildStationOptions(stationsQuery.data, KITCHEN_STATION_OPTIONS),
+    [stationsQuery.data],
+  );
+
+  const ensuredRolesRef = useRef(false);
+  useEffect(() => {
+    if (!rolesQuery.isSuccess || ensuredRolesRef.current) return;
+    const existingNames = new Set(
+      rolesQuery.data.map((r) => r.name.toUpperCase()),
+    );
+    const missing = (["COOK", "WAITER"] as const).filter(
+      (roleName) => !existingNames.has(roleName),
+    );
+    if (missing.length === 0) return;
+    ensuredRolesRef.current = true;
+    void Promise.all(missing.map((name) => createStaffRole(name)))
+      .then(() => queryClient.invalidateQueries({ queryKey: STAFF_ROLES_KEY }))
+      .catch(() => {
+        ensuredRolesRef.current = false;
+      });
+  }, [rolesQuery.isSuccess, rolesQuery.data, queryClient]);
 
   const [pendingStatusUserId, setPendingStatusUserId] = useState<string | null>(null);
   const [suspendTarget, setSuspendTarget] = useState<StaffUserDto | null>(null);
@@ -430,7 +468,7 @@ export function StaffManagementPage() {
                               </td>
                               <td className="py-[14px] px-[20px] w-[18%] text-[13px] text-[#7A6A5A] dark:text-[#BFAEA0] whitespace-nowrap">
                                 {roleKey === "COOK"
-                                  ? formatStationLabel(member.kitchenStation)
+                                  ? formatStationLabel(member.kitchenStation, stationOptions)
                                   : "—"}
                               </td>
                               <td className="py-[14px] px-[20px] w-[15%]">
@@ -540,6 +578,7 @@ export function StaffManagementPage() {
         isOpen={modalOpen}
         editingUser={editingUser}
         roles={roles}
+        stationOptions={stationOptions}
         onClose={() => {
           setModalOpen(false);
           setEditingUser(null);

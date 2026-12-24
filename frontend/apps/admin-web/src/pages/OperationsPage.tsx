@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Download, Printer, Upload, X } from "lucide-react";
-import { KitchenStationSchema, type KitchenStation } from "@urqr/types";
+import { DEFAULT_KITCHEN_STATIONS, type KitchenStation } from "@urqr/types";
 import { UnselectedHotelPrompt } from "../components/UnselectedHotelPrompt";
 import {
   ConfirmActionModal,
@@ -17,6 +17,7 @@ import {
   isDeviceStale,
   listAllMenuItems,
   listDevices,
+  listKitchenStations,
   listMenuCategories,
   toggleMenuItemAvailability,
   updateMenuItem,
@@ -30,8 +31,6 @@ import {
 } from "../lib/qrSvg";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
 import { ADMIN_COPY } from "../lib/adminCopy";
-
-const STATIONS = KitchenStationSchema.options;
 
 export function OperationsPage() {
   const hotelId = useAdminAuthStore((s) => s.hotelId);
@@ -71,6 +70,23 @@ function OperationsPageContent({
     queryFn: listDevices,
   });
 
+  const stationsQuery = useQuery({
+    queryKey: adminQueryKeys.kitchenStations(hotelId, false),
+    queryFn: () => listKitchenStations(false),
+  });
+
+  const stationOptions = useMemo(() => {
+    const activeCodes = (stationsQuery.data ?? []).map((s) => s.code);
+    return activeCodes.length > 0
+      ? Array.from(new Set(["ALL", ...activeCodes]))
+      : [...DEFAULT_KITCHEN_STATIONS];
+  }, [stationsQuery.data]);
+
+  const knownStationCodes = useMemo(
+    () => new Set(stationOptions),
+    [stationOptions],
+  );
+
   const isManager = useAdminAuthStore((s) => s.isManager());
   const isPropertyAdmin = useAdminAuthStore((s) => s.isPropertyAdmin());
   const isPlatformAdmin = useAdminAuthStore((s) => s.isPlatformAdmin());
@@ -105,8 +121,8 @@ function OperationsPageContent({
   );
 
   const csvValidation = useMemo(
-    () => validateMenuCsv(csvText, knownCategoryIds),
-    [csvText, knownCategoryIds],
+    () => validateMenuCsv(csvText, knownCategoryIds, knownStationCodes),
+    [csvText, knownCategoryIds, knownStationCodes],
   );
 
   const toggle86Mutation = useMutation({
@@ -452,7 +468,10 @@ function OperationsPageContent({
                       }
                       className="h-8 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2 text-xs font-mono"
                     >
-                      {STATIONS.map((s) => (
+                      {(stationOptions.includes(item.kitchenStation ?? "ALL")
+                        ? stationOptions
+                        : [...stationOptions, item.kitchenStation ?? "ALL"]
+                      ).map((s) => (
                         <option key={s} value={s}>
                           {s}
                         </option>

@@ -33,15 +33,24 @@ public class MenuCatalogBulkService {
     private final AuditService audit;
     private final BusinessIdGenerator ids;
     private final OutboxWriter outbox;
+    private final com.nelja.urqr.common.access.HotelKitchenStationService stationService;
 
     public MenuCatalogBulkService(MenuItemRepository items, MenuCategoryRepository categories,
             MenuCatalogCache catalog, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox) {
+        this(items, categories, catalog, audit, ids, outbox, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public MenuCatalogBulkService(MenuItemRepository items, MenuCategoryRepository categories,
+            MenuCatalogCache catalog, AuditService audit, BusinessIdGenerator ids, OutboxWriter outbox,
+            com.nelja.urqr.common.access.HotelKitchenStationService stationService) {
         this.items = items;
         this.categories = categories;
         this.catalog = catalog;
         this.audit = audit;
         this.ids = ids;
         this.outbox = outbox;
+        this.stationService = stationService;
     }
 
     @Transactional
@@ -106,13 +115,25 @@ public class MenuCatalogBulkService {
             BigDecimal sgst = decimal(value(cells, columnIndexes, "sgst"), rowNumber, "sgst",
                     BigDecimal.ZERO, new BigDecimal("100"), errors);
             Boolean vegetarian = parseBoolean(value(cells, columnIndexes, "veg"), rowNumber, errors);
-            String station = value(cells, columnIndexes, "kitchenstation").trim().toUpperCase(Locale.ROOT);
-            if (station.isEmpty()) station = "ALL";
-            if (!STATIONS.contains(station)) {
-                errors.add(new RowError(rowNumber, "kitchenStation", "Unsupported kitchen station"));
+            String station = value(cells, columnIndexes, "kitchenstation").trim();
+            boolean stationValid;
+            if (stationService != null) {
+                try {
+                    station = stationService.requireValidStation(hotelId, station, false);
+                    stationValid = true;
+                } catch (org.springframework.web.server.ResponseStatusException invalid) {
+                    errors.add(new RowError(rowNumber, "kitchenStation", "Unsupported kitchen station"));
+                    stationValid = false;
+                }
+            } else {
+                station = station.isEmpty() ? "ALL" : station.toUpperCase(Locale.ROOT);
+                stationValid = STATIONS.contains(station);
+                if (!stationValid) {
+                    errors.add(new RowError(rowNumber, "kitchenStation", "Unsupported kitchen station"));
+                }
             }
             if (category != null && price != null && cgst != null && sgst != null && vegetarian != null
-                    && STATIONS.contains(station) && name.length() <= 160 && ITEM_NAME.matcher(name).matches()) {
+                    && stationValid && name.length() <= 160 && ITEM_NAME.matcher(name).matches()) {
                 parsed.add(new ParsedMenuItem(category, name, price, cgst, sgst, vegetarian, station));
             }
         }

@@ -26,10 +26,12 @@ import {
   type ItemFormInitialValues,
   type ItemFormSubmitPayload,
 } from "./menuItemForm.utils";
+import { KITCHEN_STATION_OPTIONS } from "../../pages/Table_Management/Types/staff";
 
 export interface ItemFormProps {
   initialValues?: ItemFormInitialValues;
   categories: ItemFormCategory[];
+  stationOptions?: ReadonlyArray<{ value: string; label: string }>;
   onSubmit: (payload: ItemFormSubmitPayload) => void | Promise<void>;
   onCancel: () => void;
   /** Optional modal control: when boolean is provided, wraps the form in `PopupModal`. */
@@ -194,6 +196,7 @@ type FieldErrors = Partial<
 export function ItemForm({
   initialValues,
   categories,
+  stationOptions = KITCHEN_STATION_OPTIONS,
   onSubmit,
   onCancel,
   isOpen,
@@ -235,6 +238,9 @@ export function ItemForm({
   );
   const [dietaryType, setDietaryType] = useState<string>(
     initialValues?.dietaryType ?? ""
+  );
+  const [kitchenStation, setKitchenStation] = useState<string>(
+    initialValues?.kitchenStation ?? "ALL"
   );
   const [available, setAvailable] = useState(initialValues?.available ?? true);
   const [discountPercent, setDiscountPercent] = useState(
@@ -279,6 +285,7 @@ export function ItemForm({
     );
     setCategoryId(initialValues?.categoryId ?? initialValues?.category ?? "");
     setDietaryType(initialValues?.dietaryType ?? "");
+    setKitchenStation(initialValues?.kitchenStation ?? "ALL");
     setAvailable(initialValues?.available ?? true);
     setDiscountPercent(
       initialValues?.discountPercent !== undefined
@@ -306,6 +313,7 @@ export function ItemForm({
   const gstSelectId = useId();
   const categorySelectId = useId();
   const dietaryTypeSelectId = useId();
+  const kitchenStationSelectId = useId();
   const availabilityId = useId();
   const imageInputId = useId();
 
@@ -445,6 +453,7 @@ export function ItemForm({
           vatRate: parsedVatRate,
           categoryId: result.data.categoryId,
           dietaryType: (dietaryType || "ALL") as ItemDietaryType,
+          kitchenStation: kitchenStation || "ALL",
           available: result.data.available,
           discountPercent:
             result.data.discountPercent === ""
@@ -569,6 +578,14 @@ export function ItemForm({
       })),
     []
   );
+
+  const kitchenStationSelectOptions = useMemo(() => {
+    const current = (kitchenStation || "ALL").trim();
+    if (!current || stationOptions.some((opt) => opt.value === current)) {
+      return [...stationOptions];
+    }
+    return [...stationOptions, { value: current, label: current }];
+  }, [stationOptions, kitchenStation]);
 
   const availabilityControl = (
     <div
@@ -1073,6 +1090,17 @@ export function ItemForm({
           disabled={isPending}
         />
       </div>
+
+      {renderSelectField({
+        id: kitchenStationSelectId,
+        name: "kitchenStation",
+        label: "Kitchen Station",
+        value: kitchenStation,
+        onChange: setKitchenStation,
+        options: kitchenStationSelectOptions,
+        compact: true,
+        selectClassName: "!rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]",
+      })}
 
       {addonsSection}
 

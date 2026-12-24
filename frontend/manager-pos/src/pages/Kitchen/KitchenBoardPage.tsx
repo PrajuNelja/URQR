@@ -2,6 +2,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 
@@ -11,6 +12,11 @@ import { KitchenBanners } from "./Components/KitchenBanners";
 import { KitchenColumn } from "./Components/KitchenColumn";
 import { UtensilsIcon } from "./Components/KitchenIcons";
 import { KitchenSkeleton } from "./Components/KitchenSkeleton";
+import {
+  buildStationOptions,
+  getKitchenStations,
+  type KitchenStationDto,
+} from "../../lib/kitchenStationsApi";
 import { useAuthStore } from "../../lib/authStore";
 import { useHotelProfile } from "../../lib/useHotelProfile";
 import { teardownCentrifugoSession } from "../../lib/centrifugo/centrifugoClient";
@@ -142,6 +148,26 @@ export function KitchenBoardPage({
     void syncTickets();
   }, [onReconnectSync, syncTickets]);
 
+  const [configuredStations, setConfiguredStations] = useState<
+    KitchenStationDto[] | undefined
+  >(undefined);
+
+  useEffect(() => {
+    if (!accessToken || enableApi === false) return;
+    const controller = new AbortController();
+    void getKitchenStations(controller.signal)
+      .then((rows) => setConfiguredStations(rows))
+      .catch(() => {
+        // Fall back to default station options when offline or in tests.
+      });
+    return () => controller.abort();
+  }, [accessToken, enableApi]);
+
+  const stationOptions = useMemo(
+    () => buildStationOptions(configuredStations, KITCHEN_STATION_OPTIONS),
+    [configuredStations],
+  );
+
   const isOnline = useNetworkStatus();
 
   const { status: realtimeStatus } = useKitchenRealtime({
@@ -212,6 +238,7 @@ export function KitchenBoardPage({
             role={userRole ?? "COOK"}
             activeScreen={activeScreen}
             station={selectedStation}
+            stationOptions={stationOptions}
             isOnline={!resolvedOffline}
             isConnected={isRealtimeConnected}
             soundEnabled={soundEnabled}
@@ -266,7 +293,7 @@ export function KitchenBoardPage({
                     onChange={(event) => setSelectedStation(event.currentTarget.value)}
                     className="station-select-native"
                   >
-                    {KITCHEN_STATION_OPTIONS.map((station) => (
+                    {stationOptions.map((station) => (
                       <option key={station.value} value={station.value}>
                         {station.label}
                       </option>

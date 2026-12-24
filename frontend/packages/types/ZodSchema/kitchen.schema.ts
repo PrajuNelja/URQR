@@ -9,13 +9,19 @@ export const KitchenStatusSchema = z.enum([
 
 export type KitchenStatus = z.infer<typeof KitchenStatusSchema>;
 
-export const KitchenStationSchema = z.enum([
+export const DEFAULT_KITCHEN_STATIONS = [
   "ALL",
   "HOT_KITCHEN",
   "GRILL",
   "BEVERAGES",
   "DESSERTS",
-]);
+] as const;
+
+export const KitchenStationSchema = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/[\s-]+/g, "_").toUpperCase())
+  .pipe(z.string().regex(/^[A-Z0-9_]{2,32}$/, "Invalid kitchen station code"));
 
 export type KitchenStation = z.infer<typeof KitchenStationSchema>;
 

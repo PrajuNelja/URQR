@@ -48,9 +48,17 @@ public class StaffUserController {
     private final AuditService audit;
     private final RedisAuthStateService authState;
     private final BusinessIdGenerator ids;
+    private final com.nelja.urqr.common.access.HotelKitchenStationService stationService;
 
     public StaffUserController(StaffUserRepository users, RoleRepository roles, CurrentHotel tenant,
             PasswordEncoder encoder, AuditService audit, RedisAuthStateService authState, BusinessIdGenerator ids) {
+        this(users, roles, tenant, encoder, audit, authState, ids, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public StaffUserController(StaffUserRepository users, RoleRepository roles, CurrentHotel tenant,
+            PasswordEncoder encoder, AuditService audit, RedisAuthStateService authState, BusinessIdGenerator ids,
+            com.nelja.urqr.common.access.HotelKitchenStationService stationService) {
         this.users = users;
         this.roles = roles;
         this.tenant = tenant;
@@ -58,6 +66,7 @@ public class StaffUserController {
         this.audit = audit;
         this.authState = authState;
         this.ids = ids;
+        this.stationService = stationService;
     }
 
     @PostMapping
@@ -78,7 +87,7 @@ public class StaffUserController {
         try {
             user = new StaffUser(ids.nextStaffId(hotelId, role.getName()), hotelId, role.getId(), username,
                     encoder.encode(request.password()));
-            user.setKitchenStation(station(request.kitchenStation(), role.getName()));
+            user.setKitchenStation(station(hotelId, request.kitchenStation(), role.getName()));
             user = users.saveAndFlush(user);
         } catch (DataIntegrityViolationException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -128,7 +137,7 @@ public class StaffUserController {
             user.setRoleId(nextRole.getId());
         }
         if (request.kitchenStation() != null) {
-            user.setKitchenStation(station(request.kitchenStation(), nextRole.getName()));
+            user.setKitchenStation(station(hotelId, request.kitchenStation(), nextRole.getName()));
         } else if (!HotelStaffRole.COOK.name().equals(nextRole.getName())) {
             user.setKitchenStation("ALL");
         }
@@ -213,11 +222,16 @@ public class StaffUserController {
         }
     }
 
-    private static String station(String requested, String roleName) {
-        String station = requested == null || requested.isBlank()
-                ? "ALL" : requested.trim().toUpperCase(java.util.Locale.ROOT);
-        if (!KITCHEN_STATIONS.contains(station)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported kitchen station");
+    private String station(String hotelId, String requested, String roleName) {
+        String station;
+        if (stationService != null) {
+            station = stationService.requireValidStation(hotelId, requested, false);
+        } else {
+            station = requested == null || requested.isBlank()
+                    ? "ALL" : requested.trim().toUpperCase(java.util.Locale.ROOT);
+            if (!KITCHEN_STATIONS.contains(station)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported kitchen station");
+            }
         }
         if (!HotelStaffRole.COOK.name().equals(roleName) && !"ALL".equals(station)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only cooks can be assigned to a kitchen station");

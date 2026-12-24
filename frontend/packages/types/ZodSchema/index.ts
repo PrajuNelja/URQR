@@ -16,6 +16,7 @@ export type {
 } from "./checkout.schema";
 
 export {
+  DEFAULT_KITCHEN_STATIONS,
   KitchenOrderItemSchema,
   KitchenOrderTicketSchema,
   KitchenStationSchema,

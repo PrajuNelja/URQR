@@ -64,6 +64,10 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, "/api/v1/kitchen/stations")
+                        .hasAnyRole("MANAGER", "CASHIER", "COOK", "WAITER", "PROPERTY_ADMIN", "PLATFORM_ADMIN")
+                        .requestMatchers("/api/v1/kitchen/stations/**")
+                        .hasAnyRole("MANAGER", "PROPERTY_ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/kitchen/orders")
                         .hasAnyRole("MANAGER", "COOK", "WAITER")
                         .requestMatchers("/api/v1/kitchen/**")

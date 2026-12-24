@@ -57,6 +57,7 @@ describe("ItemForm", () => {
         vatRate: 0,
         categoryId: "cat-mains",
         dietaryType: "ALL",
+        kitchenStation: "ALL",
         available: true,
         discountPercent: 10,
         addons: [],
@@ -115,6 +116,7 @@ describe("ItemForm", () => {
         vatRate: 4,
         categoryId: "cat-starters",
         dietaryType: "ALL",
+        kitchenStation: "ALL",
         available: true,
         discountPercent: 5,
         addons: [],
@@ -536,6 +538,7 @@ describe("ItemForm", () => {
     expect(screen.getByText("OUT OF STOCK")).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText(/^Type$/i), "VEG");
+    await user.selectOptions(screen.getByLabelText(/Kitchen Station/i), "HOT_KITCHEN");
     await user.click(saveBtn);
 
     await waitFor(() => {
@@ -548,6 +551,7 @@ describe("ItemForm", () => {
         vatRate: 3.5,
         categoryId: "cat-starters",
         dietaryType: "VEG",
+        kitchenStation: "HOT_KITCHEN",
         available: false,
         discountPercent: 15,
         addons: [],

@@ -24,6 +24,7 @@ export interface MenuItemListItem extends Dish {
   available: boolean;
   pricePaise?: number;
   dietaryType?: ItemDietaryType;
+  kitchenStation?: string;
 }
 
 export interface MenuItemListProps {
