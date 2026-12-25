@@ -1,11 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Download, Printer, Radio, Star } from "lucide-react";
+import {
+  Activity,
+  ChevronDown,
+  Download,
+  FileSpreadsheet,
+  Printer,
+  Radio,
+  Star,
+} from "lucide-react";
 import { UnselectedHotelPrompt } from "../components/UnselectedHotelPrompt";
+import { FinanceDateRangeFilter } from "../components/finance/FinanceDateRangeFilter";
 import {
   fetchActuatorHealth,
   fetchCentrifugoTelemetry,
-  fetchDailySales,
+  fetchDailySalesRange,
+  fetchHotelProfile,
   fetchHotelSettings,
   fetchPlatformTelemetry,
   formatAdminApiError,
@@ -13,25 +23,93 @@ import {
   listOrderFeedback,
   listOrders,
   listPlatformAuditRecords,
+  listPlatformHotels,
 } from "../lib/adminApi";
 import { adminQueryKeys } from "../lib/queryClient";
 import { formatCsvCell, triggerFileDownload } from "../lib/qrSvg";
+import { useAutoDismissNotice } from "../lib/useAutoDismissNotice";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
 import { ADMIN_COPY } from "../lib/adminCopy";
 
-function getTodayDateString(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+function getTodayDateString(timeZone = "Asia/Kolkata"): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  }
 }
 
-function toIstBoundaryIso(dateStr: string, endOfDay: boolean): string {
-  const time = endOfDay ? "23:59:59.999" : "00:00:00.000";
-  const parsed = new Date(`${dateStr}T${time}+05:30`);
-  return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString();
+function toDateBoundaryIso(
+  dateStr: string,
+  endOfDay: boolean,
+  timeZone = "Asia/Kolkata",
+): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!match) return "";
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utcGuess = Date.UTC(
+    year,
+    month - 1,
+    day,
+    endOfDay ? 23 : 0,
+    endOfDay ? 59 : 0,
+    endOfDay ? 59 : 0,
+    endOfDay ? 999 : 0,
+  );
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date(utcGuess));
+    const get = (type: string) =>
+      Number(parts.find((p) => p.type === type)?.value ?? 0);
+    const tzAsUtc = Date.UTC(
+      get("year"),
+      get("month") - 1,
+      get("day"),
+      get("hour"),
+      get("minute"),
+      get("second"),
+      endOfDay ? 999 : 0,
+    );
+    const offsetMs = tzAsUtc - utcGuess;
+    return new Date(utcGuess - offsetMs).toISOString();
+  } catch {
+    const time = endOfDay ? "23:59:59.999" : "00:00:00.000";
+    const parsed = new Date(`${dateStr}T${time}+05:30`);
+    return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString();
+  }
+}
+
+function formatMoney(amount: number, currencyCode = "INR"): string {
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: currencyCode,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${currencyCode} ${amount.toFixed(2)}`;
+  }
 }
 
 export function FinanceAuditPage() {
@@ -47,8 +125,8 @@ export function FinanceAuditPage() {
 }
 
 function FinanceAuditContent({ hotelId }: { hotelId: string }) {
-  const [date, setDate] = useState(getTodayDateString);
-  const [toDate, setToDate] = useState(getTodayDateString);
+  const [date, setDate] = useState(() => getTodayDateString());
+  const [toDate, setToDate] = useState(() => getTodayDateString());
   const [ratingFilter, setRatingFilter] = useState("ALL");
   const [auditActionFilter, setAuditActionFilter] = useState("ALL");
   const [auditEntityFilter, setAuditEntityFilter] = useState("ALL");
@@ -56,20 +134,60 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
   const [auditScope, setAuditScope] = useState<"HOTEL" | "PLATFORM">("HOTEL");
   const isPlatformAdmin = useAdminAuthStore((s) => s.isPlatformAdmin());
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+
+  useAutoDismissNotice(exportNotice, () => setExportNotice(null));
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
 
-  const rangeFromIso = toIstBoundaryIso(date, false);
-  const effectiveEndDate = toDate >= date ? toDate : date;
-  const rangeToIso = toIstBoundaryIso(effectiveEndDate, true);
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(e.target as Node)
+      ) {
+        setExportMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setExportMenuOpen(false);
+      }
+    };
+    document.addEventListener("click", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("click", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [exportMenuOpen]);
 
-  const salesQuery = useQuery({
-    queryKey: adminQueryKeys.dailySales(hotelId, date),
-    queryFn: () => fetchDailySales(date),
+  const profileQuery = useQuery({
+    queryKey: adminQueryKeys.hotelProfile(hotelId),
+    queryFn: fetchHotelProfile,
+  });
+
+  const hotelTimezone = profileQuery.data?.timezone ?? "Asia/Kolkata";
+  const hotelName = profileQuery.data?.name ?? hotelId;
+  const todayDate = getTodayDateString(hotelTimezone);
+
+  const effectiveEndDate = toDate >= date ? toDate : date;
+  const rangeFromIso = toDateBoundaryIso(date, false, hotelTimezone);
+  const rangeToIso = toDateBoundaryIso(effectiveEndDate, true, hotelTimezone);
+
+  const liveFromIso = toDateBoundaryIso(todayDate, false, hotelTimezone);
+  const liveToIso = toDateBoundaryIso(todayDate, true, hotelTimezone);
+
+  const salesRangeQuery = useQuery({
+    queryKey: adminQueryKeys.dailySales(hotelId, date, effectiveEndDate),
+    queryFn: () => fetchDailySalesRange(date, effectiveEndDate),
   });
 
   const settingsQuery = useQuery({
@@ -77,14 +195,18 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
     queryFn: () => fetchHotelSettings(hotelId),
   });
 
+  // Live Order SLA Watch always tracks live/today OPEN orders independent of historical date range.
   const ordersQuery = useQuery({
-    queryKey: adminQueryKeys.orders(hotelId, rangeFromIso, rangeToIso),
+    queryKey: adminQueryKeys.orders(hotelId, liveFromIso, liveToIso),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
     queryFn: () =>
       listOrders({
         page: 0,
         size: 100,
-        ...(rangeFromIso ? { from: rangeFromIso } : {}),
-        ...(rangeToIso ? { to: rangeToIso } : {}),
+        status: "OPEN",
+        ...(liveFromIso ? { from: liveFromIso } : {}),
+        ...(liveToIso ? { to: liveToIso } : {}),
       }),
   });
 
@@ -125,35 +247,106 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
       }),
   });
 
+  const platformHotelsQuery = useQuery({
+    queryKey: adminQueryKeys.hotels("", "ALL", 0),
+    enabled: isPlatformAdmin && auditScope === "PLATFORM",
+    queryFn: () => listPlatformHotels({ page: 0, size: 100 }),
+  });
+
+  const hotelNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    map.set(hotelId, hotelName);
+    for (const h of platformHotelsQuery.data?.content ?? []) {
+      map.set(h.hotelId, h.name);
+    }
+    return map;
+  }, [hotelId, hotelName, platformHotelsQuery.data]);
+
+  const auditFilterKey = `${rangeFromIso}:${rangeToIso}:${auditActionFilter}:${auditEntityFilter}`;
+  const [knownActions, setKnownActions] = useState<string[]>([]);
+  const [knownEntities, setKnownEntities] = useState<string[]>([]);
+
+  const recordSeenAuditValues = (rows: { action: string; entity: string }[]) => {
+    if (rows.length === 0) return;
+    setKnownActions((prev) => {
+      const next = Array.from(
+        new Set([...prev, ...rows.map((r) => r.action)]),
+      ).sort();
+      return next.length === prev.length && next.every((v, i) => v === prev[i])
+        ? prev
+        : next;
+    });
+    setKnownEntities((prev) => {
+      const next = Array.from(
+        new Set([...prev, ...rows.map((r) => r.entity)]),
+      ).sort();
+      return next.length === prev.length && next.every((v, i) => v === prev[i])
+        ? prev
+        : next;
+    });
+  };
+
   const auditQuery = useQuery({
     queryKey:
       isPlatformAdmin && auditScope === "PLATFORM"
-        ? adminQueryKeys.platformAudit(
-            `${auditActionFilter}:${auditEntityFilter}:${rangeFromIso}:${rangeToIso}`,
-          )
-        : adminQueryKeys.audit(hotelId, 0),
-    queryFn: () =>
-      isPlatformAdmin && auditScope === "PLATFORM"
-        ? listPlatformAuditRecords({
-            page: 0,
-            size: 50,
-            ...(auditActionFilter !== "ALL" ? { action: auditActionFilter } : {}),
-            ...(auditEntityFilter !== "ALL" ? { entityType: auditEntityFilter } : {}),
-            ...(rangeFromIso ? { from: rangeFromIso } : {}),
-            ...(rangeToIso ? { to: rangeToIso } : {}),
-          })
-        : listAuditRecords(0, 50),
+        ? adminQueryKeys.platformAudit(auditFilterKey)
+        : adminQueryKeys.audit(hotelId, 0, auditFilterKey),
+    queryFn: async () => {
+      const rows =
+        isPlatformAdmin && auditScope === "PLATFORM"
+          ? await listPlatformAuditRecords({
+              page: 0,
+              size: 50,
+              ...(auditActionFilter !== "ALL"
+                ? { action: auditActionFilter }
+                : {}),
+              ...(auditEntityFilter !== "ALL"
+                ? { entityType: auditEntityFilter }
+                : {}),
+              ...(rangeFromIso ? { from: rangeFromIso } : {}),
+              ...(rangeToIso ? { to: rangeToIso } : {}),
+            })
+          : await listAuditRecords({
+              page: 0,
+              size: 50,
+              ...(auditActionFilter !== "ALL"
+                ? { action: auditActionFilter }
+                : {}),
+              ...(auditEntityFilter !== "ALL"
+                ? { entityType: auditEntityFilter }
+                : {}),
+              ...(rangeFromIso ? { from: rangeFromIso } : {}),
+              ...(rangeToIso ? { to: rangeToIso } : {}),
+            });
+      recordSeenAuditValues(rows);
+      return rows;
+    },
   });
 
   const auditRecords = useMemo(() => auditQuery.data ?? [], [auditQuery.data]);
+
   const availableActions = useMemo(
-    () => Array.from(new Set(auditRecords.map((r) => r.action))).sort(),
-    [auditRecords],
+    () =>
+      Array.from(
+        new Set([
+          ...knownActions,
+          ...(auditActionFilter !== "ALL" ? [auditActionFilter] : []),
+        ]),
+      ).sort(),
+    [knownActions, auditActionFilter],
   );
   const availableEntities = useMemo(
-    () => Array.from(new Set(auditRecords.map((r) => r.entity))).sort(),
-    [auditRecords],
+    () =>
+      Array.from(
+        new Set([
+          ...knownEntities,
+          ...(auditEntityFilter !== "ALL" ? [auditEntityFilter] : []),
+        ]),
+      ).sort(),
+    [knownEntities, auditEntityFilter],
   );
+
+  const showPlatformHotelCol = isPlatformAdmin && auditScope === "PLATFORM";
 
   const filteredAudit = useMemo(() => {
     const q = auditSearch.trim().toLowerCase();
@@ -165,15 +358,25 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
         return false;
       }
       if (!q) return true;
+      const mappedHotel = record.hotelId
+        ? (hotelNameById.get(record.hotelId) ?? record.hotelId)
+        : "platform";
       return (
         record.action.toLowerCase().includes(q) ||
         record.entity.toLowerCase().includes(q) ||
         (record.entityId?.toLowerCase().includes(q) ?? false) ||
         (record.userId?.toLowerCase().includes(q) ?? false) ||
-        (record.newValue?.toLowerCase().includes(q) ?? false)
+        (record.newValue?.toLowerCase().includes(q) ?? false) ||
+        mappedHotel.toLowerCase().includes(q)
       );
     });
-  }, [auditRecords, auditActionFilter, auditEntityFilter, auditSearch]);
+  }, [
+    auditRecords,
+    auditActionFilter,
+    auditEntityFilter,
+    auditSearch,
+    hotelNameById,
+  ]);
 
   const feedbackRows = useMemo(() => {
     const report = feedbackQuery.data;
@@ -196,27 +399,42 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
   }, [feedbackQuery.data]);
 
-  const orders = ordersQuery.data ?? [];
+  const orders = useMemo(
+    () =>
+      (ordersQuery.data ?? [])
+        .filter((o) => o.status === "OPEN")
+        .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)),
+    [ordersQuery.data],
+  );
+  const salesSummary = salesRangeQuery.data?.summary;
+  const dailyBreakdown = salesRangeQuery.data?.dailyBreakdown ?? [];
+  const currencyCode =
+    salesSummary?.currency ?? profileQuery.data?.currencyCode ?? "INR";
+
   const cgstRate = settingsQuery.data?.cgstRate ?? 2.5;
   const sgstRate = settingsQuery.data?.sgstRate ?? 2.5;
-  const totalSales = salesQuery.data?.totalPayments ?? 0;
-  const reportCgst = salesQuery.data?.cgst ?? 0;
-  const reportSgst = salesQuery.data?.sgst ?? 0;
-  const reportVat = salesQuery.data?.vat ?? 0;
-  const reportedTax = salesQuery.data?.totalTaxCollected ?? 0;
+  const vatRate = settingsQuery.data?.vatRate ?? 0;
+  const totalSales = salesSummary?.totalPayments ?? 0;
+  const reportCgst = salesSummary?.cgst ?? 0;
+  const reportSgst = salesSummary?.sgst ?? 0;
+  const reportVat = salesSummary?.vat ?? 0;
+  const reportedTax = salesSummary?.totalTaxCollected ?? 0;
   const estimatedTax =
     reportedTax > 0
       ? reportedTax
       : (totalSales * (cgstRate + sgstRate)) / (100 + cgstRate + sgstRate);
-  const paymentBreakdown = salesQuery.data?.paymentBreakdown ?? [];
-  const paymentAmountByMethod = (method: string) =>
-    paymentBreakdown.find((p) => p.method.toUpperCase() === method)?.amount ?? 0;
-  const cancelledOrders = salesQuery.data?.cancelledOrders ?? 0;
-  const refundedAmount = salesQuery.data?.refundedAmount ?? 0;
+  const paymentBreakdown = salesSummary?.paymentBreakdown ?? [];
+  const cancelledOrders = salesSummary?.cancelledOrders ?? 0;
+  const refundedAmount = salesSummary?.refundedAmount ?? 0;
+
+  const dateRangeLabel =
+    date === effectiveEndDate ? date : `${date} to ${effectiveEndDate}`;
 
   const handleExportGstCsv = () => {
+    setExportMenuOpen(false);
     const headers = [
       "hotelId",
+      "hotelName",
       "fromDate",
       "toDate",
       "businessDate",
@@ -225,54 +443,123 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
       "grossSales",
       "cgstRate",
       "sgstRate",
+      "vatRate",
       "cgstCollected",
       "sgstCollected",
       "vatCollected",
-      "totalGstCollected",
+      "totalTaxCollected",
       "cashPayments",
       "upiPayments",
       "cardPayments",
       "cancelledOrders",
       "refundedAmount",
     ];
-    const row = [
-      hotelId,
-      date,
-      effectiveEndDate,
-      date,
-      salesQuery.data?.currency ?? "INR",
-      salesQuery.data?.ordersWithPayments ?? 0,
-      totalSales.toFixed(2),
-      cgstRate,
-      sgstRate,
-      reportCgst.toFixed(2),
-      reportSgst.toFixed(2),
-      reportVat.toFixed(2),
-      estimatedTax.toFixed(2),
-      paymentAmountByMethod("CASH").toFixed(2),
-      paymentAmountByMethod("UPI").toFixed(2),
-      paymentAmountByMethod("CARD").toFixed(2),
-      cancelledOrders,
-      refundedAmount.toFixed(2),
-    ];
-    const csv = [headers.join(","), row.map(formatCsvCell).join(",")].join("\n");
+
+    const toCsvRow = (
+      businessDateLabel: string,
+      report: {
+        currency?: string;
+        ordersWithPayments: number;
+        totalPayments: number;
+        cgst?: number;
+        sgst?: number;
+        vat?: number;
+        totalTaxCollected?: number;
+        paymentBreakdown?: Array<{ method: string; amount: number }>;
+        cancelledOrders?: number;
+        refundedAmount?: number;
+      },
+    ) => {
+      const dayTax =
+        (report.totalTaxCollected ?? 0) > 0
+          ? (report.totalTaxCollected ?? 0)
+          : (report.totalPayments * (cgstRate + sgstRate)) /
+            (100 + cgstRate + sgstRate);
+      const methodAmt = (m: string) =>
+        (report.paymentBreakdown ?? []).find(
+          (p) => p.method.toUpperCase() === m,
+        )?.amount ?? 0;
+      return [
+        hotelId,
+        hotelName,
+        date,
+        effectiveEndDate,
+        businessDateLabel,
+        report.currency ?? currencyCode,
+        report.ordersWithPayments ?? 0,
+        report.totalPayments.toFixed(2),
+        cgstRate,
+        sgstRate,
+        vatRate,
+        (report.cgst ?? 0).toFixed(2),
+        (report.sgst ?? 0).toFixed(2),
+        (report.vat ?? 0).toFixed(2),
+        dayTax.toFixed(2),
+        methodAmt("CASH").toFixed(2),
+        methodAmt("UPI").toFixed(2),
+        methodAmt("CARD").toFixed(2),
+        report.cancelledOrders ?? 0,
+        (report.refundedAmount ?? 0).toFixed(2),
+      ]
+        .map(formatCsvCell)
+        .join(",");
+    };
+
+    const rows: string[] = [];
+    if (dailyBreakdown.length > 1) {
+      for (const day of dailyBreakdown) {
+        rows.push(toCsvRow(day.businessDate, day));
+      }
+      rows.push(
+        toCsvRow(`TOTAL (${date}..${effectiveEndDate})`, {
+          currency: currencyCode,
+          ordersWithPayments: salesSummary?.ordersWithPayments ?? 0,
+          totalPayments: totalSales,
+          cgst: reportCgst,
+          sgst: reportSgst,
+          vat: reportVat,
+          totalTaxCollected: estimatedTax,
+          paymentBreakdown,
+          cancelledOrders,
+          refundedAmount,
+        }),
+      );
+    } else {
+      rows.push(
+        toCsvRow(date, {
+          currency: currencyCode,
+          ordersWithPayments: salesSummary?.ordersWithPayments ?? 0,
+          totalPayments: totalSales,
+          cgst: reportCgst,
+          sgst: reportSgst,
+          vat: reportVat,
+          totalTaxCollected: estimatedTax,
+          paymentBreakdown,
+          cancelledOrders,
+          refundedAmount,
+        }),
+      );
+    }
+
+    const csv = [headers.join(","), ...rows].join("\n");
     triggerFileDownload(
-      `urqr-gst-daily-sales-${hotelId}-${date}-to-${effectiveEndDate}.csv`,
+      `urqr-gst-sales-${hotelId}-${date}-to-${effectiveEndDate}.csv`,
       csv,
       "text/csv;charset=utf-8",
     );
-    setExportNotice(ADMIN_COPY.finance.exportedCsv(date, hotelId));
+    setExportNotice(ADMIN_COPY.finance.exportedCsv(dateRangeLabel, hotelId));
   };
 
   const handleExportGstPdf = () => {
+    setExportMenuOpen(false);
     if (typeof window !== "undefined" && typeof window.print === "function") {
       window.print();
     }
-    setExportNotice(ADMIN_COPY.finance.exportedPdf(date));
+    setExportNotice(ADMIN_COPY.finance.exportedPdf(dateRangeLabel));
   };
 
   const queryError =
-    salesQuery.error ?? ordersQuery.error ?? auditQuery.error;
+    salesRangeQuery.error ?? ordersQuery.error ?? auditQuery.error;
 
   return (
     <div data-testid="layer5-finance-page" className="flex flex-col gap-6">
@@ -287,43 +574,163 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="date"
-            aria-label={ADMIN_COPY.finance.businessDateFromAria}
-            data-testid="finance-date-input"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className="h-9 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2.5 text-xs font-mono"
+          <FinanceDateRangeFilter
+            from={date}
+            to={effectiveEndDate}
+            todayIso={todayDate}
+            onApply={(nextFrom, nextTo) => {
+              setDate(nextFrom);
+              setToDate(nextTo);
+            }}
           />
-          <input
-            type="date"
-            aria-label={ADMIN_COPY.finance.orderDateToAria}
-            data-testid="finance-to-date-input"
-            value={effectiveEndDate}
-            min={date}
-            onChange={(e) => setToDate(e.target.value)}
-            className="h-9 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2.5 text-xs font-mono"
-          />
-          <button
-            type="button"
-            data-testid="export-gst-csv-btn"
-            onClick={handleExportGstCsv}
-            className="h-9 px-3 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{ADMIN_COPY.finance.exportCsv}</span>
-          </button>
-          <button
-            type="button"
-            data-testid="export-gst-pdf-btn"
-            onClick={handleExportGstPdf}
-            className="h-9 px-3 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-          >
-            <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{ADMIN_COPY.finance.exportPdf}</span>
-          </button>
+
+          <div ref={exportMenuRef} className="relative">
+            <button
+              type="button"
+              data-testid="export-gst-menu-btn"
+              aria-expanded={exportMenuOpen}
+              aria-haspopup="menu"
+              onClick={() => setExportMenuOpen((prev) => !prev)}
+              className="h-9 px-3.5 rounded-lg bg-[var(--urqr-primary)] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Export</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${
+                  exportMenuOpen ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {exportMenuOpen && (
+              <div
+                role="menu"
+                data-testid="export-gst-dropdown"
+                className="absolute right-0 top-full mt-1.5 w-44 rounded-lg border border-[var(--urqr-border)] bg-[var(--urqr-surface)] shadow-xl py-1 z-40"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="export-gst-csv-btn"
+                  onClick={handleExportGstCsv}
+                  className="w-full px-3 py-2 text-left text-xs font-semibold text-[var(--urqr-text)] hover:bg-[var(--urqr-surface-alt)] inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <FileSpreadsheet
+                    className="w-3.5 h-3.5 text-[var(--urqr-primary)]"
+                    aria-hidden="true"
+                  />
+                  <span>{ADMIN_COPY.finance.exportCsv}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="export-gst-pdf-btn"
+                  onClick={handleExportGstPdf}
+                  className="w-full px-3 py-2 text-left text-xs font-semibold text-[var(--urqr-text)] hover:bg-[var(--urqr-surface-alt)] inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <Printer
+                    className="w-3.5 h-3.5 text-[var(--urqr-primary)]"
+                    aria-hidden="true"
+                  />
+                  <span>{ADMIN_COPY.finance.exportPdf}</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
+
+      {/* Print-only structured GST Tax Report header & breakdown */}
+      <section className="hidden print:flex flex-col gap-4 border-b border-black/20 pb-4">
+        <div className="flex items-start justify-between">
+          <div>
+            <h1 className="text-xl font-bold">GST &amp; Sales Tax Report</h1>
+            <p className="text-xs">
+              Property: {hotelName} ({hotelId}) · Currency: {currencyCode}
+            </p>
+          </div>
+          <div className="text-right text-xs">
+            <p className="font-semibold">Period: {dateRangeLabel}</p>
+            <p>Generated: {new Date().toISOString().slice(0, 10)}</p>
+          </div>
+        </div>
+        <table className="w-full text-left text-xs border-collapse border border-black/20">
+          <thead>
+            <tr className="border-b border-black/20 bg-black/5">
+              <th className="p-2">Date</th>
+              <th className="p-2">Orders</th>
+              <th className="p-2">Gross Sales</th>
+              <th className="p-2">CGST</th>
+              <th className="p-2">SGST</th>
+              <th className="p-2">VAT</th>
+              <th className="p-2">Total Tax</th>
+              <th className="p-2">Cash</th>
+              <th className="p-2">UPI</th>
+              <th className="p-2">Card</th>
+              <th className="p-2">Cancelled / Refunded</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(dailyBreakdown.length > 0
+              ? dailyBreakdown
+              : [
+                  {
+                    businessDate: date,
+                    ordersWithPayments: salesSummary?.ordersWithPayments ?? 0,
+                    totalPayments: totalSales,
+                    cgst: reportCgst,
+                    sgst: reportSgst,
+                    vat: reportVat,
+                    totalTaxCollected: estimatedTax,
+                    paymentBreakdown,
+                    cancelledOrders,
+                    refundedAmount,
+                  },
+                ]
+            ).map((day) => {
+              const methodAmt = (m: string) =>
+                (day.paymentBreakdown ?? []).find(
+                  (p) => p.method.toUpperCase() === m,
+                )?.amount ?? 0;
+              return (
+                <tr key={day.businessDate} className="border-b border-black/10">
+                  <td className="p-2 font-mono">{day.businessDate}</td>
+                  <td className="p-2 font-mono">{day.ordersWithPayments}</td>
+                  <td className="p-2 font-mono">
+                    {formatMoney(day.totalPayments, currencyCode)}
+                  </td>
+                  <td className="p-2 font-mono">
+                    {formatMoney(day.cgst ?? 0, currencyCode)}
+                  </td>
+                  <td className="p-2 font-mono">
+                    {formatMoney(day.sgst ?? 0, currencyCode)}
+                  </td>
+                  <td className="p-2 font-mono">
+                    {formatMoney(day.vat ?? 0, currencyCode)}
+                  </td>
+                  <td className="p-2 font-mono">
+                    {formatMoney(day.totalTaxCollected ?? 0, currencyCode)}
+                  </td>
+                  <td className="p-2 font-mono">
+                    {formatMoney(methodAmt("CASH"), currencyCode)}
+                  </td>
+                  <td className="p-2 font-mono">
+                    {formatMoney(methodAmt("UPI"), currencyCode)}
+                  </td>
+                  <td className="p-2 font-mono">
+                    {formatMoney(methodAmt("CARD"), currencyCode)}
+                  </td>
+                  <td className="p-2 font-mono">
+                    {day.cancelledOrders ?? 0} /{" "}
+                    {formatMoney(day.refundedAmount ?? 0, currencyCode)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
 
       {exportNotice && (
         <p
@@ -349,16 +756,16 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4">
           <p className="text-xs font-semibold text-[var(--urqr-text-secondary)]">
-            Gross Sales ({date})
+            Gross Sales ({dateRangeLabel})
           </p>
           <p
             data-testid="finance-total-sales"
             className="mt-1.5 text-2xl font-bold font-mono"
           >
-            ₹{totalSales.toFixed(2)}
+            {formatMoney(totalSales, currencyCode)}
           </p>
           <p className="text-[11px] text-[var(--urqr-text-muted)]">
-            {salesQuery.data?.ordersWithPayments ?? 0} settled orders
+            {salesSummary?.ordersWithPayments ?? 0} settled orders
           </p>
         </div>
 
@@ -370,11 +777,12 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
             data-testid="finance-gst-total"
             className="mt-1.5 text-2xl font-bold font-mono"
           >
-            ₹{estimatedTax.toFixed(2)}
+            {formatMoney(estimatedTax, currencyCode)}
           </p>
           <p className="text-[11px] text-[var(--urqr-text-muted)]">
-            CGST ₹{reportCgst.toFixed(2)} · SGST ₹{reportSgst.toFixed(2)} · VAT ₹
-            {reportVat.toFixed(2)}
+            CGST {formatMoney(reportCgst, currencyCode)} · SGST{" "}
+            {formatMoney(reportSgst, currencyCode)} · VAT{" "}
+            {formatMoney(reportVat, currencyCode)}
           </p>
         </div>
 
@@ -386,7 +794,8 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
             {orders.filter((o) => o.status === "OPEN").length} open
           </p>
           <p className="text-[11px] text-[var(--urqr-text-muted)]">
-            Cancelled: {cancelledOrders} · Refunded: ₹{refundedAmount.toFixed(2)}
+            Cancelled: {cancelledOrders} · Refunded:{" "}
+            {formatMoney(refundedAmount, currencyCode)}
           </p>
         </div>
       </section>
@@ -410,7 +819,7 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
                 </p>
               </div>
               <span className="font-mono text-sm font-bold text-[var(--urqr-primary)]">
-                ₹{item.amount.toFixed(2)}
+                {formatMoney(item.amount, currencyCode)}
               </span>
             </div>
           ))}
@@ -520,8 +929,8 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
                       #{order.orderNumber} · {order.tableCode || "Counter"}
                     </p>
                     <p className="text-[var(--urqr-text-muted)]">
-                      {order.kitchenStatus || order.status} · ₹
-                      {order.grandTotal.toFixed(2)}
+                      {order.kitchenStatus || order.status} ·{" "}
+                      {formatMoney(order.grandTotal, currencyCode)}
                     </p>
                   </div>
                   <span
@@ -551,7 +960,9 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
         >
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold">{ADMIN_COPY.finance.ratingsFeedback}</h2>
+              <h2 className="text-sm font-bold">
+                {ADMIN_COPY.finance.ratingsFeedback}
+              </h2>
               {feedbackQuery.data && (
                 <p
                   data-testid="feedback-summary-line"
@@ -594,7 +1005,9 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
               <div className="divide-y divide-[var(--urqr-border)]">
                 {feedbackRows.map((row) => {
                   const pct = feedbackQuery.data.totalFeedback
-                    ? Math.round((row.count / feedbackQuery.data.totalFeedback) * 100)
+                    ? Math.round(
+                        (row.count / feedbackQuery.data.totalFeedback) * 100,
+                      )
                     : 0;
                   return (
                     <div
@@ -603,7 +1016,10 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
                       className="py-2 flex items-center gap-3 text-xs"
                     >
                       <span className="w-12 inline-flex items-center gap-1 font-mono font-bold text-[var(--urqr-warning)]">
-                        <Star className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                        <Star
+                          className="w-3.5 h-3.5 fill-current"
+                          aria-hidden="true"
+                        />
                         {row.stars}★
                       </span>
                       <div className="flex-1 h-2 rounded-full bg-[var(--urqr-surface-alt)] overflow-hidden">
@@ -682,36 +1098,48 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
               </div>
             )}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <select
-              aria-label={ADMIN_COPY.finance.filterActionAria}
-              data-testid="audit-action-filter"
-              value={auditActionFilter}
-              onChange={(e) => setAuditActionFilter(e.target.value)}
-              className="h-9 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2.5 text-xs font-mono"
-            >
-              <option value="ALL">{ADMIN_COPY.finance.allActions}</option>
-              {availableActions.map((act) => (
-                <option key={act} value={act}>
-                  {act}
-                </option>
-              ))}
-            </select>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <select
+                aria-label={ADMIN_COPY.finance.filterActionAria}
+                data-testid="audit-action-filter"
+                value={auditActionFilter}
+                onChange={(e) => setAuditActionFilter(e.target.value)}
+                className="h-9 min-w-[160px] max-w-[230px] appearance-none rounded-lg border border-[var(--urqr-border-strong)] bg-white pl-3 pr-8 text-xs font-semibold text-[var(--urqr-text)] cursor-pointer truncate"
+              >
+                <option value="ALL">{ADMIN_COPY.finance.allActions}</option>
+                {availableActions.map((act) => (
+                  <option key={act} value={act}>
+                    {act}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--urqr-text-secondary)]"
+                aria-hidden="true"
+              />
+            </div>
 
-            <select
-              aria-label={ADMIN_COPY.finance.filterEntityAria}
-              data-testid="audit-entity-filter"
-              value={auditEntityFilter}
-              onChange={(e) => setAuditEntityFilter(e.target.value)}
-              className="h-9 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2.5 text-xs font-mono"
-            >
-              <option value="ALL">{ADMIN_COPY.finance.allEntities}</option>
-              {availableEntities.map((ent) => (
-                <option key={ent} value={ent}>
-                  {ent}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <select
+                aria-label={ADMIN_COPY.finance.filterEntityAria}
+                data-testid="audit-entity-filter"
+                value={auditEntityFilter}
+                onChange={(e) => setAuditEntityFilter(e.target.value)}
+                className="h-9 min-w-[140px] max-w-[200px] appearance-none rounded-lg border border-[var(--urqr-border-strong)] bg-white pl-3 pr-8 text-xs font-semibold text-[var(--urqr-text)] cursor-pointer truncate"
+              >
+                <option value="ALL">{ADMIN_COPY.finance.allEntities}</option>
+                {availableEntities.map((ent) => (
+                  <option key={ent} value={ent}>
+                    {ent}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--urqr-text-secondary)]"
+                aria-hidden="true"
+              />
+            </div>
           </div>
         </div>
 
@@ -719,19 +1147,44 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
           <table className="w-full text-left text-xs">
             <thead className="sticky top-0 z-10 bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
               <tr>
-                <th className="px-4 py-3 whitespace-nowrap">{ADMIN_COPY.finance.timestamp}</th>
-                <th className="px-4 py-3 whitespace-nowrap">{ADMIN_COPY.finance.action}</th>
-                <th className="px-4 py-3 whitespace-nowrap">{ADMIN_COPY.finance.entity}</th>
-                <th className="px-4 py-3 whitespace-nowrap">{ADMIN_COPY.finance.actor}</th>
+                <th className="px-4 py-3 whitespace-nowrap">
+                  {ADMIN_COPY.finance.timestamp}
+                </th>
+                {showPlatformHotelCol && (
+                  <th className="px-4 py-3 whitespace-nowrap">Hotel</th>
+                )}
+                <th className="px-4 py-3 whitespace-nowrap">
+                  {ADMIN_COPY.finance.action}
+                </th>
+                <th className="px-4 py-3 whitespace-nowrap">
+                  {ADMIN_COPY.finance.entity}
+                </th>
+                <th className="px-4 py-3 whitespace-nowrap">
+                  {ADMIN_COPY.finance.actor}
+                </th>
                 <th className="px-4 py-3">{ADMIN_COPY.finance.change}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--urqr-border)]">
               {filteredAudit.map((record) => (
-                <tr key={record.id} data-testid={`audit-row-${record.id}`} className="align-top">
+                <tr
+                  key={record.id}
+                  data-testid={`audit-row-${record.id}`}
+                  className="align-top"
+                >
                   <td className="px-4 py-3 font-mono text-[var(--urqr-text-muted)] whitespace-nowrap">
                     {record.createdAt}
                   </td>
+                  {showPlatformHotelCol && (
+                    <td
+                      data-testid={`audit-hotel-${record.id}`}
+                      className="px-4 py-3 font-semibold whitespace-nowrap"
+                    >
+                      {record.hotelId
+                        ? (hotelNameById.get(record.hotelId) ?? record.hotelId)
+                        : "Platform"}
+                    </td>
+                  )}
                   <td className="px-4 py-3 font-mono font-bold whitespace-nowrap">
                     {record.action}
                   </td>
@@ -751,10 +1204,10 @@ function FinanceAuditContent({ hotelId }: { hotelId: string }) {
               {filteredAudit.length === 0 && (
                 <tr>
                   <td
-                    colSpan={5}
-                    className="px-3 py-6 text-center text-[var(--urqr-text-muted)]"
+                    colSpan={showPlatformHotelCol ? 6 : 5}
+                    className="px-4 py-6 text-center text-[var(--urqr-text-muted)]"
                   >
-                    {ADMIN_COPY.finance.noAuditMatches}
+                    No audit records match the active filters.
                   </td>
                 </tr>
               )}

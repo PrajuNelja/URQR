@@ -18,8 +18,7 @@ export const ADMIN_COPY = {
     accessDeniedTitle: "Access Denied",
     accessDenied: "Only Property Owners and Platform Admins can configure property tax and receipt settings.",
     enableQrCheckout: "Enable Customer QR Self-Checkout",
-    allowPayAtCounter: "Allow Pay at Counter",
-    applyTaxExisting: "Apply tax rates to all existing menu items",
+    allowPayAtCounter: "Allow Pay at Waiter",
   },
 
   platform: {
@@ -45,7 +44,7 @@ export const ADMIN_COPY = {
     activateGroup: "Activate Group",
   },
   operations: {
-    menuTogglesImport: "Menu 86 Toggles & Bulk CSV Import",
+    menuTogglesImport: "Menu Toggles & Bulk CSV Import",
     loadCsv: "Load CSV File",
     csvInputAria: "Bulk menu CSV input",
     csvPlaceholder: "categoryId,name,price,cgstRate,sgstRate,kitchenStation",
@@ -56,8 +55,8 @@ export const ADMIN_COPY = {
     gst: "GST",
     station: "Station",
     dish: "Dish",
-    availability: "86 / Availability",
-    batchQr: "Batch QR Sticker Sheet (PDF / SVG)",
+    availability: "Availability",
+    batchQr: "Batch QR (PDF / SVG)",
     tableCodePlaceholder: "Table Code (e.g. T08)",
     labelPlaceholder: "Label (e.g. Rooftop 8)",
     rotateQr: "Rotate QR",

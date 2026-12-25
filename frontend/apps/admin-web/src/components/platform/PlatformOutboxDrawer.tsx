@@ -7,6 +7,7 @@ import {
   retryPlatformOutbox,
 } from "../../lib/adminApi";
 import { adminQueryKeys } from "../../lib/queryClient";
+import { useAutoDismissNotice } from "../../lib/useAutoDismissNotice";
 
 export interface PlatformOutboxDrawerProps {
   onClose: () => void;
@@ -20,6 +21,7 @@ export function PlatformOutboxDrawer({ onClose }: PlatformOutboxDrawerProps) {
   const [eventId, setEventId] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  useAutoDismissNotice(feedback, () => setFeedback(null));
 
   const telemetryQuery = useQuery({
     queryKey: adminQueryKeys.platformTelemetry(),

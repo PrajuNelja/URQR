@@ -9,6 +9,7 @@ import {
   type ConfirmActionRequest,
 } from "../components/ConfirmActionModal";
 import { useModalFocusTrap } from "../lib/useModalFocusTrap";
+import { useAutoDismissNotice } from "../lib/useAutoDismissNotice";
 import {
   createKitchenStation,
   createStaffUser,
@@ -79,6 +80,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
   const [stationLabel, setStationLabel] = useState("");
   const [stationFeedback, setStationFeedback] = useState<string | null>(null);
   const [stationError, setStationError] = useState<string | null>(null);
+  useAutoDismissNotice(stationFeedback, () => setStationFeedback(null));
 
   const createStationMutation = useMutation({
     mutationFn: createKitchenStation,
@@ -130,6 +132,7 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
   const [newPassword, setNewPassword] = useState("");
   const [resetError, setResetError] = useState<string | null>(null);
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+  useAutoDismissNotice(statusFeedback, () => setStatusFeedback(null));
   const [pendingConfirm, setPendingConfirm] =
     useState<ConfirmActionRequest | null>(null);
   const resetModalRef = useRef<HTMLDivElement>(null);
@@ -535,14 +538,9 @@ function StaffPageContent({ hotelId }: { hotelId: string }) {
         className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-4"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold text-[var(--urqr-text)]">
-              Hotel Kitchen Stations
-            </h2>
-            <p className="text-xs text-[var(--urqr-text-secondary)]">
-              Customize stations for this hotel. Disabling a station automatically reassigns its cooks and menu items to ALL.
-            </p>
-          </div>
+          <h2 className="text-sm font-bold text-[var(--urqr-text)]">
+            Hotel Kitchen Stations
+          </h2>
         </div>
 
         <form

@@ -9,8 +9,7 @@ import {
   FileBarChart2,
   Lock,
   LogOut,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Menu,
   Search,
   Settings2,
   ShieldCheck,
@@ -173,12 +172,12 @@ function getUserInitials(value: string): string {
       title={label}
       onClick={() => setGlobalSearch("")}
       activeProps={{
-        className: `flex items-center gap-2.5 rounded-lg px-3 py-3 text-sm font-semibold bg-(--urqr-primary) text-white shadow-sm transition-colors ${
+        className: `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold bg-(--urqr-primary) text-white shadow-sm transition-colors ${
           sidebarCollapsed ? "lg:justify-center lg:px-2" : ""
         }`,
       }}
       inactiveProps={{
-        className: `flex items-center gap-2.5 rounded-lg px-3 py-3 text-sm font-medium text-(--urqr-text-secondary) hover:bg-(--urqr-surface-alt) hover:text-(--urqr-text) transition-colors ${
+        className: `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-(--urqr-text-secondary) hover:bg-(--urqr-surface-alt) hover:text-(--urqr-text) transition-colors ${
           sidebarCollapsed ? "lg:justify-center lg:px-2" : ""
         }`,
       }}
@@ -187,6 +186,14 @@ function getUserInitials(value: string): string {
       <span className={sidebarCollapsed ? "lg:hidden" : ""}>{label}</span>
     </Link>
   );
+
+  const consoleLabel = isPlatformAdmin
+    ? "Platform Console"
+    : isPropertyAdmin
+      ? "Property Owner Console"
+      : isManager
+        ? "Manager Console"
+        : "Admin Console";
 
   return (
     <div
@@ -199,13 +206,27 @@ function getUserInitials(value: string): string {
         } shrink-0 border-b lg:border-b-0 lg:border-r border-(--urqr-border) bg-(--urqr-surface) flex flex-col justify-between lg:h-screen lg:overflow-y-auto lg:overflow-x-hidden no-scrollbar transition-[width] duration-200`}
       >
         <div className="flex flex-col">
-          {/* Brand */}
+          {/* Brand + Hamburger Collapse Toggle */}
           <div
-            className={`px-4 py-4 border-b border-(--urqr-border) flex items-center ${
+            className={`px-3.5 py-3.5 border-b border-(--urqr-border) flex items-center ${
               sidebarCollapsed ? "lg:justify-center lg:px-2" : ""
             } gap-2.5`}
           >
-            <div className="h-9 w-9 shrink-0 rounded-lg bg-(--urqr-primary) text-white flex items-center justify-center shadow-xs">
+            <button
+              type="button"
+              data-testid="sidebar-collapse-btn"
+              onClick={() => setSidebarCollapsed((c) => !c)}
+              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="hidden lg:inline-flex h-8 w-8 shrink-0 rounded-lg text-(--urqr-text-secondary) hover:bg-(--urqr-surface-alt) hover:text-(--urqr-text) items-center justify-center cursor-pointer transition-colors"
+            >
+              <Menu className="w-5 h-5" aria-hidden="true" />
+            </button>
+            <div
+              className={`h-9 w-9 shrink-0 rounded-lg bg-(--urqr-primary) text-white flex items-center justify-center shadow-xs ${
+                sidebarCollapsed ? "lg:hidden" : ""
+              }`}
+            >
               <ShieldCheck className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className={`min-w-0 ${sidebarCollapsed ? "lg:hidden" : ""}`}>
@@ -213,26 +234,13 @@ function getUserInitials(value: string): string {
                 URQR Admin
               </p>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-(--urqr-text-muted) leading-none truncate mt-1">
-                {isPlatformAdmin
-                  ? "Platform Console"
-                  : isPropertyAdmin
-                  ? "Property Owner Console"
-                  : isManager
-                  ? "Manager Console"
-                  : "Admin Console"}
+                {consoleLabel}
               </p>
             </div>
           </div>
 
           {/* Navigation */}
-          <nav aria-label={ADMIN_COPY.shell.adminLayers} className="p-3 pt-4 flex flex-col gap-1.5">
-            <p
-              className={`px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-(--urqr-text-muted) ${
-                sidebarCollapsed ? "lg:hidden" : ""
-              }`}
-            >
-              Navigation
-            </p>
+          <nav aria-label={ADMIN_COPY.shell.adminLayers} className="p-3 flex flex-col gap-1">
 
             {/* Platform Admin: L1 Platform + L2–L5 under /admin-web/* */}
             {isPlatformAdmin && NavItemComponent(
@@ -345,23 +353,6 @@ function getUserInitials(value: string): string {
               <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className={sidebarCollapsed ? "lg:hidden" : ""}>{ADMIN_COPY.shell.signOut}</span>
             </button>
-            <button
-              type="button"
-              data-testid="sidebar-collapse-btn"
-              onClick={() => setSidebarCollapsed((c) => !c)}
-              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="hidden lg:inline-flex w-full h-9 rounded-lg border border-(--urqr-border) bg-white hover:bg-(--urqr-surface-alt) text-(--urqr-text-secondary) text-xs font-semibold items-center justify-center gap-1.5 cursor-pointer transition-colors"
-            >
-              {sidebarCollapsed ? (
-                <PanelLeftOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <>
-                  <PanelLeftClose className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>Collapse Sidebar</span>
-                </>
-              )}
-            </button>
           </div>
         </div>
       </aside>
@@ -371,7 +362,22 @@ function getUserInitials(value: string): string {
           data-testid="active-hotel-context-bar"
           className="sticky top-0 z-30 no-print border-b border-(--urqr-border) bg-(--urqr-surface)/95 backdrop-blur-xs px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap md:flex-nowrap items-center justify-between gap-3"
         >
-          <div className="flex items-center gap-2 min-w-0 shrink-0">
+          <div className="flex items-center gap-3 min-w-0 shrink-0">
+            {sidebarCollapsed && (
+              <div className="hidden lg:flex items-center gap-2 pr-3 border-r border-(--urqr-border) shrink-0">
+                <div className="h-7 w-7 shrink-0 rounded-md bg-(--urqr-primary) text-white flex items-center justify-center shadow-xs">
+                  <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-bold tracking-tight text-(--urqr-text) leading-none">
+                    URQR Admin
+                  </p>
+                  <p className="text-[9px] font-semibold uppercase tracking-wider text-(--urqr-text-muted) leading-none mt-0.5">
+                    {consoleLabel}
+                  </p>
+                </div>
+              </div>
+            )}
             <Building2
               className="w-4 h-4 shrink-0 text-(--urqr-primary)"
               aria-hidden="true"

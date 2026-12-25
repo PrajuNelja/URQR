@@ -17,6 +17,7 @@ import {
   type PlatformMessageCategory,
 } from "../../lib/adminApi";
 import { adminQueryKeys } from "../../lib/queryClient";
+import { useAutoDismissNotice } from "../../lib/useAutoDismissNotice";
 
 export interface PlatformHotelInspectorModalProps {
   hotel: PlatformHotelSummary | null;
@@ -58,6 +59,7 @@ export function PlatformHotelInspectorModal({
   const [customModules, setCustomModules] = useState<HotelModuleCode[] | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  useAutoDismissNotice(feedback, () => setFeedback(null));
 
   const hotelId = hotel?.hotelId ?? "";
 
