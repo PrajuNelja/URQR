@@ -395,17 +395,28 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
       expect(screen.getByTestId("menu-item-row-MENU-1")).toBeTruthy();
     });
 
-    // 86 toggle MENU-1 (with confirmation modal)
+    // Toggle availability on MENU-1 (with confirmation modal)
     fireEvent.click(screen.getByTestId("toggle-86-MENU-1"));
     expect(screen.getByTestId("operations-confirm-modal")).toBeTruthy();
     fireEvent.click(screen.getByTestId("confirm-action-btn"));
     await waitFor(() => {
       expect(screen.getByTestId("toggle-86-MENU-1").textContent).toContain(
-        "86'd",
+        "Unavailable",
       );
     });
 
-    // Bulk CSV import
+    // Create a menu category
+    fireEvent.change(screen.getByTestId("create-category-input"), {
+      target: { value: "Desserts" },
+    });
+    fireEvent.click(screen.getByTestId("create-category-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("create-category-notice").textContent).toContain(
+        'Created category "Desserts"',
+      );
+    });
+
+    // Bulk CSV import clears input after success
     fireEvent.change(screen.getByTestId("menu-csv-textarea"), {
       target: { value: "CAT-1,Idli Sambar,90,2.5,2.5,HOT_KITCHEN" },
     });
@@ -415,11 +426,15 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
         "Imported 1 menu item(s)",
       );
     });
+    expect((screen.getByTestId("menu-csv-textarea") as HTMLTextAreaElement).value).toBe("");
 
-    // Chair management (prefix, bulk create, QR rotation)
+    // Chair management (view QR without rotating, then rotate QR)
     await waitFor(() => {
       expect(screen.getByTestId("ops-chair-row-GRAA1")).toBeTruthy();
     });
+    fireEvent.click(screen.getByTestId("view-chair-qr-btn-GRAA1"));
+    expect(screen.getByTestId("view-chair-qr-modal")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Close chair QR modal"));
     fireEvent.click(screen.getByTestId("rotate-chair-qr-btn-GRAA1"));
     expect(screen.getByTestId("chair-confirm-modal")).toBeTruthy();
     fireEvent.click(screen.getByTestId("confirm-action-btn"));
@@ -434,8 +449,8 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("batch-qr-sheet-modal")).toBeTruthy();
     });
-    expect(screen.getByTestId("batch-qr-card-T01").textContent).toContain(
-      "?qr_token=",
+    expect(screen.getByTestId("batch-qr-card-GRAA1").textContent).toContain(
+      "chair=GRAA1&qr_token=",
     );
 
     fireEvent.click(screen.getByTestId("download-qr-svg-btn"));
@@ -466,7 +481,7 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("finance-total-sales").textContent).toContain(
-        "42850.00",
+        "42,850.00",
       );
     });
 
@@ -496,13 +511,27 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
       target: { value: "HOTEL_SETTINGS_CHANGED" },
     });
 
-    expect(screen.queryByTestId("audit-row-AUD-1")).toBeNull();
-    expect(screen.getByTestId("audit-row-AUD-2")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByTestId("audit-row-AUD-1")).toBeNull();
+      expect(screen.getByTestId("audit-row-AUD-2")).toBeTruthy();
+    });
 
+    fireEvent.click(screen.getByTestId("export-gst-menu-btn"));
     fireEvent.click(screen.getByTestId("export-gst-csv-btn"));
     expect(screen.getByTestId("finance-export-notice").textContent).toContain(
       "Exported GST CSV",
     );
+
+    // Multi-day date range selector aggregates sales across days
+    fireEvent.click(screen.getByTestId("finance-date-range-btn"));
+    fireEvent.click(screen.getByTestId("finance-preset-last-7d"));
+    fireEvent.click(screen.getByTestId("finance-apply-date-btn"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("finance-total-sales").textContent).toContain(
+        "2,99,950.00",
+      );
+    });
   });
 
   it("silently refreshes expired access tokens on 401 for PLATFORM_ADMIN", async () => {
@@ -671,11 +700,11 @@ describe("V3: 5-Layer Master Admin Panel (admin-web + MSW)", () => {
       "STALE (> 2m)",
     );
 
-    // Batch QR stickers open https://order.neljatech.in/h/.../t/T01/welcome?qr_token=...
+    // Batch QR stickers show chair QR URLs
     fireEvent.click(screen.getByTestId("open-batch-qr-sheet-btn"));
     await waitFor(() => {
-      expect(screen.getByTestId("batch-qr-card-T01").textContent).toContain(
-        "https://order.neljatech.in/h/HTLGRA0001/t/T01/welcome?qr_token=tok-t01-initial",
+      expect(screen.getByTestId("batch-qr-card-GRAA1").textContent).toContain(
+        "http://localhost:5174/?chair=GRAA1&qr_token=tok-1",
       );
     });
 

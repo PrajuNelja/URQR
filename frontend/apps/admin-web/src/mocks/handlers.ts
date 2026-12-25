@@ -351,7 +351,7 @@ function createInitialMockState(): MockState {
         entityId: "HTLGRA0001",
         oldValue: null,
         newValue: "Grand Horizon Hotel & Restaurant",
-        createdAt: "2026-12-10T04:30:00Z",
+        createdAt: new Date(Date.now() - 2 * 3600_000).toISOString(),
       },
       {
         id: "AUD-2",
@@ -362,7 +362,7 @@ function createInitialMockState(): MockState {
         entityId: "HTLGRA0001",
         oldValue: "selfCheckout=false",
         newValue: "selfCheckout=true",
-        createdAt: "2026-12-10T05:10:00Z",
+        createdAt: new Date(Date.now() - 3600_000).toISOString(),
       },
       {
         id: "AUD-3",
@@ -373,7 +373,7 @@ function createInitialMockState(): MockState {
         entityId: "USR-COK-1",
         oldValue: null,
         newValue: "chef.grill@grandhorizon.in",
-        createdAt: "2026-12-10T05:25:00Z",
+        createdAt: new Date(Date.now() - 1800_000).toISOString(),
       },
     ],
   };
@@ -960,6 +960,17 @@ export const adminMockHandlers = [
 
   http.get("*/api/v1/menu/categories", () => HttpResponse.json(db.categories)),
 
+  http.post("*/api/v1/menu/categories", async ({ request }) => {
+    const body = (await request.json()) as { name: string };
+    const created = {
+      id: `CAT-${db.categories.length + 1}`,
+      name: body.name.trim(),
+      active: true,
+    };
+    db.categories.push(created);
+    return HttpResponse.json(created, { status: 201 });
+  }),
+
   http.get("*/api/v1/menu/items/all", ({ request }) => {
     const tenantId = request.headers.get("x-tenant-id") || "HTLGRA0001";
     return HttpResponse.json(
@@ -1167,6 +1178,28 @@ export const adminMockHandlers = [
       number: 0,
       size: 50,
       totalElements: db.audit.length,
+      totalPages: 1,
+    });
+  }),
+
+  http.get("*/api/v1/audit-records", ({ request }) => {
+    const url = new URL(request.url);
+    const action = url.searchParams.get("action");
+    const entityType = url.searchParams.get("entityType");
+    const from = url.searchParams.get("from");
+    const to = url.searchParams.get("to");
+    const filtered = db.audit.filter((record) => {
+      if (action && record.action !== action) return false;
+      if (entityType && record.entity !== entityType) return false;
+      if (from && record.createdAt < from) return false;
+      if (to && record.createdAt > to) return false;
+      return true;
+    });
+    return HttpResponse.json({
+      content: filtered,
+      number: 0,
+      size: 50,
+      totalElements: filtered.length,
       totalPages: 1,
     });
   }),

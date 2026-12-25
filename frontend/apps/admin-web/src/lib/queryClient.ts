@@ -46,8 +46,8 @@ export const adminQueryKeys = {
   chairs: (hotelId: string) => ["admin", "chairs", hotelId] as const,
   qrBatch: (hotelId: string) => ["admin", "qr-batch", hotelId] as const,
   devices: (scope: string) => ["admin", "devices", scope] as const,
-  dailySales: (hotelId: string, date: string) =>
-    ["admin", "daily-sales", hotelId, date] as const,
+  dailySales: (hotelId: string, from: string, to = from) =>
+    ["admin", "daily-sales", hotelId, from, to] as const,
   orders: (hotelId: string, from = "", to = "") =>
     ["admin", "orders", hotelId, from, to] as const,
   kitchenOrders: (hotelId: string) =>
@@ -55,6 +55,6 @@ export const adminQueryKeys = {
   kitchenStations: (hotelId: string, includeInactive = false) =>
     ["admin", "kitchen-stations", hotelId, includeInactive] as const,
   feedback: (hotelId: string) => ["admin", "feedback", hotelId] as const,
-  audit: (hotelId: string, page: number) =>
-    ["admin", "audit", hotelId, page] as const,
+  audit: (hotelId: string, page: number, paramsKey = "") =>
+    ["admin", "audit", hotelId, page, paramsKey] as const,
 };
