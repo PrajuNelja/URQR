@@ -136,6 +136,9 @@ function HotelSettingsForm({
   const [payAtCounterEnabled, setPayAtCounterEnabled] = useState(
     initialData?.payAtCounterEnabled ?? true,
   );
+  const [splitBillEnabled, setSplitBillEnabled] = useState(
+    initialData?.splitBillEnabled ?? true,
+  );
   const [applyToAllItems, setApplyToAllItems] = useState(true);
 
   const saveMutation = useMutation({
@@ -169,6 +172,7 @@ function HotelSettingsForm({
         receiptFooter: receiptFooter.trim(),
         selfCheckoutEnabled,
         payAtCounterEnabled,
+        splitBillEnabled,
         applyToAllItems,
       });
     },
@@ -417,6 +421,16 @@ function HotelSettingsForm({
                   className="h-[16px] w-[16px] shrink-0 accent-[#5C3D26] cursor-pointer"
                 />
                 <span>Self-Checkout (Online UPI) Enabled</span>
+              </label>
+              <label className="inline-flex items-center gap-[8px] text-[13px] font-semibold text-[#3B2A1E] cursor-pointer">
+                <input
+                  type="checkbox"
+                  data-testid="split-bill-enabled-checkbox"
+                  checked={splitBillEnabled}
+                  onChange={(e) => setSplitBillEnabled(e.target.checked)}
+                  className="h-[16px] w-[16px] shrink-0 accent-[#5C3D26] cursor-pointer"
+                />
+                <span>Allow Customer Split Bill</span>
               </label>
             </div>
           </section>
