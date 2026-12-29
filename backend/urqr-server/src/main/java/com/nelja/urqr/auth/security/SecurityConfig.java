@@ -112,9 +112,12 @@ public class SecurityConfig {
                                 "/api/v1/public/menu-images/*",
                                 "/api/v1/public/c/*/menu",
                                 "/api/v1/public/c/*/active-orders",
+                                "/api/v1/public/c/*/split-access",
+                                "/api/v1/public/c/*/split-bill",
                                 "/api/v1/public/c/*/service-requests",
                                 "/api/v1/public/c/*/service-requests/*",
                                 "/api/v1/public/orders/*",
+                                "/api/v1/public/orders/*/split-bill",
                                 "/api/v1/public/orders/*/chair-orders",
                                 "/api/v1/public/orders/*/group-payment-intents/*")
                         .permitAll()
@@ -123,8 +126,15 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/public/h/*/t/*/orders",
                                 "/api/v1/public/h/*/t/*/service-requests",
                                 "/api/v1/public/c/*/orders",
+                                "/api/v1/public/c/*/split-bill/config",
+                                "/api/v1/public/c/*/split-bill/shares",
+                                "/api/v1/public/c/*/split-bill/shares/*/cancel",
+                                "/api/v1/public/c/*/split-bill/shares/*/dev-outcome",
                                 "/api/v1/public/c/*/service-requests",
                                 "/api/v1/public/realtime/token", "/api/v1/public/orders/*/payment-intent",
+                                "/api/v1/public/orders/*/split-bill/config",
+                                "/api/v1/public/orders/*/split-bill/shares",
+                                "/api/v1/public/orders/*/split-bill/shares/*/cancel",
                                 "/api/v1/public/orders/group-payment-intent",
                                 "/api/v1/public/orders/*/payment-intents/*/dev-outcome",
                                 "/api/v1/public/orders/*/feedback", "/api/v1/webhooks/payments")

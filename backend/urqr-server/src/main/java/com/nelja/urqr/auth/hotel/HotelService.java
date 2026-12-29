@@ -60,7 +60,8 @@ public class HotelService {
         Map<String, Object> details = hotel.getReceiptDetails();
         return new HotelSettings(hotel.getId(), decimal(details, "cgstRate"), decimal(details, "sgstRate"),
                 decimal(details, "vatRate"), text(details, "receiptHeader"), text(details, "receiptFooter"),
-                bool(details, "selfCheckoutEnabled", false), bool(details, "payAtCounterEnabled", true));
+                bool(details, "selfCheckoutEnabled", false), bool(details, "payAtCounterEnabled", true),
+                bool(details, "splitBillEnabled", true));
     }
 
     @Transactional
@@ -74,6 +75,7 @@ public class HotelService {
         putIfPresent(updated, "receiptFooter", patch.receiptFooter());
         putIfPresent(updated, "selfCheckoutEnabled", patch.selfCheckoutEnabled());
         putIfPresent(updated, "payAtCounterEnabled", patch.payAtCounterEnabled());
+        putIfPresent(updated, "splitBillEnabled", patch.splitBillEnabled());
         validateReceiptDetails(updated);
         hotel.updateReceiptSettings(updated);
         hotels.save(hotel);
