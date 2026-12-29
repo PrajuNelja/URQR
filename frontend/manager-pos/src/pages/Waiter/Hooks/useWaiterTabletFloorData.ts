@@ -574,10 +574,15 @@ export function useWaiterTabletFloorData({
       const scope = (call.chairCode ?? call.tableCode ?? call.tableLabel)
         .trim()
         .toUpperCase();
+      const isSplitCashCall =
+        call.requestType === "BILL_SETTLEMENT" &&
+        /\bSplit\s+Share\b/i.test(call.message);
       const key =
-        call.requestType === "BILL_SETTLEMENT"
-          ? `${scope}:BILL_SETTLEMENT`
-          : `${scope}:WAITER_CALL:${call.message.trim().toLowerCase()}`;
+        isSplitCashCall
+          ? `${scope}:BILL_SETTLEMENT:${call.id}`
+          : call.requestType === "BILL_SETTLEMENT"
+            ? `${scope}:BILL_SETTLEMENT`
+            : `${scope}:WAITER_CALL:${call.message.trim().toLowerCase()}`;
       const existing = dedupedByKey.get(key);
       if (existing) {
         const list = idsByPrimary.get(existing.id) ?? [existing.id];
