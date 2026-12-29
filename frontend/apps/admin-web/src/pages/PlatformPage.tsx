@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { Activity, AlertTriangle, BarChart3, BellPlus, Building2, Check, CheckCircle2, KeyRound, Link2, Plus, Radio, Search, ShieldAlert, Unlink, UserPlus, Users, X } from "lucide-react";
 import { useModalFocusTrap } from "../lib/useModalFocusTrap";
+import { useAutoDismissNotice } from "../lib/useAutoDismissNotice";
 import { PlatformHotelInspectorModal } from "../components/platform/PlatformHotelInspectorModal";
 import { PlatformOutboxDrawer } from "../components/platform/PlatformOutboxDrawer";
 import { ConfirmActionModal } from "../components/ConfirmActionModal";
@@ -92,6 +93,7 @@ export function PlatformPage() {
   const [ownerEmail, setOwnerEmail] = useState("");
   const [groupFeedback, setGroupFeedback] = useState<string | null>(null);
   const [groupError, setGroupError] = useState<string | null>(null);
+  useAutoDismissNotice(groupFeedback, () => setGroupFeedback(null));
   const [resetOwnerTarget, setResetOwnerTarget] = useState<PropertyAdminItem | null>(null);
   const [resetOwnerPassword, setResetOwnerPassword] = useState("");
   const [resetOwnerError, setResetOwnerError] = useState<string | null>(null);

@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Armchair, Plus, QrCode, RefreshCw, ShieldAlert } from "lucide-react";
+import { Armchair, Check, ChevronDown, Eye, Plus, QrCode, RefreshCw, ShieldAlert, X } from "lucide-react";
 import {
   assignChairRangeWaiters,
   assignChairWaiter,
@@ -16,6 +16,9 @@ import {
 } from "../../lib/adminApi";
 import { adminQueryKeys } from "../../lib/queryClient";
 import { ADMIN_COPY } from "../../lib/adminCopy";
+import { buildQrMatrix } from "../../lib/qrSvg";
+import { useModalFocusTrap } from "../../lib/useModalFocusTrap";
+import { useAutoDismissNotice } from "../../lib/useAutoDismissNotice";
 import {
   ConfirmActionModal,
   type ConfirmActionRequest,
@@ -39,18 +42,52 @@ export function ChairManagementSection({
   const queryClient = useQueryClient();
   const [prefixInput, setPrefixInput] = useState("");
   const [section, setSection] = useState("A");
+  const [sectionOpen, setSectionOpen] = useState(false);
+  const [sectionSearch, setSectionSearch] = useState("");
   const [firstNumber, setFirstNumber] = useState("1");
   const [lastNumber, setLastNumber] = useState("5");
   const [fromChairCode, setFromChairCode] = useState("");
   const [toChairCode, setToChairCode] = useState("");
   const [rangeWaiterId, setRangeWaiterId] = useState("");
   const [qrUrlsByCode, setQrUrlsByCode] = useState<Record<string, string>>({});
+  const [viewingQrChair, setViewingQrChair] = useState<AdminChair | null>(null);
   const [pendingConfirm, setPendingConfirm] =
     useState<ConfirmActionRequest | null>(null);
+  const viewQrModalRef = useRef<HTMLDivElement>(null);
+  const sectionDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!sectionOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        sectionDropdownRef.current &&
+        !sectionDropdownRef.current.contains(event.target as Node)
+      ) {
+        setSectionOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSectionOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [sectionOpen]);
+
+  useModalFocusTrap(Boolean(viewingQrChair), viewQrModalRef, () =>
+    setViewingQrChair(null),
+  );
   const [feedback, setFeedback] = useState<{
     kind: "success" | "error";
     text: string;
   } | null>(null);
+  useAutoDismissNotice(
+    feedback?.kind === "success" ? feedback.text : null,
+    () => setFeedback(null),
+  );
 
   const chairCodeQuery = useQuery({
     queryKey: adminQueryKeys.hotelChairCode(hotelId),
@@ -368,23 +405,106 @@ export function ChairManagementSection({
               onSubmit={handleBulkCreate}
               className="rounded-lg border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] p-3 flex flex-wrap items-end gap-2.5"
             >
-              <div className="flex flex-col gap-1">
+              <div ref={sectionDropdownRef} className="relative flex flex-col gap-1">
                 <label htmlFor="chair-section-select" className="text-[11px] font-semibold">
                   Section
                 </label>
-                <select
-                  id="chair-section-select"
-                  data-testid="chair-section-select"
-                  value={section}
-                  onChange={(e) => setSection(e.target.value)}
-                  className="h-9 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-2.5 text-xs font-mono"
-                >
-                  {SECTIONS.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <input
+                    id="chair-section-select"
+                    type="text"
+                    role="combobox"
+                    aria-expanded={sectionOpen}
+                    aria-controls="chair-section-listbox"
+                    aria-autocomplete="list"
+                    autoComplete="off"
+                    data-testid="chair-section-select"
+                    value={sectionOpen ? sectionSearch : section}
+                    placeholder="A–Z"
+                    onFocus={() => {
+                      setSectionSearch("");
+                      setSectionOpen(true);
+                    }}
+                    onClick={() => {
+                      setSectionSearch("");
+                      setSectionOpen(true);
+                    }}
+                    onChange={(e) => {
+                      const raw = e.target.value.toUpperCase().replace(/[^A-Z]/g, "");
+                      setSectionSearch(raw);
+                      setSectionOpen(true);
+                      if (raw.length === 1 && SECTIONS.includes(raw)) {
+                        setSection(raw);
+                      }
+                    }}
+                    className="h-9 w-20 rounded-lg border border-[var(--urqr-border-strong)] bg-white pl-2.5 pr-7 text-xs font-mono uppercase cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Toggle section list"
+                    onClick={() => {
+                      setSectionSearch("");
+                      setSectionOpen((prev) => !prev);
+                    }}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--urqr-text-muted)] hover:text-[var(--urqr-text)] cursor-pointer"
+                  >
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${
+                        sectionOpen ? "rotate-180" : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+
+                {sectionOpen && (() => {
+                  const q = sectionSearch.trim().toUpperCase();
+                  const filteredSections = q
+                    ? SECTIONS.filter((s) => s.includes(q))
+                    : SECTIONS;
+                  return (
+                    <div
+                      id="chair-section-listbox"
+                      role="listbox"
+                      aria-label="Section options"
+                      className="absolute left-0 top-full mt-1 z-30 w-24 max-h-48 overflow-y-auto no-scrollbar rounded-lg border border-[var(--urqr-border)] bg-white shadow-lg py-1"
+                    >
+                      {filteredSections.length === 0 ? (
+                        <p className="px-2.5 py-2 text-[11px] text-[var(--urqr-text-muted)]">
+                          No match
+                        </p>
+                      ) : (
+                        filteredSections.map((s) => {
+                          const selected = s === section;
+                          return (
+                            <button
+                              key={s}
+                              type="button"
+                              role="option"
+                              aria-selected={selected}
+                              onClick={() => {
+                                setSection(s);
+                                setSectionSearch("");
+                                setSectionOpen(false);
+                              }}
+                              className={`w-full px-2.5 py-1.5 text-left text-xs font-mono flex items-center justify-between cursor-pointer hover:bg-[var(--urqr-surface-alt)] ${
+                                selected ? "bg-[var(--urqr-surface-alt)] font-bold" : ""
+                              }`}
+                            >
+                              <span>{s}</span>
+                              {selected && (
+                                <Check
+                                  className="w-3 h-3 text-[var(--urqr-primary)]"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
               <div className="flex flex-col gap-1">
                 <label htmlFor="chair-first-num" className="text-[11px] font-semibold">
@@ -550,7 +670,19 @@ export function ChairManagementSection({
 
                     <button
                       type="button"
+                      data-testid={`view-chair-qr-btn-${chair.chairCode}`}
+                      onClick={() => setViewingQrChair(chair)}
+                      className="h-8 px-2.5 rounded-lg border border-[var(--urqr-border)] bg-white hover:bg-[var(--urqr-surface-alt)] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>View QR</span>
+                    </button>
+
+                    <button
+                      type="button"
                       data-testid={`rotate-chair-qr-btn-${chair.chairCode}`}
+                      aria-label={`Rotate QR for ${chair.chairCode}`}
+                      title="Rotate QR"
                       onClick={() =>
                         setPendingConfirm({
                           title: `Rotate QR code for ${chair.chairCode}?`,
@@ -561,10 +693,9 @@ export function ChairManagementSection({
                             rotateQrMutation.mutate(chair.chairCode),
                         })
                       }
-                      className="h-8 px-2.5 rounded-lg border border-[var(--urqr-border)] bg-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="h-8 w-8 rounded-lg border border-[var(--urqr-border)] bg-white hover:bg-[var(--urqr-surface-alt)] inline-flex items-center justify-center shrink-0 cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{ADMIN_COPY.operations.rotateQr}</span>
                     </button>
 
                     <button
@@ -604,6 +735,76 @@ export function ChairManagementSection({
           </div>
         </>
       )}
+      {viewingQrChair && (() => {
+        const url =
+          qrUrlsByCode[viewingQrChair.chairCode] ?? viewingQrChair.qrUrl ?? "";
+        const matrix = url ? buildQrMatrix(url) : null;
+        const matrixSize = matrix?.length || 21;
+        return (
+          <div
+            ref={viewQrModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`QR Code for ${viewingQrChair.chairCode}`}
+            data-testid="view-chair-qr-modal"
+            className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          >
+            <div className="w-full max-w-sm rounded-2xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-6 shadow-xl flex flex-col items-center text-center gap-3">
+              <div className="w-full flex items-center justify-between">
+                <h2 className="text-base font-bold font-mono">
+                  {viewingQrChair.chairCode}
+                </h2>
+                <button
+                  type="button"
+                  aria-label="Close chair QR modal"
+                  onClick={() => setViewingQrChair(null)}
+                  className="p-1.5 rounded-lg hover:bg-[var(--urqr-surface-alt)] cursor-pointer"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              {matrix ? (
+                <>
+                  <div className="rounded-xl border border-[var(--urqr-border)] bg-white p-3">
+                    <svg
+                      width="180"
+                      height="180"
+                      viewBox={`0 0 ${matrixSize} ${matrixSize}`}
+                      shapeRendering="crispEdges"
+                      role="img"
+                      aria-label={`QR code for ${viewingQrChair.chairCode}`}
+                    >
+                      <rect width={matrixSize} height={matrixSize} fill="#FFFFFF" />
+                      {matrix.map((row, r) =>
+                        row.map((filled, c) =>
+                          filled ? (
+                            <rect
+                              key={`${r}-${c}`}
+                              x={c}
+                              y={r}
+                              width="1"
+                              height="1"
+                              fill="#3B2A1E"
+                            />
+                          ) : null,
+                        ),
+                      )}
+                    </svg>
+                  </div>
+                  <p className="text-[11px] font-mono text-[var(--urqr-text-muted)] break-all">
+                    {url}
+                  </p>
+                </>
+              ) : (
+                <p className="py-4 text-xs text-[var(--urqr-text-secondary)]">
+                  No QR link is stored for {viewingQrChair.chairCode} yet. Use the rotate icon to generate a new QR code.
+                </p>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
       <ConfirmActionModal
         request={pendingConfirm}
         onClose={() => setPendingConfirm(null)}

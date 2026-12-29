@@ -50,7 +50,7 @@ import {
   useAnalyticsSummary,
 } from "./useAnalyticsSummary";
 import { computeSummaryFromOrders } from "./analyticsSummary";
-import "../../../../Styles/Dashboard.css";
+import "../../../../styles/Dashboard.css";
 
 export default function Dashboard() {
   const { setSidebarCollapsed } = usePosLayout();

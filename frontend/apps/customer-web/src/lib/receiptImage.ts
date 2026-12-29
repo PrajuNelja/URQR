@@ -1,5 +1,7 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QRCodeSVG } from "qrcode.react";
 import { type PublicOrderItemExtended } from "./customerApi";
-import { PDF417 } from "pdf417-generator";
 import { buildReceiptBarcode } from "./barcode";
 import { formatGstRateLabel, formatINR, getOrderLineBasePaise } from "./money";
 
@@ -8,6 +10,8 @@ export interface ThermalReceiptImageParams {
   hotelAddress: string | null;
   hotelPhone: string | null;
   hotelGstin: string | null;
+  receiptHeader?: string | null;
+  receiptFooter?: string | null;
   billNumber: string;
   formattedTimestamp: string;
   displayTable: string;
@@ -260,6 +264,12 @@ function renderThermalReceiptCanvas(
 
   ctx.font = `700 17px ${sansFont}`;
   const hotelLines = wrapText(ctx, params.hotelName.toUpperCase(), INNER_W - 8);
+  ctx.font = `600 10.5px ${monoFont}`;
+  const taglineText = params.receiptHeader?.trim() || "GOOD FOOD. GREAT MEMORIES.";
+  const taglineLines = wrapText(ctx, taglineText, INNER_W - 8);
+  ctx.font = `700 11.5px ${monoFont}`;
+  const closingText = params.receiptFooter?.trim() || "THANK YOU, VISIT AGAIN!";
+  const closingLines = wrapText(ctx, closingText, INNER_W - 8);
   ctx.font = `400 11px ${monoFont}`;
   const contactLines = contactLine ? wrapText(ctx, contactLine, INNER_W - 6) : [];
 
@@ -314,17 +324,26 @@ function renderThermalReceiptCanvas(
 
   const barcode = buildReceiptBarcode({
     hotelName: params.hotelName,
+    hotelGstin: params.hotelGstin,
     billNumber: params.billNumber,
+    formattedTimestamp: params.formattedTimestamp,
     displayTable: params.displayTable,
     orderNumber: params.orderNumber,
     orderNumbers: params.orderNumbers,
-    items: params.items.map((item) => ({
-      name: item.name,
-      quantity: item.quantity,
-      lineTotalPaise: getOrderLineBasePaise(item),
-    })),
+    items: params.items.map((item) => {
+      const lineTotalPaise = getOrderLineBasePaise(item);
+      return {
+        name: item.name,
+        quantity: item.quantity,
+        unitPricePaise:
+          item.quantity > 0 ? Math.round(lineTotalPaise / item.quantity) : item.unitPricePaise,
+        lineTotalPaise,
+      };
+    }),
     subtotalPaise: params.subtotalPaise,
     discountPaise,
+    cgstPaise: params.cgstPaise,
+    sgstPaise: params.sgstPaise,
     taxPaise: params.taxPaise,
     paymentMode: params.paymentMode,
     isPaid: params.isPaid,
@@ -339,7 +358,7 @@ function renderThermalReceiptCanvas(
   height += 20; // inner top padding
   height += 42 + 10; // bordered utensil logo box
   height += hotelLines.length * 22 + 4;
-  height += 18; // tagline with side lines
+  height += Math.max(1, taglineLines.length) * 16 + 2; // tagline with side lines
   height += contactLines.length * 16 + (contactLines.length > 0 ? 4 : 0);
   height += params.hotelGstin ? 18 : 0;
   height += 14; // dashed divider padding
@@ -351,14 +370,8 @@ function renderThermalReceiptCanvas(
   ) + 12;
   height += taxRowsCount * 17 + 10 + 30 + 12; // Totals + double-bordered GRAND TOTAL
   height += measuredFooter.reduce((acc, f) => acc + f.valLines.length * 16 + 3, 0) + 14;
-  const barcodeRenderWidth = Math.min(280, INNER_W);
-  const barcodeRenderHeight = Math.max(
-    44,
-    Math.round(
-      (barcode.svgHeight / Math.max(1, barcode.svgWidth)) * barcodeRenderWidth,
-    ),
-  );
-  height += 22 + barcodeRenderHeight + 14; // THANK YOU + barcode + bottom padding
+  const barcodeRenderHeight = 176;
+  height += Math.max(1, closingLines.length) * 16 + 12 + barcodeRenderHeight + 18; // closing footer + framed QR + bottom padding
   height += 10; // serrated zigzag bottom edge
   height += 16; // bottom margin
 
@@ -451,19 +464,28 @@ function renderThermalReceiptCanvas(
   }
 
   ctx.font = `600 10.5px ${monoFont}`;
-  const taglineText = "GOOD FOOD. GREAT MEMORIES.";
-  const tagWidth = ctx.measureText(taglineText).width;
   ctx.fillStyle = COLORS.text;
-  ctx.fillText(taglineText, CANVAS_WIDTH / 2, y + 11);
-  ctx.strokeStyle = COLORS.dashed;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(CANVAS_WIDTH / 2 - tagWidth / 2 - 24, y + 7);
-  ctx.lineTo(CANVAS_WIDTH / 2 - tagWidth / 2 - 6, y + 7);
-  ctx.moveTo(CANVAS_WIDTH / 2 + tagWidth / 2 + 6, y + 7);
-  ctx.lineTo(CANVAS_WIDTH / 2 + tagWidth / 2 + 24, y + 7);
-  ctx.stroke();
-  y += 18;
+  if (taglineLines.length === 1) {
+    const tagWidth = ctx.measureText(taglineLines[0]).width;
+    ctx.fillText(taglineLines[0], CANVAS_WIDTH / 2, y + 11);
+    if (tagWidth + 52 <= INNER_W) {
+      ctx.strokeStyle = COLORS.dashed;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(CANVAS_WIDTH / 2 - tagWidth / 2 - 24, y + 7);
+      ctx.lineTo(CANVAS_WIDTH / 2 - tagWidth / 2 - 6, y + 7);
+      ctx.moveTo(CANVAS_WIDTH / 2 + tagWidth / 2 + 6, y + 7);
+      ctx.lineTo(CANVAS_WIDTH / 2 + tagWidth / 2 + 24, y + 7);
+      ctx.stroke();
+    }
+    y += 18;
+  } else {
+    for (const line of taglineLines) {
+      ctx.fillText(line, CANVAS_WIDTH / 2, y + 11);
+      y += 16;
+    }
+    y += 2;
+  }
 
   if (contactLines.length > 0) {
     ctx.fillStyle = COLORS.muted;
@@ -629,38 +651,104 @@ function renderThermalReceiptCanvas(
   ctx.textAlign = "center";
   ctx.fillStyle = COLORS.text;
   ctx.font = `700 11.5px ${monoFont}`;
-  ctx.fillText("THANK YOU, VISIT AGAIN!", CANVAS_WIDTH / 2, y + 11);
-  y += 18;
+  for (const line of closingLines) {
+    ctx.fillText(line, CANVAS_WIDTH / 2, y + 11);
+    y += 16;
+  }
+  y += 2;
 
-  const barcodeWidth = Math.min(280, INNER_W);
-  const barcodeHeight = Math.round(
-    (barcode.svgHeight / Math.max(1, barcode.svgWidth)) * barcodeWidth,
-  );
-  const barcodeStartX = CANVAS_WIDTH / 2 - barcodeWidth / 2;
+  const qrSize = 136;
+  const qrBoxPad = 12;
+  const qrBoxW = qrSize + qrBoxPad * 2;
+  const qrBoxH = qrSize + qrBoxPad * 2 + 18;
+  const qrBoxX = CANVAS_WIDTH / 2 - qrBoxW / 2;
+  const qrBoxY = y + 2;
+  const qrStartX = qrBoxX + qrBoxPad;
+  const qrStartY = qrBoxY + qrBoxPad;
 
-  let drewPdf417 = true;
+  ctx.fillStyle = "#FFFFFF";
+  drawRoundRect(ctx, qrBoxX, qrBoxY, qrBoxW, qrBoxH, 8);
+  ctx.fill();
+  ctx.save();
+  ctx.strokeStyle = "#D1D5DB";
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 3]);
+  drawRoundRect(ctx, qrBoxX, qrBoxY, qrBoxW, qrBoxH, 8);
+  ctx.stroke();
+  ctx.restore();
+
+  let drewQr = false;
   try {
-    const offscreen = document.createElement("canvas");
-    PDF417.draw(barcode.payload, offscreen, 2.5, 2, 2, "#111827");
-    ctx.drawImage(offscreen, barcodeStartX, y, barcodeWidth, barcodeHeight);
+    const svgMarkup = renderToStaticMarkup(
+      createElement(QRCodeSVG, {
+        value: barcode.payload,
+        size: qrSize,
+        level: "M",
+        includeMargin: false,
+        bgColor: "#FFFFFF",
+        fgColor: "#111827",
+      }),
+    );
+    const viewBoxMatch = svgMarkup.match(/viewBox="0 0 (\d+) (\d+)"/);
+    const modules = viewBoxMatch ? Math.max(1, Number(viewBoxMatch[1])) : qrSize;
+    const pathMatches = Array.from(
+      svgMarkup.matchAll(/<path[^>]*\bd="([^"]+)"[^>]*>/g),
+    );
+    const fgPath = pathMatches[pathMatches.length - 1]?.[1];
+    if (fgPath) {
+      const modulePx = qrSize / modules;
+      ctx.fillStyle = COLORS.text;
+      const rectCommands = Array.from(
+        fgPath.matchAll(/M(\d+)[,\s]+(\d+)\s*h(\d+)\s*v(\d+)\s*H\d+\s*z/gi),
+      );
+      if (rectCommands.length > 0) {
+        for (const match of rectCommands) {
+          const rx = Number(match[1]);
+          const ry = Number(match[2]);
+          const rw = Number(match[3]);
+          const rh = Number(match[4]);
+          ctx.fillRect(
+            qrStartX + rx * modulePx,
+            qrStartY + ry * modulePx,
+            rw * modulePx,
+            rh * modulePx,
+          );
+        }
+        drewQr = true;
+      } else if (typeof Path2D === "function" && typeof ctx.fill === "function") {
+        ctx.save();
+        ctx.translate(qrStartX, qrStartY);
+        ctx.scale(modulePx, modulePx);
+        ctx.fill(new Path2D(fgPath));
+        ctx.restore();
+        drewQr = true;
+      }
+    }
   } catch {
-    drewPdf417 = false;
+    drewQr = false;
   }
 
-  if (!drewPdf417) {
+  if (!drewQr) {
+    const barcodeWidth = qrSize;
+    const barcodeHeight = 52;
     const modulePx = barcodeWidth / Math.max(1, barcode.totalModules);
     ctx.fillStyle = COLORS.paper;
-    ctx.fillRect(barcodeStartX, y, barcodeWidth, barcodeHeight);
+    ctx.fillRect(qrStartX, qrStartY, barcodeWidth, barcodeHeight);
     ctx.fillStyle = COLORS.text;
     for (const bar of barcode.bars) {
       ctx.fillRect(
-        barcodeStartX + bar.x * modulePx,
-        y,
+        qrStartX + bar.x * modulePx,
+        qrStartY,
         bar.width * modulePx,
         barcodeHeight,
       );
     }
   }
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = COLORS.muted;
+  ctx.font = `600 9.5px ${monoFont}`;
+  ctx.fillText("SCAN FOR FULL BILL", CANVAS_WIDTH / 2, qrBoxY + qrBoxH - 8);
 
   return canvas;
 }

@@ -351,7 +351,7 @@ function createInitialMockState(): MockState {
         entityId: "HTLGRA0001",
         oldValue: null,
         newValue: "Grand Horizon Hotel & Restaurant",
-        createdAt: "2026-12-10T04:30:00Z",
+        createdAt: new Date(Date.now() - 2 * 3600_000).toISOString(),
       },
       {
         id: "AUD-2",
@@ -362,7 +362,7 @@ function createInitialMockState(): MockState {
         entityId: "HTLGRA0001",
         oldValue: "selfCheckout=false",
         newValue: "selfCheckout=true",
-        createdAt: "2026-12-10T05:10:00Z",
+        createdAt: new Date(Date.now() - 3600_000).toISOString(),
       },
       {
         id: "AUD-3",
@@ -373,7 +373,7 @@ function createInitialMockState(): MockState {
         entityId: "USR-COK-1",
         oldValue: null,
         newValue: "chef.grill@grandhorizon.in",
-        createdAt: "2026-12-10T05:25:00Z",
+        createdAt: new Date(Date.now() - 1800_000).toISOString(),
       },
     ],
   };
@@ -960,6 +960,17 @@ export const adminMockHandlers = [
 
   http.get("*/api/v1/menu/categories", () => HttpResponse.json(db.categories)),
 
+  http.post("*/api/v1/menu/categories", async ({ request }) => {
+    const body = (await request.json()) as { name: string };
+    const created = {
+      id: `CAT-${db.categories.length + 1}`,
+      name: body.name.trim(),
+      active: true,
+    };
+    db.categories.push(created);
+    return HttpResponse.json(created, { status: 201 });
+  }),
+
   http.get("*/api/v1/menu/items/all", ({ request }) => {
     const tenantId = request.headers.get("x-tenant-id") || "HTLGRA0001";
     return HttpResponse.json(
@@ -1167,6 +1178,28 @@ export const adminMockHandlers = [
       number: 0,
       size: 50,
       totalElements: db.audit.length,
+      totalPages: 1,
+    });
+  }),
+
+  http.get("*/api/v1/audit-records", ({ request }) => {
+    const url = new URL(request.url);
+    const action = url.searchParams.get("action");
+    const entityType = url.searchParams.get("entityType");
+    const from = url.searchParams.get("from");
+    const to = url.searchParams.get("to");
+    const filtered = db.audit.filter((record) => {
+      if (action && record.action !== action) return false;
+      if (entityType && record.entity !== entityType) return false;
+      if (from && record.createdAt < from) return false;
+      if (to && record.createdAt > to) return false;
+      return true;
+    });
+    return HttpResponse.json({
+      content: filtered,
+      number: 0,
+      size: 50,
+      totalElements: filtered.length,
       totalPages: 1,
     });
   }),
@@ -1589,6 +1622,111 @@ export const adminMockHandlers = [
     }
     return HttpResponse.json(created, { status: 201 });
   }),
+
+  http.get("*/api/v1/platform/hotels/:hotelId/package", ({ params }) => {
+    return HttpResponse.json({
+      hotelId: String(params.hotelId),
+      packageCode: "ALL_IN_ONE_FLAGSHIP",
+      packageName: "All-In-One Flagship Suite",
+      packagePriceInr: 49999,
+      enabledModules: [
+        "CUSTOMER_QR",
+        "KITCHEN_KDS",
+        "MANAGER_POS",
+        "WAITER_MOBILE",
+        "WAITER_TABLET",
+      ],
+    });
+  }),
+
+  http.put(
+    "*/api/v1/platform/hotels/:hotelId/package",
+    async ({ params, request }) => {
+      const body = (await request.json()) as {
+        packageCode: string;
+        enabledModules?: string[];
+      };
+      const map: Record<string, { name: string; price: number; mods: string[] }> = {
+        CUSTOMER_QR_BASIC: {
+          name: "Customer QR, Menu Display, Rating",
+          price: 7999,
+          mods: ["CUSTOMER_QR"],
+        },
+        CUSTOM: {
+          name: "Custom",
+          price: 10999,
+          mods:
+            body.enabledModules && body.enabledModules.length > 0
+              ? body.enabledModules
+              : ["CUSTOMER_QR"],
+        },
+        WAITER_SINGLE: {
+          name: "Waiter",
+          price: 13999,
+          mods: ["WAITER_MOBILE"],
+        },
+        MANAGER_SINGLE: {
+          name: "Manager",
+          price: 14999,
+          mods: ["MANAGER_POS"],
+        },
+        CUSTOMER_KITCHEN: {
+          name: "Customer and Kitchen",
+          price: 17999,
+          mods: ["CUSTOMER_QR", "KITCHEN_KDS"],
+        },
+        KITCHEN_MANAGER: {
+          name: "Kitchen and Manager",
+          price: 18499,
+          mods: ["KITCHEN_KDS", "MANAGER_POS"],
+        },
+        CUSTOMER_MANAGER: {
+          name: "Customer + Manager",
+          price: 19999,
+          mods: ["CUSTOMER_QR", "MANAGER_POS"],
+        },
+        WAITER_DUAL_KITCHEN: {
+          name: "Waiter Mobile and Tablet, Kitchen",
+          price: 26999,
+          mods: ["WAITER_MOBILE", "WAITER_TABLET", "KITCHEN_KDS"],
+        },
+        WAITER_DUAL_MANAGER: {
+          name: "Waiter Mobile and Tablet, Manager",
+          price: 28999,
+          mods: ["WAITER_MOBILE", "WAITER_TABLET", "MANAGER_POS"],
+        },
+        KITCHEN_WAITER_DUAL_MANAGER: {
+          name: "Kitchen, Waiter Tablet & Mobile, Manager",
+          price: 37999,
+          mods: ["WAITER_MOBILE", "WAITER_TABLET", "KITCHEN_KDS", "MANAGER_POS"],
+        },
+        CUSTOMER_WAITER_DUAL_MANAGER: {
+          name: "Customer, Waiter Mobile & Tablet, Manager",
+          price: 39999,
+          mods: ["CUSTOMER_QR", "WAITER_MOBILE", "WAITER_TABLET", "MANAGER_POS"],
+        },
+        ALL_IN_ONE_FLAGSHIP: {
+          name: "All-In-One Flagship Suite",
+          price: 49999,
+          mods: [
+            "CUSTOMER_QR",
+            "KITCHEN_KDS",
+            "MANAGER_POS",
+            "WAITER_MOBILE",
+            "WAITER_TABLET",
+          ],
+        },
+      };
+      const entry = map[body.packageCode] ?? map.ALL_IN_ONE_FLAGSHIP;
+      return HttpResponse.json({
+        hotelId: String(params.hotelId),
+        packageCode: body.packageCode,
+        packageName: entry.name,
+        packagePriceInr: entry.price,
+        enabledModules: entry.mods,
+      });
+    },
+  ),
 
   http.post("*/api/v1/chairs/:chairCode/rotate-qr", ({ params }) => {
     const chairCode = String(params.chairCode);

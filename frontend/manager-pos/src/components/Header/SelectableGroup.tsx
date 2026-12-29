@@ -1,7 +1,7 @@
 
 import type { SelectableGroupProps } from "./Header.types";
 import { selectableGroupConfig } from "./Header.config";
-import "../../Styles/PosNavigation.css";
+import "../../styles/PosNavigation.css";
 
 export const SelectableGroup = ({
   options,

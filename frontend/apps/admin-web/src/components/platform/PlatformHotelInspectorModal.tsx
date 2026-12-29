@@ -2,15 +2,22 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BarChart3, BadgeCheck, BellPlus, X } from "lucide-react";
 import {
+  HOTEL_MODULE_OPTIONS,
+  HOTEL_PACKAGE_CATALOG,
   confirmHotelRenewal,
   fetchPlatformHotelAnalytics,
+  fetchPlatformHotelPackage,
   formatAdminApiError,
   listPlatformHotelMessages,
   sendPlatformMessage,
+  updatePlatformHotelPackage,
+  type HotelModuleCode,
+  type HotelPackageCode,
   type PlatformHotelSummary,
   type PlatformMessageCategory,
 } from "../../lib/adminApi";
 import { adminQueryKeys } from "../../lib/queryClient";
+import { useAutoDismissNotice } from "../../lib/useAutoDismissNotice";
 
 export interface PlatformHotelInspectorModalProps {
   hotel: PlatformHotelSummary | null;
@@ -49,8 +56,10 @@ export function PlatformHotelInspectorModal({
   const [category, setCategory] = useState<PlatformMessageCategory>("GENERAL");
   const [sendToAll, setSendToAll] = useState(broadcastOnly);
   const [renewBy, setRenewBy] = useState("");
+  const [customModules, setCustomModules] = useState<HotelModuleCode[] | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  useAutoDismissNotice(feedback, () => setFeedback(null));
 
   const hotelId = hotel?.hotelId ?? "";
 
@@ -64,6 +73,34 @@ export function PlatformHotelInspectorModal({
     queryKey: adminQueryKeys.platformHotelMessages(hotelId),
     enabled: Boolean(hotelId) && !broadcastOnly,
     queryFn: () => listPlatformHotelMessages(hotelId),
+  });
+
+  const packageQuery = useQuery({
+    queryKey: ["platform", "hotel-package", hotelId] as const,
+    enabled: Boolean(hotelId) && !broadcastOnly,
+    queryFn: () => fetchPlatformHotelPackage(hotelId),
+  });
+
+  const packageMutation = useMutation({
+    mutationFn: ({
+      code,
+      enabledModules,
+    }: {
+      code: HotelPackageCode;
+      enabledModules?: HotelModuleCode[];
+    }) => updatePlatformHotelPackage(hotelId, code, enabledModules),
+    onSuccess: (res) => {
+      setErrorMsg(null);
+      setCustomModules(res.enabledModules as HotelModuleCode[]);
+      queryClient.setQueryData(["platform", "hotel-package", hotelId], res);
+      setFeedback(
+        `Package updated to ${res.packageName} (₹${res.packagePriceInr.toLocaleString("en-IN")}).`,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: ["platform", "hotel-package", hotelId],
+      });
+    },
+    onError: (err) => setErrorMsg(formatAdminApiError(err)),
   });
 
   const sendMutation = useMutation({
@@ -162,6 +199,111 @@ export function PlatformHotelInspectorModal({
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
+
+        {!broadcastOnly && hotel && (
+          <section className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] p-4 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--urqr-text-secondary)]">
+                  Commercial Package Plan
+                </h3>
+                <p className="text-[11px] text-[var(--urqr-text-muted)]">
+                  Active:{" "}
+                  <strong data-testid="platform-hotel-active-package">
+                    {packageQuery.data
+                      ? `${packageQuery.data.packageName} (₹${packageQuery.data.packagePriceInr.toLocaleString("en-IN")})`
+                      : "All-In-One Flagship Suite (₹49,999)"}
+                  </strong>
+                </p>
+              </div>
+              <select
+                aria-label="Commercial Package Plan"
+                data-testid="platform-hotel-package-select"
+                value={
+                  (packageQuery.data?.packageCode as HotelPackageCode) ??
+                  "ALL_IN_ONE_FLAGSHIP"
+                }
+                disabled={packageMutation.isPending}
+                onChange={(e) => {
+                  const nextCode = e.target.value as HotelPackageCode;
+                  if (nextCode === "CUSTOM") {
+                    const initialMods =
+                      customModules ??
+                      ((packageQuery.data?.enabledModules as HotelModuleCode[] | undefined) ?? [
+                        "CUSTOMER_QR",
+                      ]);
+                    setCustomModules(initialMods);
+                    packageMutation.mutate({
+                      code: nextCode,
+                      enabledModules: initialMods,
+                    });
+                    return;
+                  }
+                  packageMutation.mutate({ code: nextCode });
+                }}
+                className="rounded-lg border border-[var(--urqr-border)] bg-white px-2.5 py-1.5 text-xs font-semibold text-[var(--urqr-text)]"
+              >
+                {HOTEL_PACKAGE_CATALOG.map((pkg) => (
+                  <option key={pkg.code} value={pkg.code}>
+                    {pkg.name} (₹{pkg.priceInr.toLocaleString("en-IN")})
+                  </option>
+                ))}
+              </select>
+            </div>
+            {(packageQuery.data?.packageCode === "CUSTOM") && (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--urqr-border)]">
+                <div className="flex flex-wrap items-center gap-3">
+                  {HOTEL_MODULE_OPTIONS.map((mod) => {
+                    const activeMods =
+                      customModules ??
+                      ((packageQuery.data?.enabledModules as HotelModuleCode[] | undefined) ?? [
+                        "CUSTOMER_QR",
+                      ]);
+                    const checked = activeMods.includes(mod.code);
+                    return (
+                      <label
+                        key={mod.code}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--urqr-text)] cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            const next = checked
+                              ? activeMods.filter((m) => m !== mod.code)
+                              : [...activeMods, mod.code];
+                            if (next.length === 0) return;
+                            setCustomModules(next);
+                          }}
+                          className="rounded border-[var(--urqr-border)]"
+                        />
+                        {mod.label}
+                      </label>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  disabled={packageMutation.isPending}
+                  onClick={() => {
+                    const mods =
+                      customModules ??
+                      ((packageQuery.data?.enabledModules as HotelModuleCode[] | undefined) ?? [
+                        "CUSTOMER_QR",
+                      ]);
+                    packageMutation.mutate({
+                      code: "CUSTOM",
+                      enabledModules: mods,
+                    });
+                  }}
+                  className="rounded-lg bg-[var(--urqr-accent)] text-white px-3 py-1 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                >
+                  Apply Custom Modules
+                </button>
+              </div>
+            )}
+          </section>
+        )}
 
         {!broadcastOnly && hotel && (
           <section className="rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] p-4 flex flex-col gap-3">

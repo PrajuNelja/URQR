@@ -12,6 +12,7 @@ import {
 import { adminQueryKeys } from "../lib/queryClient";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
 import { ADMIN_COPY } from "../lib/adminCopy";
+import { useAutoDismissNotice } from "../lib/useAutoDismissNotice";
 
 const TAX_SLAB_PRESETS = [
   { label: "GST 5% (2.5 + 2.5)", cgst: 2.5, sgst: 2.5, vat: 0 },
@@ -32,7 +33,6 @@ interface ConfigDraft {
   receiptFooter?: string;
   selfCheckoutEnabled?: boolean;
   payAtCounterEnabled?: boolean;
-  applyToAllItems?: boolean;
 }
 
 export function PropertyConfigPage() {
@@ -80,6 +80,7 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
   const [draft, setDraft] = useState<ConfigDraft>({});
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  useAutoDismissNotice(savedNotice, () => setSavedNotice(null));
 
   const hotelName = draft.hotelName ?? profileQuery.data?.name ?? "";
   const currencyCode =
@@ -104,7 +105,6 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
     draft.payAtCounterEnabled ??
     settingsQuery.data?.payAtCounterEnabled ??
     true;
-  const applyToAllItems = draft.applyToAllItems ?? true;
 
   const updateDraft = (patch: Partial<ConfigDraft>) => {
     setDraft((prev) => ({ ...prev, ...patch }));
@@ -144,7 +144,7 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
         receiptFooter: receiptFooter.trim(),
         selfCheckoutEnabled,
         payAtCounterEnabled,
-        applyToAllItems,
+        applyToAllItems: true,
       });
 
       if (hotelName.trim()) {
@@ -401,19 +401,6 @@ function PropertyConfigContent({ hotelId }: { hotelId: string }) {
               className="h-4 w-4 accent-[var(--urqr-primary)]"
             />
             <span>{ADMIN_COPY.config.allowPayAtCounter}</span>
-          </label>
-
-          <label className="inline-flex items-center gap-2.5 text-sm font-semibold cursor-pointer">
-            <input
-              type="checkbox"
-              data-testid="config-apply-all-items-toggle"
-              checked={applyToAllItems}
-              onChange={(e) =>
-                updateDraft({ applyToAllItems: e.target.checked })
-              }
-              className="h-4 w-4 accent-[var(--urqr-primary)]"
-            />
-            <span>{ADMIN_COPY.config.applyTaxExisting}</span>
           </label>
         </section>
 

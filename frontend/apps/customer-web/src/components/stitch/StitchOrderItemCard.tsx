@@ -63,12 +63,13 @@ export function StitchOrderItemCard({
               {item.name}
             </h3>
             {item.addons && item.addons.length > 0 ? (
-              <p className="mt-0.5 truncate text-[11px] text-[var(--urqr-text-muted)]">
+              <p className="mt-0.5 break-words text-[11px] font-medium text-[var(--urqr-text-muted)]">
                 {item.addons.join(", ")}
               </p>
-            ) : item.notes ? (
-              <p className="mt-0.5 truncate text-[11px] italic text-[var(--urqr-text-muted)]">
-                {item.notes}
+            ) : null}
+            {item.notes?.trim() ? (
+              <p className="mt-0.5 break-words text-[11px] italic text-[var(--urqr-text-muted)]">
+                Note: {item.notes.trim()}
               </p>
             ) : null}
           </div>

@@ -13,6 +13,9 @@ import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSummary;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.RenewalConfirmation;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.RedisAuthStateService;
+import com.nelja.urqr.common.access.HotelEntitlementService;
+import com.nelja.urqr.common.access.HotelEntitlementService.HotelEntitlements;
+import com.nelja.urqr.common.access.HotelPackage;
 import com.nelja.urqr.common.id.BusinessIdGenerator;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -63,10 +66,13 @@ public class PlatformHotelController {
     private final HotelRlsContext rlsContext;
     private final BusinessIdGenerator businessIds;
     private final JdbcTemplate jdbc;
+    private final HotelEntitlementService entitlements;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public PlatformHotelController(HotelRepository hotels, RoleRepository roles, StaffUserRepository users,
             PasswordEncoder encoder, AuditService audit, RedisAuthStateService authState,
-            HotelRlsContext rlsContext, BusinessIdGenerator businessIds, JdbcTemplate jdbc) {
+            HotelRlsContext rlsContext, BusinessIdGenerator businessIds, JdbcTemplate jdbc,
+            HotelEntitlementService entitlements) {
         this.hotels = hotels;
         this.roles = roles;
         this.users = users;
@@ -76,6 +82,13 @@ public class PlatformHotelController {
         this.rlsContext = rlsContext;
         this.businessIds = businessIds;
         this.jdbc = jdbc;
+        this.entitlements = entitlements;
+    }
+
+    public PlatformHotelController(HotelRepository hotels, RoleRepository roles, StaffUserRepository users,
+            PasswordEncoder encoder, AuditService audit, RedisAuthStateService authState,
+            HotelRlsContext rlsContext, BusinessIdGenerator businessIds, JdbcTemplate jdbc) {
+        this(hotels, roles, users, encoder, audit, authState, rlsContext, businessIds, jdbc, null);
     }
 
     @PostMapping
@@ -242,6 +255,79 @@ public class PlatformHotelController {
                    AND recipient.resolved_at IS NULL
                 """, hotelId);
     }
+
+    @GetMapping("/packages")
+    @Operation(summary = "List available Nelja Tech URQR commercial packages")
+    public List<PackageOption> listPackages() {
+        return java.util.Arrays.stream(HotelPackage.values())
+                .map(p -> new PackageOption(p.code(), p.displayName(), p.priceInr(), p.moduleNames()))
+                .toList();
+    }
+
+    @GetMapping("/{hotelId}/package")
+    @Transactional(readOnly = true)
+    @Operation(summary = "Get the active commercial package and enabled modules for a hotel")
+    public HotelPackageState getPackage(@PathVariable String hotelId) {
+        rlsContext.allowPlatformAdministration();
+        if (!hotels.existsById(hotelId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Hotel not found");
+        }
+        HotelEntitlements e = entitlements != null ? entitlements.getEntitlements(hotelId)
+                : new HotelEntitlements(HotelPackage.ALL_IN_ONE_FLAGSHIP.code(),
+                        HotelPackage.ALL_IN_ONE_FLAGSHIP.displayName(),
+                        HotelPackage.ALL_IN_ONE_FLAGSHIP.priceInr(),
+                        HotelPackage.ALL_IN_ONE_FLAGSHIP.modules());
+        return new HotelPackageState(hotelId, e.packageCode(), e.packageName(), e.packagePriceInr(), e.moduleNames());
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/{hotelId}/package")
+    @Transactional
+    @Operation(summary = "Assign or upgrade a hotel's commercial package without downtime")
+    public HotelPackageState updatePackage(@PathVariable String hotelId,
+            @Valid @RequestBody PackageUpdateRequest request) {
+        rlsContext.allowPlatformAdministration();
+        HotelPackage pkg;
+        try {
+            pkg = HotelPackage.fromCode(request.packageCode());
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
+        }
+        if (entitlements == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Entitlement service unavailable");
+        }
+        java.util.Set<com.nelja.urqr.common.access.HotelModule> customModules = null;
+        if (pkg == HotelPackage.CUSTOM && request.enabledModules() != null && !request.enabledModules().isEmpty()) {
+            java.util.EnumSet<com.nelja.urqr.common.access.HotelModule> parsed =
+                    java.util.EnumSet.noneOf(com.nelja.urqr.common.access.HotelModule.class);
+            for (String rawMod : request.enabledModules()) {
+                if (rawMod == null || rawMod.isBlank()) {
+                    continue;
+                }
+                try {
+                    parsed.add(com.nelja.urqr.common.access.HotelModule.valueOf(rawMod.trim().toUpperCase(java.util.Locale.ROOT)));
+                } catch (IllegalArgumentException ex) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown module: " + rawMod);
+                }
+            }
+            if (parsed.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Select at least one module for CUSTOM package");
+            }
+            customModules = parsed;
+        }
+        HotelEntitlements updated = entitlements.updatePackage(hotelId, pkg, customModules);
+        audit.recordSystem(hotelId, "HOTEL_PACKAGE_CHANGED", "Hotel", hotelId,
+                "packageCode=" + updated.packageCode() + ";priceInr=" + updated.packagePriceInr());
+        return new HotelPackageState(hotelId, updated.packageCode(), updated.packageName(),
+                updated.packagePriceInr(), updated.moduleNames());
+    }
+
+    public record PackageOption(String packageCode, String packageName, int priceInr, List<String> enabledModules) { }
+    public record HotelPackageState(String hotelId, String packageCode, String packageName,
+            int packagePriceInr, List<String> enabledModules) { }
+    public record PackageUpdateRequest(
+            @jakarta.validation.constraints.NotBlank String packageCode,
+            List<String> enabledModules) { }
 
     private record Counts(long activeChairs, long todayOrders) { }
 }

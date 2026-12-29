@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Download, Printer, Upload, X } from "lucide-react";
+import { AlertTriangle, Download, Plus, Printer, Upload, X } from "lucide-react";
 import { DEFAULT_KITCHEN_STATIONS, type KitchenStation } from "@urqr/types";
 import { UnselectedHotelPrompt } from "../components/UnselectedHotelPrompt";
 import {
@@ -9,9 +9,11 @@ import {
 } from "../components/ConfirmActionModal";
 import { ChairManagementSection } from "../components/operations/ChairManagementSection";
 import { useModalFocusTrap } from "../lib/useModalFocusTrap";
+import { useAutoDismissNotice } from "../lib/useAutoDismissNotice";
 import {
+  createMenuCategory,
   createMenuItem,
-  fetchQrBatchStickers,
+  fetchChairQrBatchStickers,
   formatAdminApiError,
   formatDeviceLastSeenAge,
   isDeviceStale,
@@ -68,6 +70,8 @@ function OperationsPageContent({
   const devicesQuery = useQuery({
     queryKey: adminQueryKeys.devices(hotelId),
     queryFn: listDevices,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
   });
 
   const stationsQuery = useQuery({
@@ -93,8 +97,19 @@ function OperationsPageContent({
   const canManageChairs = isManager || isPropertyAdmin || isPlatformAdmin;
   const [csvText, setCsvText] = useState("");
   const [csvNotice, setCsvNotice] = useState<string | null>(null);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [categoryNotice, setCategoryNotice] = useState<{
+    kind: "success" | "error";
+    text: string;
+  } | null>(null);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [batchExportNotice, setBatchExportNotice] = useState<string | null>(null);
+  useAutoDismissNotice(csvNotice, () => setCsvNotice(null));
+  useAutoDismissNotice(
+    categoryNotice?.kind === "success" ? categoryNotice.text : null,
+    () => setCategoryNotice(null),
+  );
+  useAutoDismissNotice(batchExportNotice, () => setBatchExportNotice(null));
   const [pendingConfirm, setPendingConfirm] =
     useState<ConfirmActionRequest | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -110,7 +125,7 @@ function OperationsPageContent({
   const qrBatchQuery = useQuery({
     queryKey: adminQueryKeys.qrBatch(hotelId),
     enabled: batchModalOpen,
-    queryFn: () => fetchQrBatchStickers(),
+    queryFn: () => fetchChairQrBatchStickers(),
   });
 
   const batchStickers = batchModalOpen ? (qrBatchQuery.data ?? null) : null;
@@ -178,6 +193,7 @@ function OperationsPageContent({
       return imported;
     },
     onSuccess: (count) => {
+      setCsvText("");
       setCsvNotice(`Imported ${count} menu item(s) successfully.`);
       void queryClient.invalidateQueries({
         queryKey: adminQueryKeys.menuItems(hotelId),
@@ -185,6 +201,26 @@ function OperationsPageContent({
     },
     onError: () => {
       setCsvNotice("CSV import failed. Verify category IDs and item names.");
+    },
+  });
+
+  const createCategoryMutation = useMutation({
+    mutationFn: (name: string) => createMenuCategory({ name }),
+    onSuccess: (created) => {
+      setNewCategoryName("");
+      setCategoryNotice({
+        kind: "success",
+        text: `Created category "${created.name}" (${created.id}).`,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: adminQueryKeys.categories(hotelId),
+      });
+    },
+    onError: (err) => {
+      setCategoryNotice({
+        kind: "error",
+        text: formatAdminApiError(err, "Failed to create category."),
+      });
     },
   });
 
@@ -211,7 +247,7 @@ function OperationsPageContent({
       "image/svg+xml;charset=utf-8",
     );
     setBatchExportNotice(
-      `Exported SVG sticker sheet for ${batchStickers.length} table(s).`,
+      `Exported SVG sticker sheet for ${batchStickers.length} chair(s).`,
     );
   };
 
@@ -221,7 +257,7 @@ function OperationsPageContent({
       window.print();
     }
     setBatchExportNotice(
-      `Prepared PDF print sheet for ${batchStickers.length} table(s).`,
+      `Prepared PDF print sheet for ${batchStickers.length} chair(s).`,
     );
   };
 
@@ -256,7 +292,7 @@ function OperationsPageContent({
             Layer 4 · Operations, Tables &amp; Devices
           </p>
           <h1 className="text-2xl font-bold text-[var(--urqr-text)]">
-            Menu Bulk CSV / 86 Toggles, Table QR Batch &amp; Bridge Health
+            Menu Bulk CSV / Toggles, Table QR Batch &amp; Bridge Health
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -264,7 +300,7 @@ function OperationsPageContent({
             href="#l4-menu-section"
             className="h-8 px-3 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] hover:border-[var(--urqr-primary)] text-xs font-semibold text-[var(--urqr-text)] inline-flex items-center gap-1.5"
           >
-            <span>Menu 86 &amp; CSV</span>
+            <span>Menu Toggles &amp; CSV</span>
             <span className="font-mono text-[11px] text-[var(--urqr-text-muted)]">
               ({menuItems.length})
             </span>
@@ -297,7 +333,7 @@ function OperationsPageContent({
         </div>
       )}
 
-      {/* Menu Bulk CSV & 86 Toggles */}
+      {/* Menu Bulk CSV & Availability Toggles */}
       <section
         id="l4-menu-section"
         className="no-print scroll-mt-20 rounded-xl border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-5 flex flex-col gap-4"
@@ -308,6 +344,56 @@ function OperationsPageContent({
             Format: categoryId,name,price,cgstRate,sgstRate,kitchenStation
           </span>
         </div>
+
+        <form
+          autoComplete="off"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setCategoryNotice(null);
+            const trimmed = newCategoryName.trim();
+            if (!trimmed) {
+              setCategoryNotice({
+                kind: "error",
+                text: "Enter a category name.",
+              });
+              return;
+            }
+            createCategoryMutation.mutate(trimmed);
+          }}
+          className="flex flex-wrap items-center gap-2"
+        >
+          <input
+            type="text"
+            aria-label="New menu category name"
+            data-testid="create-category-input"
+            value={newCategoryName}
+            onChange={(e) => setNewCategoryName(e.target.value)}
+            placeholder="New category name (e.g. Starters)"
+            className="h-9 w-full sm:w-64 rounded-lg border border-[var(--urqr-border-strong)] bg-white px-3 text-xs"
+          />
+          <button
+            type="submit"
+            data-testid="create-category-btn"
+            disabled={createCategoryMutation.isPending}
+            className="h-9 px-3.5 rounded-lg border border-[var(--urqr-primary)] text-[var(--urqr-primary)] bg-white hover:bg-[var(--urqr-surface-alt)] text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{createCategoryMutation.isPending ? "Adding..." : "Add Category"}</span>
+          </button>
+          {categoryNotice && (
+            <span
+              role={categoryNotice.kind === "error" ? "alert" : "status"}
+              data-testid="create-category-notice"
+              className={`text-xs font-semibold ${
+                categoryNotice.kind === "error"
+                  ? "text-[var(--urqr-error)]"
+                  : "text-[var(--urqr-success)]"
+              }`}
+            >
+              {categoryNotice.text}
+            </span>
+          )}
+        </form>
 
         {(categoriesQuery.data ?? []).length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--urqr-text-secondary)]">
@@ -434,13 +520,14 @@ function OperationsPageContent({
         )}
 
         <div className="max-h-[380px] overflow-y-auto overflow-x-auto no-scrollbar rounded-lg border border-[var(--urqr-border)]">
-          <table className="w-full text-left text-sm">
+          <table className="w-full table-fixed text-left text-sm">
             <thead className="sticky top-0 z-10 bg-[var(--urqr-surface-alt)] text-[11px] uppercase tracking-wider text-[var(--urqr-text-secondary)] border-b border-[var(--urqr-border)]">
               <tr>
-                <th className="px-3 py-2.5">{ADMIN_COPY.operations.dish}</th>
-                <th className="px-3 py-2.5">{ADMIN_COPY.operations.price}</th>
-                <th className="px-3 py-2.5">{ADMIN_COPY.operations.kitchenStation}</th>
-                <th className="px-3 py-2.5 text-right">{ADMIN_COPY.operations.availability}</th>
+                <th className="w-[28%] px-3 py-2.5">{ADMIN_COPY.operations.dish}</th>
+                <th className="w-[18%] px-3 py-2.5">Category ID</th>
+                <th className="w-[14%] px-3 py-2.5">{ADMIN_COPY.operations.price}</th>
+                <th className="w-[22%] px-3 py-2.5">{ADMIN_COPY.operations.kitchenStation}</th>
+                <th className="w-[18%] px-3 py-2.5 text-right">{ADMIN_COPY.operations.availability}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--urqr-border)]">
@@ -451,6 +538,9 @@ function OperationsPageContent({
                     <p className="text-[11px] text-[var(--urqr-text-muted)]">
                       {item.categoryName ?? item.categoryId}
                     </p>
+                  </td>
+                  <td className="px-3 py-2.5 font-mono text-xs text-[var(--urqr-text-secondary)]">
+                    {item.categoryId}
                   </td>
                   <td className="px-3 py-2.5 font-mono text-xs">
                     ₹{item.price.toFixed(2)}
@@ -485,13 +575,13 @@ function OperationsPageContent({
                       onClick={() =>
                         setPendingConfirm({
                           title: item.available
-                            ? `Mark "${item.name}" as 86'd?`
+                            ? `Mark "${item.name}" as Unavailable?`
                             : `Restore "${item.name}" to In Stock?`,
                           description: item.available
-                            ? `Marking "${item.name}" as 86'd (Unavailable) will immediately hide it from customer QR ordering and POS/waiter menus.`
+                            ? `Marking "${item.name}" as Unavailable will immediately hide it from customer QR ordering and POS/waiter menus.`
                             : `Restoring "${item.name}" to In Stock will make it orderable again across QR, POS, and waiter apps.`,
                           confirmLabel: item.available
-                            ? "Mark 86'd"
+                            ? "Mark Unavailable"
                             : "Restore In Stock",
                           variant: item.available ? "danger" : "success",
                           onConfirm: () =>
@@ -501,13 +591,13 @@ function OperationsPageContent({
                             }),
                         })
                       }
-                      className={`h-8 min-w-[136px] px-3 rounded-full text-xs font-bold inline-flex items-center justify-center whitespace-nowrap cursor-pointer ${
+                      className={`h-8 min-w-[120px] px-3 rounded-full text-xs font-bold inline-flex items-center justify-center whitespace-nowrap cursor-pointer ${
                         item.available
                           ? "bg-[var(--urqr-success-bg)] text-[var(--urqr-success)]"
                           : "bg-[var(--urqr-error-bg)] text-[var(--urqr-error)]"
                       }`}
                     >
-                      {item.available ? "In Stock" : "86'd (Unavailable)"}
+                      {item.available ? "In Stock" : "Unavailable"}
                     </button>
                   </td>
                 </tr>
@@ -515,7 +605,7 @@ function OperationsPageContent({
               {menuItems.length === 0 && (
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={5}
                     className="px-3 py-6 text-center text-xs text-[var(--urqr-text-muted)]"
                   >
                     No menu items configured for this hotel yet.
@@ -616,7 +706,7 @@ function OperationsPageContent({
             <div className="no-print flex flex-wrap items-center justify-between gap-3 mb-4">
               <div>
                 <h2 className="text-lg font-bold">
-                  Batch QR Sticker Sheet ({batchStickers.length} tables)
+                  Batch QR Sticker Sheet ({batchStickers.length} chair{batchStickers.length === 1 ? "" : "s"})
                 </h2>
                 <p className="text-xs text-[var(--urqr-text-secondary)]">
                   Download vector SVG sheet or export print-ready PDF.

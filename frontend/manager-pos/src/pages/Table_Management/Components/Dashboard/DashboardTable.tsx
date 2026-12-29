@@ -1,6 +1,10 @@
 // src/pages/Table_Management/Components/Dashboard/DashboardTable.tsx
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Card } from "../../../../components/DataCard/Card";
+import { useAuthStore } from "../../../../lib/authStore";
+import { HOTEL_SETTINGS_KEY, getHotelSettings } from "../../../../lib/hotelSettingsApi";
+import { useHotelProfile } from "../../../../lib/useHotelProfile";
 import { SearchInput } from "../../../../components/InputField/SearchInput";
 import { Button } from "../../../../components/Buttons/Button";
 import { Icon } from "../../../../components/DataCard/Icon";
@@ -23,6 +27,16 @@ export const DashboardTable = ({
   setSearchQuery,
 }: Props) => {
   const [selectedOrder, setSelectedOrder] = useState<OrderData | null>(null);
+  const tenantId = useAuthStore((state) => state.tenantId);
+  const { hotelName, hotelAddress, hotelPhone, hotelGstin } = useHotelProfile();
+  const hotelSettingsQuery = useQuery({
+    queryKey: [...HOTEL_SETTINGS_KEY, tenantId],
+    queryFn: ({ signal }) => getHotelSettings(tenantId!, signal),
+    enabled: Boolean(tenantId && selectedOrder),
+    retry: false,
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
 
   // --- CSV DOWNLOAD LOGIC ---
   const handleDownloadCSV = () => {
@@ -149,10 +163,12 @@ export const DashboardTable = ({
         {selectedOrder && (
           <Receipt
             business={{
-              name: "Grand Horizon",
-              address: "18 Harbour View Road",
-              phone: "+91 98765 43210",
-              email: "dining@grandhorizon.example",
+              name: hotelName || "Grand Horizon",
+              address: hotelAddress || undefined,
+              phone: hotelPhone || undefined,
+              gstin: hotelGstin || undefined,
+              receiptHeader: hotelSettingsQuery.data?.receiptHeader?.trim() || undefined,
+              receiptFooter: hotelSettingsQuery.data?.receiptFooter?.trim() || undefined,
             }}
             orderId={selectedOrder.orderId}
             date={selectedOrder.date}

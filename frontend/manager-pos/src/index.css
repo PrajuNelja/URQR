@@ -3,10 +3,10 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-@import "./Styles/theme.css";
-@import "./Styles/base.css";
-@import "./Styles/typography.css";
-@import "./Styles/components.css";
+@import "./styles/theme.css";
+@import "./styles/base.css";
+@import "./styles/typography.css";
+@import "./styles/components.css";
 
 /* Hide visual scrollbars across all manager-pos views while preserving scroll interactions */
 html,

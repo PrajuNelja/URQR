@@ -777,6 +777,13 @@ export async function listMenuCategories(): Promise<AdminMenuCategory[]> {
   return z.array(AdminMenuCategorySchema).parse(res.data);
 }
 
+export async function createMenuCategory(payload: {
+  name: string;
+}): Promise<AdminMenuCategory> {
+  const res = await apiClient.post<unknown>("/menu/categories", payload);
+  return AdminMenuCategorySchema.parse(res.data);
+}
+
 export async function listAllMenuItems(): Promise<AdminMenuItem[]> {
   const res = await apiClient.get<unknown>("/menu/items/all");
   return z.array(AdminMenuItemSchema).parse(res.data);
@@ -1010,6 +1017,34 @@ export async function fetchQrBatchStickers(
   });
 }
 
+export async function fetchChairQrBatchStickers(
+  customerWebOrigin = import.meta.env.VITE_CUSTOMER_WEB_ORIGIN ||
+    "https://order.neljatech.in",
+): Promise<QrBatchSticker[]> {
+  const chairs = await listChairs();
+  const baseOrigin = customerWebOrigin.replace(/\/+$/, "");
+  return chairs
+    .filter((chair) => chair.active && Boolean(chair.qrUrl?.trim()))
+    .map((chair) => {
+      const rawUrl = chair.qrUrl?.trim() ?? "";
+      const fullUrl = /^https?:\/\//i.test(rawUrl)
+        ? rawUrl
+        : `${baseOrigin}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}`;
+      const tokenMatch = /[?&]qr_token=([^&]+)/.exec(rawUrl);
+      const label =
+        chair.section && chair.chairNumber !== null && chair.chairNumber !== undefined
+          ? `Chair ${chair.section}${chair.chairNumber}`
+          : `Chair ${chair.chairCode}`;
+      return {
+        tableCode: chair.chairCode,
+        label,
+        qrToken: tokenMatch ? decodeURIComponent(tokenMatch[1]) : null,
+        customerPath: rawUrl,
+        fullUrl,
+      };
+    });
+}
+
 export async function listDevices(): Promise<BackendDeviceStatus[]> {
   const res = await apiClient.get<unknown>("/devices");
   return z.array(BackendDeviceStatusSchema).parse(res.data);
@@ -1020,6 +1055,103 @@ export async function fetchDailySales(date: string): Promise<DailySalesReport> {
     params: { date },
   });
   return DailySalesReportSchema.parse(res.data);
+}
+
+const MAX_SALES_RANGE_DAYS = 31;
+
+function enumerateSalesDateRange(from: string, to: string): string[] {
+  if (!from && !to) return [];
+  if (!from) return [to];
+  if (!to || from === to) return [from];
+
+  const start = new Date(`${from}T00:00:00Z`);
+  const end = new Date(`${to}T00:00:00Z`);
+  if (
+    Number.isNaN(start.getTime()) ||
+    Number.isNaN(end.getTime()) ||
+    start > end
+  ) {
+    return [from];
+  }
+
+  const dates: string[] = [];
+  const cursor = new Date(start);
+  while (cursor <= end && dates.length < MAX_SALES_RANGE_DAYS) {
+    dates.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return dates;
+}
+
+export interface DailySalesRangeResult {
+  summary: DailySalesReport;
+  dailyBreakdown: DailySalesReport[];
+}
+
+export async function fetchDailySalesRange(
+  from: string,
+  to: string,
+): Promise<DailySalesRangeResult> {
+  const dates = enumerateSalesDateRange(from, to);
+  if (dates.length <= 1) {
+    const single = await fetchDailySales(dates[0] ?? (from || to));
+    return { summary: single, dailyBreakdown: [single] };
+  }
+
+  const reports = await Promise.all(dates.map((d) => fetchDailySales(d)));
+  const first = reports[0];
+  const last = reports[reports.length - 1];
+
+  const byMethod = new Map<
+    string,
+    { method: string; amount: number; orderCount: number }
+  >();
+  for (const report of reports) {
+    for (const item of report.paymentBreakdown ?? []) {
+      const key = item.method.toUpperCase();
+      const existing = byMethod.get(key);
+      if (existing) {
+        existing.amount += item.amount;
+        existing.orderCount += item.orderCount;
+      } else {
+        byMethod.set(key, {
+          method: item.method,
+          amount: item.amount,
+          orderCount: item.orderCount,
+        });
+      }
+    }
+  }
+
+  const summary: DailySalesReport = {
+    businessDate: `${first.businessDate}..${last.businessDate}`,
+    currency: first.currency,
+    startsAt: first.startsAt,
+    endsAt: last.endsAt,
+    totalPayments: reports.reduce((sum, r) => sum + r.totalPayments, 0),
+    ordersWithPayments: reports.reduce(
+      (sum, r) => sum + r.ordersWithPayments,
+      0,
+    ),
+    paymentBreakdown: Array.from(byMethod.values()),
+    cancelledOrders: reports.reduce(
+      (sum, r) => sum + (r.cancelledOrders ?? 0),
+      0,
+    ),
+    refundedAmount: reports.reduce(
+      (sum, r) => sum + (r.refundedAmount ?? 0),
+      0,
+    ),
+    totalTaxCollected: reports.reduce(
+      (sum, r) => sum + (r.totalTaxCollected ?? 0),
+      0,
+    ),
+    cgst: reports.reduce((sum, r) => sum + (r.cgst ?? 0), 0),
+    sgst: reports.reduce((sum, r) => sum + (r.sgst ?? 0), 0),
+    vat: reports.reduce((sum, r) => sum + (r.vat ?? 0), 0),
+  };
+
+  return { summary, dailyBreakdown: reports };
 }
 
 export async function listOrders(
@@ -1065,11 +1197,35 @@ export async function listOrderFeedback(
 }
 
 export async function listAuditRecords(
-  page = 0,
-  size = 50,
+  pageOrOptions:
+    | number
+    | {
+        page?: number;
+        size?: number;
+        action?: string;
+        entityType?: string;
+        from?: string;
+        to?: string;
+      } = 0,
+  sizeArg = 50,
 ): Promise<AuditRecord[]> {
-  const res = await apiClient.get<unknown>("/audit", {
-    params: { page, size },
+  const options =
+    typeof pageOrOptions === "number"
+      ? { page: pageOrOptions, size: sizeArg }
+      : pageOrOptions;
+  const res = await apiClient.get<unknown>("/audit-records", {
+    params: {
+      page: options.page ?? 0,
+      size: options.size ?? 50,
+      ...(options.action && options.action !== "ALL"
+        ? { action: options.action }
+        : {}),
+      ...(options.entityType && options.entityType !== "ALL"
+        ? { entityType: options.entityType }
+        : {}),
+      ...(options.from ? { from: options.from } : {}),
+      ...(options.to ? { to: options.to } : {}),
+    },
   });
   if (Array.isArray(res.data)) {
     return z.array(AuditRecordSchema).parse(res.data);
@@ -1290,4 +1446,148 @@ export async function updateKitchenStation(
     payload,
   );
   return AdminKitchenStationSchema.parse(res.data);
+}
+
+export const HotelPackageCodeSchema = z.enum([
+  "CUSTOMER_QR_BASIC",
+  "CUSTOM",
+  "WAITER_SINGLE",
+  "MANAGER_SINGLE",
+  "CUSTOMER_KITCHEN",
+  "KITCHEN_MANAGER",
+  "CUSTOMER_MANAGER",
+  "WAITER_DUAL_KITCHEN",
+  "WAITER_DUAL_MANAGER",
+  "KITCHEN_WAITER_DUAL_MANAGER",
+  "CUSTOMER_WAITER_DUAL_MANAGER",
+  "ALL_IN_ONE_FLAGSHIP",
+]);
+export type HotelPackageCode = z.infer<typeof HotelPackageCodeSchema>;
+
+export const HOTEL_MODULE_OPTIONS = [
+  { code: "CUSTOMER_QR", label: "Customer QR" },
+  { code: "WAITER_MOBILE", label: "Waiter Mobile" },
+  { code: "WAITER_TABLET", label: "Waiter Tablet" },
+  { code: "KITCHEN_KDS", label: "Kitchen KDS" },
+  { code: "MANAGER_POS", label: "Manager POS" },
+] as const;
+
+export type HotelModuleCode = (typeof HOTEL_MODULE_OPTIONS)[number]["code"];
+
+export const HOTEL_PACKAGE_CATALOG: ReadonlyArray<{
+  code: HotelPackageCode;
+  name: string;
+  priceInr: number;
+  modules: HotelModuleCode[];
+}> = [
+  {
+    code: "CUSTOMER_QR_BASIC",
+    name: "Customer QR, Menu Display, Rating",
+    priceInr: 7999,
+    modules: ["CUSTOMER_QR"],
+  },
+  {
+    code: "CUSTOM",
+    name: "Custom",
+    priceInr: 10999,
+    modules: ["CUSTOMER_QR"],
+  },
+  {
+    code: "WAITER_SINGLE",
+    name: "Waiter",
+    priceInr: 13999,
+    modules: ["WAITER_MOBILE"],
+  },
+  {
+    code: "MANAGER_SINGLE",
+    name: "Manager",
+    priceInr: 14999,
+    modules: ["MANAGER_POS"],
+  },
+  {
+    code: "CUSTOMER_KITCHEN",
+    name: "Customer and Kitchen",
+    priceInr: 17999,
+    modules: ["CUSTOMER_QR", "KITCHEN_KDS"],
+  },
+  {
+    code: "KITCHEN_MANAGER",
+    name: "Kitchen and Manager",
+    priceInr: 18499,
+    modules: ["KITCHEN_KDS", "MANAGER_POS"],
+  },
+  {
+    code: "CUSTOMER_MANAGER",
+    name: "Customer + Manager",
+    priceInr: 19999,
+    modules: ["CUSTOMER_QR", "MANAGER_POS"],
+  },
+  {
+    code: "WAITER_DUAL_KITCHEN",
+    name: "Waiter Mobile and Tablet, Kitchen",
+    priceInr: 26999,
+    modules: ["WAITER_MOBILE", "WAITER_TABLET", "KITCHEN_KDS"],
+  },
+  {
+    code: "WAITER_DUAL_MANAGER",
+    name: "Waiter Mobile and Tablet, Manager",
+    priceInr: 28999,
+    modules: ["WAITER_MOBILE", "WAITER_TABLET", "MANAGER_POS"],
+  },
+  {
+    code: "KITCHEN_WAITER_DUAL_MANAGER",
+    name: "Kitchen, Waiter Tablet & Mobile, Manager",
+    priceInr: 37999,
+    modules: ["WAITER_MOBILE", "WAITER_TABLET", "KITCHEN_KDS", "MANAGER_POS"],
+  },
+  {
+    code: "CUSTOMER_WAITER_DUAL_MANAGER",
+    name: "Customer, Waiter Mobile & Tablet, Manager",
+    priceInr: 39999,
+    modules: ["CUSTOMER_QR", "WAITER_MOBILE", "WAITER_TABLET", "MANAGER_POS"],
+  },
+  {
+    code: "ALL_IN_ONE_FLAGSHIP",
+    name: "All-In-One Flagship Suite",
+    priceInr: 49999,
+    modules: [
+      "CUSTOMER_QR",
+      "WAITER_MOBILE",
+      "WAITER_TABLET",
+      "KITCHEN_KDS",
+      "MANAGER_POS",
+    ],
+  },
+];
+
+export const HotelPackageStateSchema = z.object({
+  hotelId: z.string(),
+  packageCode: z.string(),
+  packageName: z.string(),
+  packagePriceInr: z.number(),
+  enabledModules: z.array(z.string()),
+});
+export type HotelPackageState = z.infer<typeof HotelPackageStateSchema>;
+
+export async function fetchPlatformHotelPackage(
+  hotelId: string,
+): Promise<HotelPackageState> {
+  const res = await apiClient.get<unknown>(
+    `/platform/hotels/${encodeURIComponent(hotelId)}/package`,
+  );
+  return HotelPackageStateSchema.parse(res.data);
+}
+
+export async function updatePlatformHotelPackage(
+  hotelId: string,
+  packageCode: HotelPackageCode,
+  enabledModules?: HotelModuleCode[],
+): Promise<HotelPackageState> {
+  const res = await apiClient.put<unknown>(
+    `/platform/hotels/${encodeURIComponent(hotelId)}/package`,
+    enabledModules && enabledModules.length > 0
+      ? { packageCode, enabledModules }
+      : { packageCode },
+  );
+  return HotelPackageStateSchema.parse(res.data);
 }

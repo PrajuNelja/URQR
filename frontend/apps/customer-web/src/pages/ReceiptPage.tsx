@@ -201,6 +201,14 @@ export function ReceiptPage({
   const hotelAddress = order?.hotelAddress?.trim() || null;
   const hotelPhone = order?.hotelPhone?.trim() || null;
   const hotelGstin = order?.hotelGstin?.trim() || null;
+  const receiptHeader =
+    order?.receiptHeader?.trim() ||
+    combinedReceiptOrders.map((o) => o.receiptHeader?.trim()).find(Boolean) ||
+    null;
+  const receiptFooter =
+    order?.receiptFooter?.trim() ||
+    combinedReceiptOrders.map((o) => o.receiptFooter?.trim()).find(Boolean) ||
+    null;
   const displayTable = formatCustomerSeatLabel({
     hotelCode,
     tableCode,
@@ -314,12 +322,31 @@ export function ReceiptPage({
         }, 0)
       : 0;
 
-  const buildCurrentReceiptPdf = () =>
-    renderThermalReceiptPdfBlob({
-      hotelName,
-      hotelAddress,
-      hotelPhone,
-      hotelGstin,
+  const buildCurrentReceiptPdf = async () => {
+    let latestOrder = order;
+    if (orderId && trackingToken) {
+      try {
+        const refreshed = await refetch();
+        if (refreshed.data) {
+          latestOrder = refreshed.data;
+        }
+      } catch {
+        // Fall back to already-loaded receipt data if offline or transient error
+      }
+    }
+    const freshHotelName = latestOrder?.hotelName || hotelName;
+    const freshHotelAddress = latestOrder?.hotelAddress?.trim() || hotelAddress;
+    const freshHotelPhone = latestOrder?.hotelPhone?.trim() || hotelPhone;
+    const freshHotelGstin = latestOrder?.hotelGstin?.trim() || hotelGstin;
+    const freshReceiptHeader = latestOrder?.receiptHeader?.trim() || receiptHeader;
+    const freshReceiptFooter = latestOrder?.receiptFooter?.trim() || receiptFooter;
+    return renderThermalReceiptPdfBlob({
+      hotelName: freshHotelName,
+      hotelAddress: freshHotelAddress,
+      hotelPhone: freshHotelPhone,
+      hotelGstin: freshHotelGstin,
+      receiptHeader: freshReceiptHeader,
+      receiptFooter: freshReceiptFooter,
       receiptNumber,
       billNumber,
       orderNumber: formattedOrderNumbers.replace(/^#/, ""),
@@ -336,8 +363,9 @@ export function ReceiptPage({
       sgstPaise,
       taxPaise: receiptTaxPaise,
       totalPaise: receiptTotalPaise,
-      hasOrder: Boolean(order),
+      hasOrder: Boolean(latestOrder),
     });
+  };
 
   const triggerPdfDownload = (pdfBlob: Blob, fileName: string): boolean => {
     if (
@@ -525,8 +553,8 @@ export function ReceiptPage({
               hotelAddress={hotelAddress}
               hotelPhone={hotelPhone}
               hotelGstin={hotelGstin}
-              receiptHeader={order?.receiptHeader}
-              receiptFooter={order?.receiptFooter}
+              receiptHeader={receiptHeader}
+              receiptFooter={receiptFooter}
               billNumber={billNumber}
               formattedTimestamp={formattedTimestamp}
               displayTable={displayTable}
