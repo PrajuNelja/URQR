@@ -23,17 +23,18 @@ import (
 
 // Server coordinates WebSocket connections from desktop clients (Tauri v2).
 type Server struct {
-	addr        string
-	server      *http.Server
-	listener    net.Listener
-	upgrader    websocket.Upgrader
-	printer     printer.Printer
-	printerLock sync.Mutex
-	dispatchMu  sync.Mutex
-	spool       *DurablePrintSpool
-	spoolWake   chan struct{}
-	spoolCancel context.CancelFunc
-	spoolDone   chan struct{}
+	routedPrinting *routedPrinterService
+	addr           string
+	server         *http.Server
+	listener       net.Listener
+	upgrader       websocket.Upgrader
+	printer        printer.Printer
+	printerLock    sync.Mutex
+	dispatchMu     sync.Mutex
+	spool          *DurablePrintSpool
+	spoolWake      chan struct{}
+	spoolCancel    context.CancelFunc
+	spoolDone      chan struct{}
 
 	clients   map[*websocket.Conn]*sync.Mutex
 	clientMu  sync.RWMutex
@@ -54,17 +55,17 @@ const (
 )
 
 var allowedWSHosts = map[string]bool{
-	"localhost":             true,
-	"127.0.0.1":             true,
-	"::1":                   true,
-	"tauri.localhost":       true,
-	"neljatech.in":          true,
-	"www.neljatech.in":      true,
-	"order.neljatech.in":    true,
-	"pos.neljatech.in":      true,
-	"waiter.neljatech.in":   true,
-	"kitchen.neljatech.in":  true,
-	"admin.neljatech.in":    true,
+	"localhost":            true,
+	"127.0.0.1":            true,
+	"::1":                  true,
+	"tauri.localhost":      true,
+	"neljatech.in":         true,
+	"www.neljatech.in":     true,
+	"order.neljatech.in":   true,
+	"pos.neljatech.in":     true,
+	"waiter.neljatech.in":  true,
+	"kitchen.neljatech.in": true,
+	"admin.neljatech.in":   true,
 }
 
 // isAllowedWSOrigin restricts WebSocket upgrades to local POS origins, the
@@ -110,7 +111,7 @@ func NewServerWithSpool(addr string, p printer.Printer, logger *log.Logger,
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  4096,
 			WriteBufferSize: 4096,
-			CheckOrigin: isAllowedWSOrigin,
+			CheckOrigin:     isAllowedWSOrigin,
 		},
 	}
 	return s
@@ -445,6 +446,23 @@ func (s *Server) handleClientMessage(conn *websocket.Conn, message []byte) {
 			Message: fmt.Sprintf("Invalid print request contract: %v", err),
 		}
 		_ = s.writeJSON(conn, resp)
+		return
+	}
+
+	// Explicitly routed requests never enter the legacy receipt path.
+	if req.HasRouting() {
+		if s.routedPrinting != nil {
+			_ = s.writeJSON(conn, s.routedPrinting.submit(req))
+			return
+		}
+		_ = s.writeJSON(conn, PrintResponse{
+			Success:    false,
+			OrderID:    req.OrderID,
+			PrintJobID: req.PrintJobID,
+			PrinterID:  req.PrinterID,
+			Status:     StatusPrintError,
+			Message:    "Explicit printer routing is not configured",
+		})
 		return
 	}
 

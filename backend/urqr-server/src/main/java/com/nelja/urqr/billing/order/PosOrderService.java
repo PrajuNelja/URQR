@@ -59,6 +59,13 @@ public class PosOrderService {
     private final JdbcTemplate jdbc;
     private final BusinessIdGenerator ids;
     private final WaiterChairAssignmentGuard waiterAssignments;
+    // Optional for existing focused tests that construct this service directly.
+    private com.nelja.urqr.common.printing.KitchenPrintJobService kitchenPrintJobs;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setKitchenPrintJobs(com.nelja.urqr.common.printing.KitchenPrintJobService jobs) {
+        this.kitchenPrintJobs = jobs;
+    }
     private final OrderCalculationEngine calculation = new OrderCalculationEngine();
     private static final SecureRandom STAFF_LOCK_RANDOM = new SecureRandom();
 
@@ -202,6 +209,10 @@ public class PosOrderService {
         }
         if (order.getPaymentStatus() == PaymentStatus.PAID && initialPayments != null && !initialPayments.isEmpty()) {
             enqueueOrderPaid(hotelId, order);
+        }
+        if (kitchenPrintJobs != null && kitchenPrintJobs.enabledFor(hotelId)) {
+            orders.flush(); // Only opted-in hotels need the persisted KOT item snapshot.
+            kitchenPrintJobs.captureInitial(hotelId, order.getId());
         }
         return view(order, lines.findAllByHotelIdAndOrderIdOrderById(hotelId, order.getId()), eventId,
                 hasCashTender(initialPayments), paymentMethodFromInputs(initialPayments));
@@ -1018,6 +1029,9 @@ public class PosOrderService {
                 VALUES (?, ?, ?, ?, ?, ?)
                     """, UUID.randomUUID().toString(), hotelId, ticketId, item.getMenuItemId(),
                     item.getNameSnapshot(), addition.getValue());
+        }
+        if (kitchenPrintJobs != null && kitchenPrintJobs.enabledFor(hotelId)) {
+            kitchenPrintJobs.captureAddon(hotelId, ticketId);
         }
         return new KitchenAddonTicket(ticketId, roundNumber, createdAt);
     }
