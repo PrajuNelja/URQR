@@ -1,12 +1,15 @@
-import { CheckCircle2, ChefHat, ReceiptText, Utensils } from "lucide-react";
-import { type PublicOrderStatus, type PublicOrderTrackedItem } from "@urqr/types";
+import { CheckCircle2, ChefHat, Clock, ReceiptText, Utensils } from "lucide-react";
+import { type PublicOrderStatus } from "@urqr/types";
+import type { PublicOrderItemExtended } from "../../lib/customerApi";
 import { formatINR, getOrderLineBasePaise } from "../../lib/money";
 import { StitchDishThumb } from "./StitchDishThumb";
 
 export interface StitchOrderItemCardProps {
-  item: PublicOrderTrackedItem;
+  item: PublicOrderItemExtended;
   kitchenStatus: PublicOrderStatus;
   orderNumberTag?: string;
+  liveEtaEnabled?: boolean;
+  elapsedSinceSyncMinutes?: number;
 }
 
 const ITEM_STAGES: Array<{ key: string; label: string; Icon: typeof ReceiptText }> = [
@@ -27,7 +30,7 @@ function resolveItemStageMeta(status: PublicOrderStatus) {
     case "SERVED":
       return { bars: 4, pill: "Served", pulsing: false, done: true };
     case "CANCELLED":
-      return { bars: 0, pill: "Cancelled", pulsing: false, done: false };
+      return { bars: 0, pill: "Cancelled · Removed from Bill", pulsing: false, done: false };
   }
 }
 
@@ -39,8 +42,32 @@ export function StitchOrderItemCard({
   item,
   kitchenStatus,
   orderNumberTag,
+  liveEtaEnabled = true,
+  elapsedSinceSyncMinutes = 0,
 }: StitchOrderItemCardProps) {
   const meta = resolveItemStageMeta(kitchenStatus);
+  const effectiveEtaPill = (() => {
+    if (!liveEtaEnabled) return null;
+    if (
+      kitchenStatus === "CANCELLED" ||
+      kitchenStatus === "SERVED" ||
+      kitchenStatus === "READY"
+    ) {
+      return null;
+    }
+    if (item.etaStatus === "FINISHING_UP" || item.overdue) {
+      return { text: "Finishing Up Now", tone: "overdue" as const };
+    }
+    if (item.etaMinMinutes != null && item.etaMaxMinutes != null) {
+      const nextMax = item.etaMaxMinutes - elapsedSinceSyncMinutes;
+      if (nextMax <= 0) {
+        return { text: "Finishing Up Now", tone: "overdue" as const };
+      }
+      const nextMin = Math.max(1, item.etaMinMinutes - elapsedSinceSyncMinutes);
+      return { text: `~${nextMin}–${Math.max(nextMin + 1, nextMax)}m`, tone: "active" as const };
+    }
+    return item.etaLabel ? { text: item.etaLabel, tone: "active" as const } : null;
+  })();
 
   return (
     <article
@@ -85,7 +112,7 @@ export function StitchOrderItemCard({
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span
             data-testid={`order-item-status-${item.id ?? item.menuItemId}`}
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium leading-none ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold leading-tight ${
               kitchenStatus === "CANCELLED"
                 ? "bg-[var(--urqr-error-bg)] text-[var(--urqr-error)]"
                 : meta.done
@@ -96,9 +123,9 @@ export function StitchOrderItemCard({
             }`}
           >
             {meta.done ? (
-              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             ) : meta.pulsing ? (
-              <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+              <span className="relative flex h-1.5 w-1.5 shrink-0" aria-hidden="true">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--urqr-primary)] opacity-75" />
                 <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--urqr-primary)]" />
               </span>
@@ -106,14 +133,34 @@ export function StitchOrderItemCard({
             <span>{meta.pill}</span>
           </span>
 
+          {item.stationLabel ? (
+            <span className="inline-flex max-w-full items-center truncate rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-2.5 py-1 text-[11px] font-medium leading-tight text-[var(--urqr-text-muted)]">
+              {item.stationLabel}
+            </span>
+          ) : null}
+
+          {effectiveEtaPill ? (
+            <span
+              data-testid={`order-item-eta-${item.id ?? item.menuItemId}`}
+              className={`inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold leading-tight ${
+                effectiveEtaPill.tone === "overdue"
+                  ? "bg-[#FEF6E7] text-[#B56E18]"
+                  : "border border-[var(--urqr-border)] bg-[var(--urqr-surface)] text-[var(--urqr-text-secondary)]"
+              }`}
+            >
+              <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span className="truncate">{effectiveEtaPill.text}</span>
+            </span>
+          ) : null}
+
           {orderNumberTag ? (
-            <span className="rounded bg-[var(--urqr-surface)] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[var(--urqr-text-muted)]">
+            <span className="rounded bg-[var(--urqr-surface)] px-2 py-1 font-mono text-[10.5px] font-medium leading-tight text-[var(--urqr-text-muted)]">
               #{orderNumberTag}
             </span>
           ) : null}
         </div>
 
-        <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-[6px] border border-[var(--urqr-success-border)]/70 bg-[var(--urqr-success-bg)]/55 px-2 py-0.5 font-[var(--urqr-font-mono)] text-[12px] font-bold tabular-nums text-[var(--urqr-primary-active)]">
+        <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-[6px] border border-[var(--urqr-success-border)]/70 bg-[var(--urqr-success-bg)]/55 px-2.5 py-1 font-[var(--urqr-font-mono)] text-[12px] font-bold leading-tight tabular-nums text-[var(--urqr-primary-active)]">
           {formatINR(getOrderLineBasePaise(item))}
         </span>
       </div>

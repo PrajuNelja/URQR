@@ -5,6 +5,7 @@ import type { PublicOrderStatus } from "@urqr/types";
 import {
   ArrowRight,
   Bell,
+  Clock,
   PlusCircle,
   ReceiptText,
   ShoppingBag,
@@ -122,6 +123,43 @@ function groupTrackedOrderItems(
   }));
 }
 
+function formatRoundEtaDisplay(
+  trackedOrder: PublicOrderTrackingExtended,
+  elapsedMinutes: number,
+): { text: string; tone: "active" | "overdue" | "ready" | "done" } | null {
+  if (trackedOrder.liveEtaEnabled === false) return null;
+  if (trackedOrder.kitchenStatus === "CANCELLED") return null;
+  if (trackedOrder.kitchenStatus === "SERVED") {
+    return { text: trackedOrder.etaLabel ?? "Served to Chair", tone: "done" };
+  }
+  if (trackedOrder.kitchenStatus === "READY") {
+    return {
+      text: trackedOrder.etaLabel ?? "Ready · Coming to Chair",
+      tone: "ready",
+    };
+  }
+  if (trackedOrder.etaStatus === "FINISHING_UP" || trackedOrder.etaOverdue) {
+    return { text: "Finishing Up Now", tone: "overdue" };
+  }
+  if (
+    trackedOrder.etaMinMinutes != null &&
+    trackedOrder.etaMaxMinutes != null
+  ) {
+    const nextMax = trackedOrder.etaMaxMinutes - elapsedMinutes;
+    if (nextMax <= 0) {
+      return { text: "Finishing Up Now", tone: "overdue" };
+    }
+    const nextMin = Math.max(1, trackedOrder.etaMinMinutes - elapsedMinutes);
+    return {
+      text: `~${nextMin}–${Math.max(nextMin + 1, nextMax)} min`,
+      tone: "active",
+    };
+  }
+  return trackedOrder.etaLabel
+    ? { text: trackedOrder.etaLabel, tone: "active" }
+    : null;
+}
+
 export interface OrderTrackingPageProps {
   orderId: string;
   searchToken?: string;
@@ -165,6 +203,11 @@ export function OrderTrackingPage({
   const [realtimeState, setRealtimeState] =
     useState<PublicRealtimeConnectionState>("idle");
   const [statusAnnouncement, setStatusAnnouncement] = useState("");
+  const [syncAnchor, setSyncAnchor] = useState<{
+    orderId: string;
+    receivedClientMs: number;
+  } | null>(null);
+  const [clientTickMs, setClientTickMs] = useState(() => Date.now());
 
   const queryKey = customerQueryKeys.order(orderId, trackingToken);
 
@@ -278,6 +321,7 @@ export function OrderTrackingPage({
         }
         if (
           event.itemsUpdated ||
+          Boolean(event.kitchenStatus || event.itemKitchenStatus) ||
           (event.paymentStatus?.toUpperCase() === "PAID" &&
             (!event.paymentMode || !event.receiptNumber))
         ) {
@@ -341,6 +385,45 @@ export function OrderTrackingPage({
       (step) => step.status === order.kitchenStatus,
     );
   }, [combinedOrders, order]);
+
+  const isPrimaryOrderFinished =
+    order?.kitchenStatus === "SERVED" ||
+    order?.kitchenStatus === "READY" ||
+    order?.kitchenStatus === "CANCELLED";
+
+  useEffect(() => {
+    if (!order?.orderId || !order?.serverTime) return;
+    const parsedServerMs = Date.parse(order.serverTime);
+    if (!Number.isFinite(parsedServerMs)) return;
+    setSyncAnchor({
+      orderId: order.orderId,
+      receivedClientMs: Date.now(),
+    });
+  }, [order?.orderId, order?.serverTime]);
+
+  useEffect(() => {
+    if (!order || order.liveEtaEnabled === false || isPrimaryOrderFinished) {
+      return;
+    }
+    const timerId = window.setInterval(() => {
+      setClientTickMs(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(timerId);
+  }, [order, isPrimaryOrderFinished]);
+
+  const elapsedSinceSyncMinutes = useMemo(() => {
+    if (!syncAnchor || !order || syncAnchor.orderId !== order.orderId) return 0;
+    return Math.max(
+      0,
+      Math.floor((clientTickMs - syncAnchor.receivedClientMs) / 60_000),
+    );
+  }, [clientTickMs, order, syncAnchor]);
+
+  const primaryEtaBadge = useMemo(
+    () =>
+      order ? formatRoundEtaDisplay(order, elapsedSinceSyncMinutes) : null,
+    [order, elapsedSinceSyncMinutes],
+  );
 
   const isChairOrder =
     effectiveHotelCode === CHAIR_ROUTE_SENTINEL || Boolean(order?.chairCode);
@@ -626,15 +709,64 @@ export function OrderTrackingPage({
                 className="flex flex-col gap-2 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4"
               >
                 <div className="flex flex-col gap-0.5 min-w-0">
-                  <span className="min-w-0 break-words font-[var(--urqr-font-mono)] text-[12px] leading-[16px] tabular-nums text-[var(--urqr-text-muted)]">
-                    {numberedOrdersNewestFirst.length > 1
-                      ? `Orders ${numberedOrdersNewestFirst.map(({ order: ord }) => `#${ord.orderNumber}`).join(", ")}`
-                      : `Order #${order.orderNumber}`}
-                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+                    <span className="min-w-0 break-words font-[var(--urqr-font-mono)] text-[12px] leading-[16px] tabular-nums text-[var(--urqr-text-muted)]">
+                      {numberedOrdersNewestFirst.length > 1
+                        ? `Orders ${numberedOrdersNewestFirst.map(({ order: ord }) => `#${ord.orderNumber}`).join(", ")}`
+                        : `Order #${order.orderNumber}`}
+                    </span>
+                    {primaryEtaBadge ? (
+                      <span
+                        data-testid="order-eta-badge"
+                        className={`inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          primaryEtaBadge.tone === "overdue"
+                            ? "bg-[#FEF6E7] text-[#B56E18] border border-[#F3D9A4]"
+                            : primaryEtaBadge.tone === "ready" ||
+                                primaryEtaBadge.tone === "done"
+                              ? "bg-[var(--urqr-success-bg)] text-[var(--urqr-primary-active)] border border-[var(--urqr-success-border)]"
+                              : "bg-[var(--urqr-surface-alt)] text-[var(--urqr-text)] border border-[var(--urqr-border)]"
+                        }`}
+                      >
+                        <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{primaryEtaBadge.text}</span>
+                      </span>
+                    ) : null}
+                  </div>
                   <h1 className="font-[var(--urqr-font-display)] text-[20px] font-semibold leading-[28px] tracking-[-0.1px] text-[var(--urqr-text)]">
                     {currentHeadline}
                   </h1>
                 </div>
+
+                {order.liveEtaEnabled !== false &&
+                order.stationProgress &&
+                order.stationProgress.length > 0 &&
+                order.kitchenStatus !== "CANCELLED" ? (
+                  <div
+                    data-testid="order-station-progress"
+                    className="flex flex-wrap gap-1.5 pt-0.5"
+                  >
+                    {order.stationProgress.map((st) => (
+                      <span
+                        key={st.stationCode}
+                        data-testid={`station-progress-${st.stationCode}`}
+                        className={`inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10.5px] font-medium ${
+                          st.status === "READY" || st.status === "SERVED"
+                            ? "border-[var(--urqr-success-border)] bg-[var(--urqr-success-bg)]/60 text-[var(--urqr-primary-active)]"
+                            : st.overdue || st.status === "FINISHING_UP"
+                              ? "border-[#F3D9A4] bg-[#FEF6E7] text-[#B56E18]"
+                              : "border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] text-[var(--urqr-text-secondary)]"
+                        }`}
+                      >
+                        <span className="font-semibold">{st.stationLabel}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="truncate">
+                          {st.etaLabel ??
+                            `${st.completedCount}/${st.itemCount} Done`}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
 
                 {order.kitchenStatus === "CANCELLED" ? (
                   <div
@@ -683,16 +815,40 @@ export function OrderTrackingPage({
 
                 <div className="flex flex-col gap-3">
                   {numberedOrdersNewestFirst.length > 1
-                    ? numberedOrdersNewestFirst.map(({ order: trackedOrder, roundNumber }) => (
+                    ? numberedOrdersNewestFirst.map(({ order: trackedOrder, roundNumber }) => {
+                        const roundEta = formatRoundEtaDisplay(
+                          trackedOrder,
+                          trackedOrder.orderId === order.orderId
+                            ? elapsedSinceSyncMinutes
+                            : 0,
+                        );
+                        return (
                         <div
                           key={trackedOrder.orderId}
                           data-testid={`customer-order-group-${trackedOrder.orderId}`}
                           className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)]/30 p-2.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-dashed border-[var(--urqr-border)] pb-1.5">
-                            <span className="inline-flex items-center rounded bg-[var(--urqr-primary)]/12 px-1.5 py-0.5 text-[10px] font-bold text-[var(--urqr-primary-active)]">
-                              Order {roundNumber}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <span className="inline-flex items-center rounded bg-[var(--urqr-primary)]/12 px-1.5 py-0.5 text-[10px] font-bold text-[var(--urqr-primary-active)]">
+                                Order {roundNumber}
+                              </span>
+                              {roundEta ? (
+                                <span
+                                  data-testid={`round-eta-${trackedOrder.orderId}`}
+                                  className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                                    roundEta.tone === "overdue"
+                                      ? "bg-[#FEF6E7] text-[#B56E18]"
+                                      : roundEta.tone === "ready" || roundEta.tone === "done"
+                                        ? "bg-[var(--urqr-success-bg)] text-[var(--urqr-primary-active)]"
+                                        : "bg-[var(--urqr-surface)] text-[var(--urqr-text-muted)]"
+                                  }`}
+                                >
+                                  <Clock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                                  <span>{roundEta.text}</span>
+                                </span>
+                              ) : null}
+                            </div>
                             <span className="min-w-0 break-all font-mono text-[11px] font-semibold text-[var(--urqr-text-muted)]">
                               #{trackedOrder.orderNumber}
                             </span>
@@ -702,16 +858,29 @@ export function OrderTrackingPage({
                               key={`${trackedOrder.orderId}-${item.id ?? item.menuItemId}-${idx}`}
                               item={item}
                               kitchenStatus={item.kitchenStatus ?? trackedOrder.kitchenStatus}
+                              liveEtaEnabled={trackedOrder.liveEtaEnabled !== false}
+                              elapsedSinceSyncMinutes={
+                                trackedOrder.orderId === order.orderId
+                                  ? elapsedSinceSyncMinutes
+                                  : 0
+                              }
                             />
                           ))}
                         </div>
-                      ))
+                        );
+                      })
                     : combinedOrders.flatMap((trackedOrder) =>
                         groupTrackedOrderItems(trackedOrder.items, trackedOrder.kitchenStatus).map((item, idx) => (
                           <StitchOrderItemCard
                             key={`${trackedOrder.orderId}-${item.id ?? item.menuItemId}-${idx}`}
                             item={item}
                             kitchenStatus={item.kitchenStatus ?? trackedOrder.kitchenStatus}
+                            liveEtaEnabled={trackedOrder.liveEtaEnabled !== false}
+                            elapsedSinceSyncMinutes={
+                              trackedOrder.orderId === order.orderId
+                                ? elapsedSinceSyncMinutes
+                                : 0
+                            }
                           />
                         )),
                       )}

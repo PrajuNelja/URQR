@@ -11,6 +11,7 @@ interface Props {
   isOnline?: boolean;
   isConnected: boolean;
   now: number;
+  serverNow?: number;
   role: string;
   station: KitchenStation;
   onStationChange: (station: KitchenStation) => void;
@@ -114,6 +115,7 @@ export function KitchenBoard(props: Props) {
                 tickets={tickets}
                 count={count}
                 now={props.now}
+                serverNow={props.serverNow}
                 role={props.role}
                 isOffline={!isOnline}
                 updatingKeys={props.updatingKeys}
@@ -269,6 +271,7 @@ function KitchenLane(props: {
   tickets: KitchenTicket[];
   count: number;
   now: number;
+  serverNow?: number;
   role: string;
   isOffline?: boolean;
   updatingKeys: Set<string>;
@@ -293,6 +296,7 @@ function KitchenLane(props: {
             ticket={ticket}
             laneStatus={props.status}
             now={props.now}
+            serverNow={props.serverNow}
             role={props.role}
             isUpdating={props.updatingKeys.has(ticket.id + ":bulk")}
             isOffline={props.isOffline}
