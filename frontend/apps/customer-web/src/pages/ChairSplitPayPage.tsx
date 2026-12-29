@@ -1,19 +1,24 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { CheckCircle2, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { ChairSplitBillPanel } from "../components/ChairSplitBillPanel";
 import { StitchCheckoutShell } from "../components/StitchCheckoutShell";
+import { fetchChairSplitState } from "../lib/customerApi";
+import { customerQueryKeys } from "../lib/queryClient";
 import { formatCustomerSeatLabel, CHAIR_ROUTE_SENTINEL, useSessionStore } from "../stores/sessionStore";
 
 export interface ChairSplitPayPageProps {
   chairCode: string;
   qrToken?: string;
   splitJoinToken?: string;
+  paid?: string;
 }
 
 /**
  * Dedicated Pay-Only chair split checkout page for a friend scanning an occupied
  * chair's QR code or opening a friend's shared split link (Scenarios 1.4 & 1.22).
+ * Once 100% settled, routes straight to the existing Payment Confirmed page.
  */
 export function ChairSplitPayPage({
   chairCode,
@@ -23,13 +28,81 @@ export function ChairSplitPayPage({
   const navigate = useNavigate();
   const storedChairSession = useSessionStore((s) => s.getChairSessionToken(chairCode));
   const storedHotelName = useSessionStore((s) => s.hotelName);
-  const [settledComplete, setSettledComplete] = useState(false);
+  const setChairSession = useSessionStore((s) => s.setChairSession);
+  const setActiveOrder = useSessionStore((s) => s.setActiveOrder);
+  const recordSettledBillBatch = useSessionStore((s) => s.recordSettledBillBatch);
+  const redirectedRef = useRef(false);
 
   const displayTable = formatCustomerSeatLabel({
     hotelCode: CHAIR_ROUTE_SENTINEL,
     tableCode: chairCode,
     chairCode,
   });
+
+  const { data: splitState } = useQuery({
+    queryKey: customerQueryKeys.splitBill(chairCode, undefined, splitJoinToken),
+    queryFn: () =>
+      fetchChairSplitState({
+        chairCode,
+        qrToken,
+        chairSessionToken: storedChairSession,
+        splitJoinToken,
+      }),
+    enabled: Boolean(chairCode && (qrToken || storedChairSession || splitJoinToken)),
+    staleTime: 0,
+  });
+
+  const routeToConfirmed = useCallback(() => {
+    if (redirectedRef.current || !splitState) return;
+    const isSettled =
+      splitState.grandTotalPaise > 0 &&
+      splitState.remainingDuePaise === 0 &&
+      splitState.pendingOnlinePaise === 0 &&
+      splitState.pendingCashPaise === 0;
+    const primaryOrder = splitState.orders[0];
+    const resolvedToken =
+      splitState.settledTrackingToken || primaryOrder?.trackingToken || null;
+    if (!isSettled || !primaryOrder || !resolvedToken) return;
+
+    redirectedRef.current = true;
+    if (qrToken) {
+      setChairSession({ chairCode, qrToken });
+    }
+    const orderIds: string[] = [];
+    for (const round of splitState.orders) {
+      orderIds.push(round.orderId);
+      const tok = round.trackingToken || (round.orderId === primaryOrder.orderId ? resolvedToken : null);
+      if (tok) {
+        setActiveOrder({
+          orderId: round.orderId,
+          orderNumber: round.orderNumber,
+          trackingToken: tok,
+          hotelCode: CHAIR_ROUTE_SENTINEL,
+          tableCode: chairCode,
+          createdAt: new Date().toISOString(),
+        });
+      }
+    }
+    recordSettledBillBatch(orderIds);
+    void navigate({
+      to: "/order/$orderId/confirmed",
+      params: { orderId: primaryOrder.orderId },
+      search: { token: resolvedToken },
+      replace: true,
+    });
+  }, [
+    chairCode,
+    navigate,
+    qrToken,
+    recordSettledBillBatch,
+    setActiveOrder,
+    setChairSession,
+    splitState,
+  ]);
+
+  useEffect(() => {
+    routeToConfirmed();
+  }, [routeToConfirmed]);
 
   return (
     <StitchCheckoutShell
@@ -52,19 +125,6 @@ export function ChairSplitPayPage({
           </p>
         </div>
 
-        {settledComplete ? (
-          <div
-            data-testid="chair-split-settled-card"
-            className="flex flex-col items-center gap-2.5 rounded-[14px] border border-[#86EFAC] bg-[#F0FDF4] p-5 text-center text-[#166534]"
-          >
-            <CheckCircle2 className="h-9 w-9 text-emerald-600" />
-            <h2 className="text-base font-extrabold">Chair Bill 100% Paid!</h2>
-            <p className="text-xs leading-relaxed">
-              Every share on {displayTable} is now settled. Your waiter can vacate the chair whenever your group is ready.
-            </p>
-          </div>
-        ) : null}
-
         <ChairSplitBillPanel
           chairCode={chairCode}
           qrToken={qrToken}
@@ -72,7 +132,7 @@ export function ChairSplitPayPage({
           splitJoinToken={splitJoinToken}
           hotelName={storedHotelName || undefined}
           displayTable={displayTable}
-          onSettledChairComplete={() => setSettledComplete(true)}
+          onSettledChairComplete={routeToConfirmed}
         />
       </div>
     </StitchCheckoutShell>

@@ -672,13 +672,13 @@ export function ReceiptPage({
             <span className="h-8 w-8 shrink-0" aria-hidden="true" />
           )}
           <div className="flex min-w-0 flex-1 flex-col items-center px-1 text-center">
-            <span className="max-w-full truncate font-display text-[15px] font-semibold leading-tight text-white">
+            <span className="max-w-full font-display text-[15px] font-semibold leading-tight text-white break-words">
               {hotelName}
             </span>
-            <span className="max-w-full truncate font-sans text-[12px] font-medium leading-tight text-[#FAF3E6]/90">
+            <span className="max-w-full font-mono text-[11px] font-medium leading-tight text-[#FAF3E6]/90 break-words whitespace-normal">
               {displayTable} ·{" "}
               {receiptOrderNumbers.length > 1
-                ? `${receiptOrderNumbers.length} orders`
+                ? receiptOrderNumbers.map((n) => `#${n}`).join(", ")
                 : `#${primaryOrderNumber}`}
             </span>
           </div>

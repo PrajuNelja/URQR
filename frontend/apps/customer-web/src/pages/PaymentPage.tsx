@@ -1203,35 +1203,39 @@ export function PaymentPage({ orderId, searchToken, initialSplit = false }: Paym
             onToggle={() => setBreakdownOpen((prev) => !prev)}
           />
 
-          {paymentCandidates.length > 1 ? (
+          {(paymentCandidates.length > 1 || selectedPaidPaise > 0) ? (
             <section
               aria-label="Unified chair bill"
               data-testid="unified-chair-bill"
-              className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-3.5 py-2.5 text-xs"
+              className="flex flex-col gap-1.5 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-3.5 py-2.5 text-xs"
             >
-              <span className="font-semibold text-[var(--urqr-text)]">
-                Single Chair Bill ({paymentCandidates.length} rounds combined)
-              </span>
-              <span
-                data-testid="selected-payment-total"
-                className="shrink-0 font-[var(--urqr-font-mono)] font-bold tabular-nums text-[var(--urqr-primary-active)]"
-              >
-                {formatINR(selectedTotalPaise)}
-              </span>
-            </section>
-          ) : null}
-          {selectedPaidPaise > 0 ? (
-            <section
-              data-testid="partial-paid-summary-strip"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-[11px] font-semibold text-[#166534]"
-            >
-              <span>
-                Chair Bill {formatINR(selectedFullBillTotalPaise)} · Paid So Far{" "}
-                {formatINR(selectedPaidPaise)}
-              </span>
-              <span className="font-[var(--urqr-font-mono)] font-extrabold tabular-nums">
-                Balance Due {formatINR(selectedTotalPaise)}
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--urqr-text)]">
+                  {paymentCandidates.length > 1
+                    ? `Single Chair Bill (${paymentCandidates.length} rounds combined)`
+                    : "Chair Bill"}
+                </span>
+                <span
+                  data-testid="selected-payment-total"
+                  className="shrink-0 font-[var(--urqr-font-mono)] font-bold tabular-nums text-[var(--urqr-primary-active)]"
+                >
+                  {formatINR(selectedTotalPaise)}
+                </span>
+              </div>
+              {selectedPaidPaise > 0 ? (
+                <div
+                  data-testid="partial-paid-summary-strip"
+                  className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-[var(--urqr-border)] pt-1.5 text-[11px] font-semibold text-[#166534]"
+                >
+                  <span>
+                    Total {formatINR(selectedFullBillTotalPaise)} · Paid So Far{" "}
+                    {formatINR(selectedPaidPaise)}
+                  </span>
+                  <span className="font-[var(--urqr-font-mono)] font-extrabold tabular-nums">
+                    Balance Due {formatINR(selectedTotalPaise)}
+                  </span>
+                </div>
+              ) : null}
             </section>
           ) : null}
 
@@ -1479,7 +1483,7 @@ export function PaymentPage({ orderId, searchToken, initialSplit = false }: Paym
                             ? "Waiter Selected Card Payment"
                             : "Waiter Selected Cash Payment"}
                       </p>
-                      <p className="text-[11px] font-medium opacity-85 truncate">
+                      <p className="text-[11px] font-medium opacity-85 break-words whitespace-normal">
                         {displayTable} · {selectedOrderNumbersText}
                       </p>
                     </div>
