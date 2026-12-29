@@ -212,7 +212,15 @@ public class CustomerPublicApiController {
                 order.selfCheckoutEnabled(),
                 order.payAtCounterEnabled(),
                 payment == null ? null : payment.paidPaise(),
-                payment == null ? null : payment.balanceDuePaise());
+                payment == null ? null : payment.balanceDuePaise(),
+                order.liveEtaEnabled(),
+                order.serverTime(),
+                order.etaStatus(),
+                order.etaMinMinutes(),
+                order.etaMaxMinutes(),
+                order.etaLabel(),
+                order.etaOverdue(),
+                order.stationProgress() == null ? List.of() : order.stationProgress());
     }
 
     @GetMapping("/orders/{orderId}/chair-orders")
@@ -422,7 +430,28 @@ public class CustomerPublicApiController {
             String waiterPaymentMode, String waiterUpiUri, Long waiterPaymentAmountPaise,
             Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt,
             String receiptHeader, String receiptFooter, Boolean selfCheckoutEnabled,
-            Boolean payAtCounterEnabled, Long paidPaise, Long balanceDuePaise) {
+            Boolean payAtCounterEnabled, Long paidPaise, Long balanceDuePaise,
+            Boolean liveEtaEnabled, Instant serverTime, String etaStatus, Integer etaMinMinutes,
+            Integer etaMaxMinutes, String etaLabel, Boolean etaOverdue,
+            List<com.nelja.urqr.common.access.LiveOrderEtaService.StationProgressSummary> stationProgress) {
+        public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
+                List<CustomerPublicApiService.OrderItemResponse> items, long subtotalPaise, long taxPaise,
+                long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,
+                String tableLabel, String paymentStatus, String paymentMethod, String receiptNumber,
+                Instant receiptCreatedAt, Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
+                String hotelGstin, String hotelAddress, String hotelPhone, String chairCode, String settledBy,
+                String waiterPaymentMode, String waiterUpiUri, Long waiterPaymentAmountPaise,
+                Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt,
+                String receiptHeader, String receiptFooter, Boolean selfCheckoutEnabled,
+                Boolean payAtCounterEnabled, Long paidPaise, Long balanceDuePaise) {
+            this(orderId, orderNumber, status, kitchenStatus, items, subtotalPaise, taxPaise, totalPaise,
+                    createdAt, updatedAt, hotelName, tableCode, tableLabel, paymentStatus, paymentMethod,
+                    receiptNumber, receiptCreatedAt, cgstPaise, sgstPaise, vatPaise, discountPaise,
+                    hotelGstin, hotelAddress, hotelPhone, chairCode, settledBy,
+                    waiterPaymentMode, waiterUpiUri, waiterPaymentAmountPaise, feedbackRating, feedbackTags,
+                    feedbackCreatedAt, receiptHeader, receiptFooter, selfCheckoutEnabled, payAtCounterEnabled,
+                    paidPaise, balanceDuePaise, Boolean.TRUE, null, null, null, null, null, Boolean.FALSE, List.of());
+        }
         public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
                 List<CustomerPublicApiService.OrderItemResponse> items, long subtotalPaise, long taxPaise,
                 long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,

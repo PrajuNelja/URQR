@@ -41,7 +41,7 @@ public class PublicMenuCacheService {
                 rs.getString("id"), rs.getString("name")), hotel.getId());
         List<CustomerPublicApiService.MenuItemResponse> items = jdbc.query("""
                 SELECT i.id, i.category_id, c.name AS category_name, i.name, i.price, i.available, i.is_vegetarian, i.dietary_type, i.description,
-                       i.cgst_rate, i.sgst_rate, i.image_url
+                       i.cgst_rate, i.sgst_rate, i.image_url, i.kitchen_station
                   FROM menu_item i
                   JOIN menu_category c ON c.hotel_id = i.hotel_id AND c.id = i.category_id
                  WHERE i.hotel_id = ? AND i.active = TRUE AND c.active = TRUE
@@ -64,7 +64,8 @@ public class PublicMenuCacheService {
                     rs.getBigDecimal("sgst_rate"), rs.getBoolean("available"),
                     veg,
                     rs.getString("description"),
-                    rs.getString("image_url"), List.of(), effectiveType);
+                    rs.getString("image_url"), List.of(), effectiveType,
+                    rs.getString("kitchen_station"), null, null, null, null);
         }, hotel.getId());
         if (!items.isEmpty()) {
             String placeholders = String.join(",", java.util.Collections.nCopies(items.size(), "?"));
@@ -90,7 +91,9 @@ public class PublicMenuCacheService {
             items = items.stream().map(item -> new CustomerPublicApiService.MenuItemResponse(
                     item.id(), item.categoryId(), item.name(), item.pricePaise(), item.cgstRate(), item.sgstRate(),
                     item.available(), item.veg(), item.description(), item.imageUrl(),
-                    List.copyOf(addonsByItem.getOrDefault(item.id(), List.of())), item.dietaryType())).toList();
+                    List.copyOf(addonsByItem.getOrDefault(item.id(), List.of())), item.dietaryType(),
+                    item.kitchenStation(), item.stationLabel(), item.prepTimeMinutes(),
+                    item.etaMinMinutes(), item.etaMaxMinutes())).toList();
         }
         return new MenuSnapshot(hotel.getName(), categories, items);
     }

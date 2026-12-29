@@ -16,22 +16,41 @@ public record KitchenOrderItemDto(
         KitchenStatus kitchenStatus,
         @Schema(description = "Time this item's kitchen status was last changed")
         Instant kitchenUpdatedAt,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String imageUrl) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) String imageUrl,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String menuItemId,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String kitchenStation,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String stationLabel,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Integer basePrepMinutes,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String etaStatus,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Integer etaMinMinutes,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Integer etaMaxMinutes,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean overdue,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Integer overdueMinutes) {
+
+    public KitchenOrderItemDto(String id, String name, int quantity, String notes, List<String> addons,
+            KitchenStatus kitchenStatus, Instant kitchenUpdatedAt, String imageUrl) {
+        this(id, name, quantity, notes, addons, kitchenStatus, kitchenUpdatedAt, imageUrl,
+                null, null, null, null, null, null, null, null, null);
+    }
 
     public KitchenOrderItemDto(String id, String name, int quantity, String notes, List<String> addons,
             KitchenStatus kitchenStatus, Instant kitchenUpdatedAt) {
-        this(id, name, quantity, notes, addons, kitchenStatus, kitchenUpdatedAt, null);
+        this(id, name, quantity, notes, addons, kitchenStatus, kitchenUpdatedAt, null,
+                null, null, null, null, null, null, null, null, null);
     }
 
     public KitchenOrderItemDto(String id, String name, int quantity, String notes, List<String> addons) {
-        this(id, name, quantity, notes, addons, KitchenStatus.QUEUED, null, null);
+        this(id, name, quantity, notes, addons, KitchenStatus.QUEUED, null, null,
+                null, null, null, null, null, null, null, null, null);
     }
 
     public KitchenOrderItemDto(String id, String name, int quantity) {
-        this(id, name, quantity, null, null, KitchenStatus.QUEUED, null, null);
+        this(id, name, quantity, null, null, KitchenStatus.QUEUED, null, null,
+                null, null, null, null, null, null, null, null, null);
     }
 
     public KitchenOrderItemDto(String name, int quantity) {
-        this(null, name, quantity, null, null, KitchenStatus.QUEUED, null, null);
+        this(null, name, quantity, null, null, KitchenStatus.QUEUED, null, null,
+                null, null, null, null, null, null, null, null, null);
     }
 }
