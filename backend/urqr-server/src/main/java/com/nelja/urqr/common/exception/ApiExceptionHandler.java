@@ -34,7 +34,9 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<ApiError> status(ResponseStatusException exception, HttpServletRequest request) {
         HttpStatus status = HttpStatus.valueOf(exception.getStatusCode().value());
-        String message = status.is4xxClientError() ? exception.getReason() : "Request failed";
+        boolean safeDependencyFailure = status == HttpStatus.BAD_GATEWAY || status == HttpStatus.SERVICE_UNAVAILABLE;
+        String message = status.is4xxClientError() || safeDependencyFailure
+                ? exception.getReason() : "Request failed";
         return response(status, status.name(), message, List.of(), request);
     }
 

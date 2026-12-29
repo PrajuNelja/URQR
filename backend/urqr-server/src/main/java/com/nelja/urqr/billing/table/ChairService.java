@@ -8,6 +8,7 @@ import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.HotelRepository;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
+import com.nelja.urqr.common.access.SaasCapacityGuard;
 import com.nelja.urqr.common.realtime.WaiterChairSubscriptionProvider;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -41,11 +42,12 @@ public class ChairService implements WaiterChairSubscriptionProvider {
     private final HotelRlsContext rls;
     private final JdbcTemplate jdbc;
     private final WaiterChairAssignmentGuard waiterAssignments;
+    private final SaasCapacityGuard saasCapacity;
 
     @org.springframework.beans.factory.annotation.Autowired
     public ChairService(DiningChairRepository chairs, HotelRepository hotels,
             StaffUserRepository users, RoleRepository roles, HotelRlsContext rls, JdbcTemplate jdbc,
-            WaiterChairAssignmentGuard waiterAssignments) {
+            WaiterChairAssignmentGuard waiterAssignments, SaasCapacityGuard saasCapacity) {
         this.chairs = chairs;
         this.hotels = hotels;
         this.users = users;
@@ -53,6 +55,14 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         this.rls = rls;
         this.jdbc = jdbc;
         this.waiterAssignments = waiterAssignments;
+        this.saasCapacity = saasCapacity;
+    }
+
+    /** Compatibility constructor for focused service tests. */
+    public ChairService(DiningChairRepository chairs, HotelRepository hotels,
+            StaffUserRepository users, RoleRepository roles, HotelRlsContext rls, JdbcTemplate jdbc,
+            WaiterChairAssignmentGuard waiterAssignments) {
+        this(chairs, hotels, users, roles, rls, jdbc, waiterAssignments, null);
     }
 
     /** Compatibility constructor for existing focused service tests. */
@@ -72,6 +82,10 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                 || request.lastNumber() > 99_999
                 || (long) request.lastNumber() - request.firstNumber() + 1 > MAX_BULK_SIZE) {
             throw bad("Chair range must be ascending, within 1..99999, and at most 500 chairs");
+        }
+        if (saasCapacity != null) {
+            saasCapacity.assertCanAddChairs(hotelId, request.lastNumber() - request.firstNumber() + 1);
+            rls.bindHotel(hotelId);
         }
         Hotel hotel = hotels.findByIdAndStatus(hotelId, "ACTIVE")
                 .orElseThrow(() -> missing("Hotel not found"));
@@ -272,6 +286,10 @@ public class ChairService implements WaiterChairSubscriptionProvider {
     public ChairResponse setActive(String hotelId, String chairCode, boolean active) {
         rls.bindHotel(hotelId);
         DiningChair chair = chair(hotelId, chairCode);
+        if (active && !chair.isActive() && saasCapacity != null) {
+            saasCapacity.assertCanActivateChair(hotelId);
+            rls.bindHotel(hotelId);
+        }
         if (!active) {
             Integer openOrders = jdbc.queryForObject("""
                     SELECT COUNT(*)
@@ -292,9 +310,15 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                         + " is currently occupied and cannot be made inactive until vacated");
             }
         }
+        boolean activating = active && !chair.isActive();
         chair.setActive(active);
         if (!active) chair.assignTo(null);
-        return response(chairs.save(chair), null);
+        DiningChair saved = chairs.save(chair);
+        if (activating) {
+            jdbc.update("UPDATE dining_chair SET saas_plan_locked = FALSE WHERE hotel_id = ? AND id = ?",
+                    hotelId, saved.getId());
+        }
+        return response(saved, null);
     }
 
     private void validateWaiter(String hotelId, String waiterId) {

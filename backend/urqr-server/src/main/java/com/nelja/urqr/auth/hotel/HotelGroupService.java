@@ -3,6 +3,7 @@ package com.nelja.urqr.auth.hotel;
 import com.nelja.urqr.auth.audit.AuditService;
 import com.nelja.urqr.auth.audit.PlatformAuditService;
 import com.nelja.urqr.auth.security.RedisAuthStateService;
+import com.nelja.urqr.common.access.SaasCapacityGuard;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -18,13 +19,23 @@ public class HotelGroupService {
     private final AuditService hotelAudit;
     private final PlatformAuditService platformAudit;
     private final RedisAuthStateService authState;
+    private final SaasCapacityGuard saasCapacity;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public HotelGroupService(JdbcTemplate jdbc, AuditService hotelAudit,
-            PlatformAuditService platformAudit, RedisAuthStateService authState) {
+            PlatformAuditService platformAudit, RedisAuthStateService authState,
+            SaasCapacityGuard saasCapacity) {
         this.jdbc = jdbc;
         this.hotelAudit = hotelAudit;
         this.platformAudit = platformAudit;
         this.authState = authState;
+        this.saasCapacity = saasCapacity;
+    }
+
+    /** Compatibility constructor for focused service tests. */
+    public HotelGroupService(JdbcTemplate jdbc, AuditService hotelAudit,
+            PlatformAuditService platformAudit, RedisAuthStateService authState) {
+        this(jdbc, hotelAudit, platformAudit, authState, null);
     }
 
     @Transactional
@@ -114,6 +125,7 @@ public class HotelGroupService {
         if (oldGroupId != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Hotel already belongs to another group");
         }
+        if (saasCapacity != null) saasCapacity.assertCanLinkHotel(groupId);
         jdbc.update("UPDATE hotel SET hotel_group_id = ? WHERE id = ?", groupId, hotelId);
         platformAudit.record(hotelId, actorId, "HOTEL_GROUP_LINKED", "HotelGroup", groupId, null, hotelId);
         hotelAudit.recordSystem(hotelId, "HOTEL_GROUP_LINKED", "HotelGroup", groupId, "hotel=" + hotelId);

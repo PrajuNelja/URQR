@@ -1,6 +1,7 @@
 package com.nelja.urqr.billing.order;
 
 import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
+import com.nelja.urqr.common.access.SaasCapacityGuard;
 import com.nelja.urqr.billing.catalog.category.MenuCategoryRepository;
 import com.nelja.urqr.billing.catalog.item.MenuItem;
 import com.nelja.urqr.billing.catalog.item.MenuItemRepository;
@@ -61,6 +62,7 @@ public class PosOrderService {
     private final BusinessIdGenerator ids;
     private final WaiterChairAssignmentGuard waiterAssignments;
     private final GatewayRefundPort gatewayRefund;
+    private final SaasCapacityGuard saasCapacity;
     // Optional for existing focused tests that construct this service directly.
     private com.nelja.urqr.common.printing.KitchenPrintJobService kitchenPrintJobs;
 
@@ -76,25 +78,16 @@ public class PosOrderService {
             HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
             BusinessIdGenerator ids) {
         this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
-                new WaiterChairAssignmentGuard(jdbc), (GatewayRefundPort) null);
+                new WaiterChairAssignmentGuard(jdbc), (GatewayRefundPort) null, null);
     }
 
+    /** Compatibility constructor for focused service tests. */
     public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
             MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
             HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
             BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments) {
         this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
-                waiterAssignments, (GatewayRefundPort) null);
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired
-    public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
-            MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
-            HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
-            BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments,
-            org.springframework.beans.factory.ObjectProvider<GatewayRefundPort> gatewayRefundProvider) {
-        this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
-                waiterAssignments, gatewayRefundProvider == null ? null : gatewayRefundProvider.getIfAvailable());
+                waiterAssignments, (GatewayRefundPort) null, null);
     }
 
     public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
@@ -102,6 +95,36 @@ public class PosOrderService {
             HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
             BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments,
             GatewayRefundPort gatewayRefund) {
+        this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
+                waiterAssignments, gatewayRefund, null);
+    }
+
+    public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
+            MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
+            HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
+            BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments,
+            SaasCapacityGuard saasCapacity) {
+        this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
+                waiterAssignments, (GatewayRefundPort) null, saasCapacity);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
+            MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
+            HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
+            BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments,
+            org.springframework.beans.factory.ObjectProvider<GatewayRefundPort> gatewayRefundProvider,
+            SaasCapacityGuard saasCapacity) {
+        this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
+                waiterAssignments, gatewayRefundProvider == null ? null : gatewayRefundProvider.getIfAvailable(),
+                saasCapacity);
+    }
+
+    public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
+            MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
+            HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
+            BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments,
+            GatewayRefundPort gatewayRefund, SaasCapacityGuard saasCapacity) {
         this.orders = orders;
         this.lines = lines;
         this.menu = menu;
@@ -115,6 +138,7 @@ public class PosOrderService {
         this.ids = ids;
         this.waiterAssignments = waiterAssignments;
         this.gatewayRefund = gatewayRefund;
+        this.saasCapacity = saasCapacity;
     }
 
     /** Order, lines, any initial payments, audit, and outbox row commit as one unit. */
@@ -148,6 +172,9 @@ public class PosOrderService {
         }
         String tableId = resolveTableId(hotelId, normalizedTableCode);
         ChairContext chair = resolveChair(hotelId, normalizedChairCode);
+        if (chair != null && saasCapacity != null) {
+            saasCapacity.assertCanStartChairOrder(hotelId, chair.chairCode());
+        }
         if (chair != null && isChairAwaitingVacate(hotelId, chair.id())) {
             throw conflict("Chair is occupied, please move to another chair");
         }
