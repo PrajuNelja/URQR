@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   Armchair,
   ArrowLeft,
@@ -8,9 +8,12 @@ import {
   CreditCard,
   Plus,
   Smartphone,
+  Users,
   UtensilsCrossed,
   Wallet,
 } from "lucide-react";
+
+import { StaffChairSplitStatusCard } from "../../../components/Dashboard/StaffChairSplitStatusCard";
 
 import { formatInr, type OrderLineView } from "../../Table_Management/Types/Orders";
 import {
@@ -222,6 +225,11 @@ export function WaiterMobileOrderDetails({
 
   const chairKey = chair.tableCode;
   const noticeIdsKey = chairCancellations.map((c) => c.orderId).join("|");
+  const [showPaidSplitPanel, setShowPaidSplitPanel] = useState(false);
+
+  useEffect(() => {
+    setShowPaidSplitPanel(false);
+  }, [chairKey]);
 
   // Waiter reads the chair cancellation notice once: auto-clear after viewing for 8s.
   useEffect(() => {
@@ -276,7 +284,7 @@ export function WaiterMobileOrderDetails({
                 {chairLabel}
               </h2>
               {(headerOrderLabel || sourceMeta) && (
-                <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] leading-tight truncate mt-0.5">
+                <p className="text-[11px] font-mono text-[#78695B] dark:text-[#BFAEA0] leading-tight break-words whitespace-normal mt-0.5">
                   {[headerOrderLabel, sourceMeta?.label ?? null]
                     .filter(Boolean)
                     .join(" · ")}
@@ -300,6 +308,16 @@ export function WaiterMobileOrderDetails({
         onDismiss={onDismissCancellation}
         variant="mobile"
       />
+
+      {showPaidSplitPanel && (
+        <div className="shrink-0 mx-3.5 mt-3">
+          <StaffChairSplitStatusCard
+            chairCode={chair.tableCode}
+            allowWriteOff={false}
+            variant="mobile"
+          />
+        </div>
+      )}
 
       {/* Active Customer Assistance Banner (if chair has an open call) */}
       {activeCall && onAttendCall && (
@@ -496,16 +514,27 @@ export function WaiterMobileOrderDetails({
               (!isOccupied &&
                 (hasUnvacatedCancel || chairCancellations.length > 0))) &&
             onVacate ? (
-              <button
-                type="button"
-                data-testid="waiter-mobile-vacate-btn"
-                disabled={isBusy || isOffline}
-                onClick={onVacate}
-                className={`flex-[1.4] inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${WAITER_THEME.successBtn} shadow-sm whitespace-nowrap`}
-              >
-                <CheckCheck size={WAITER_ICON_SIZES.md} aria-hidden="true" />
-                <span>Vacate Chair</span>
-              </button>
+              <div className="flex flex-[1.6] items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="waiter-mobile-view-split-btn"
+                  onClick={() => setShowPaidSplitPanel((prev) => !prev)}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-1 rounded-xl border border-[#DFCBB3] bg-[#FAF3E6] px-2.5 py-3 text-xs font-extrabold text-[#8A5634] cursor-pointer whitespace-nowrap"
+                >
+                  <Users size={15} aria-hidden="true" />
+                  <span>{showPaidSplitPanel ? "Hide Split" : "Split"}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="waiter-mobile-vacate-btn"
+                  disabled={isBusy || isOffline}
+                  onClick={onVacate}
+                  className={`flex-1 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs sm:text-sm font-extrabold transition cursor-pointer ${WAITER_THEME.successBtn} shadow-sm whitespace-nowrap`}
+                >
+                  <CheckCheck size={WAITER_ICON_SIZES.md} aria-hidden="true" />
+                  <span>Vacate Chair</span>
+                </button>
+              </div>
             ) : (
               <button
                 type="button"

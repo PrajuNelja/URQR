@@ -90,7 +90,9 @@ export function WaiterMobilePaymentView({
   onBackToOrder,
   onConfirm,
 }: WaiterMobilePaymentViewProps) {
-  const [activeTab, setActiveTab] = useState<"collect" | "split">("collect");
+  const [activeTab, setActiveTab] = useState<"collect" | "split">(
+    paymentPaidTotal > 0 ? "split" : "collect",
+  );
   const resolvedRequestedMode: CustomerBillSettlementMode | null =
     customerRequestedMode ?? null;
   const requestedCallMeta = isCustomerCashRequested

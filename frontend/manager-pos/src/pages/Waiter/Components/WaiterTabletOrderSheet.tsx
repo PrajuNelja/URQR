@@ -1,5 +1,7 @@
-import { useEffect } from "react";
-import { Armchair, ArrowLeft, Banknote, BellRing, CreditCard, Smartphone, Wallet } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Armchair, ArrowLeft, Banknote, BellRing, CreditCard, Smartphone, Users, Wallet } from "lucide-react";
+
+import { StaffChairSplitStatusCard } from "../../../components/Dashboard/StaffChairSplitStatusCard";
 
 import {
   FLOOR_STATE_META,
@@ -97,6 +99,17 @@ export function WaiterOrderSheet({
     table,
     tableOrdersQuery.isSuccess,
   ]);
+
+  const [showPaidSplitPanel, setShowPaidSplitPanel] = useState(false);
+
+  const tableCodeKey = table?.tableCode ?? "";
+  useEffect(() => {
+    setShowPaidSplitPanel(false);
+  }, [tableCodeKey]);
+
+  const isSplitCashCall = Boolean(
+    activeCall?.message && /\bSplit\s+Share\b/i.test(activeCall.message),
+  );
 
   if (!table) {
     return null;
@@ -311,6 +324,16 @@ export function WaiterOrderSheet({
               </section>
             )}
 
+            {showPaidSplitPanel && (
+              <div className="mx-4 sm:mx-5 mt-3.5">
+                <StaffChairSplitStatusCard
+                  chairCode={table.tableCode}
+                  allowWriteOff={false}
+                  variant="tablet"
+                />
+              </div>
+            )}
+
             <WaiterTabletOrderPipeline
               isOccupied={state.isOccupied}
               isLoading={
@@ -398,15 +421,26 @@ export function WaiterOrderSheet({
                     hasUnvacatedCancel ||
                     chairCancellations.length > 0) &&
                   onVacateTable && (
-                    <button
-                      type="button"
-                      data-testid="waiter-vacate-table-btn"
-                      disabled={!state.isOnline || isBusy}
-                      onClick={() => onVacateTable(table.tableCode)}
-                      className={`w-full min-w-0 min-h-[40px] lg:min-h-[46px] xl:min-h-[48px] 2xl:min-h-[52px] py-2 lg:py-2.5 px-3 lg:px-4 rounded-xl font-extrabold text-xs lg:text-sm xl:text-[15px] 2xl:text-base transition cursor-pointer shrink-0 ${WAITER_THEME.successBtn} shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed`}
-                    >
-                      Vacate Chair
-                    </button>
+                    <div className="flex w-full items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="waiter-view-split-status-btn"
+                        onClick={() => setShowPaidSplitPanel((prev) => !prev)}
+                        className="shrink-0 min-h-[40px] lg:min-h-[46px] xl:min-h-[48px] 2xl:min-h-[52px] px-3 py-2 rounded-xl border border-[#DFCBB3] bg-[#FAF3E6] hover:bg-[#F5ECE4] text-[#8A5634] text-xs lg:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <Users size={15} aria-hidden="true" />
+                        <span>{showPaidSplitPanel ? "Hide Split" : "Split Status"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="waiter-vacate-table-btn"
+                        disabled={!state.isOnline || isBusy}
+                        onClick={() => onVacateTable(table.tableCode)}
+                        className={`flex-1 min-w-0 min-h-[40px] lg:min-h-[46px] xl:min-h-[48px] 2xl:min-h-[52px] py-2 lg:py-2.5 px-3 lg:px-4 rounded-xl font-extrabold text-xs lg:text-sm xl:text-[15px] 2xl:text-base transition cursor-pointer shrink-0 ${WAITER_THEME.successBtn} shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed`}
+                      >
+                        Vacate Chair
+                      </button>
+                    </div>
                   )
                 )}
               </div>
@@ -428,6 +462,7 @@ export function WaiterOrderSheet({
                 paymentPaidTotal={state.paymentPaidTotal}
                 hasOutstandingOrders={state.outstandingOrders.length > 0}
                 isCustomerCashRequested={isCustomerCashCall}
+                isSplitCashRequested={isSplitCashCall}
                 customerRequestedMode={
                   isCustomerCashCall ? billCallMeta.requestedMode : null
                 }
