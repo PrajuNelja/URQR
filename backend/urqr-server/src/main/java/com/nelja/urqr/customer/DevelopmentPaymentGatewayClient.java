@@ -13,4 +13,9 @@ public class DevelopmentPaymentGatewayClient implements PaymentGatewayClient {
         return new PaymentLink("test_" + request.intentId(),
                 "https://checkout.test.invalid/" + request.intentId());
     }
+
+    @Override
+    public RefundResult refundPayment(RefundRequest request) {
+        return new RefundResult("rfnd_dev_" + request.providerPaymentId(), "PROCESSED", null);
+    }
 }

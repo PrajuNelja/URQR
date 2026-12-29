@@ -83,6 +83,34 @@ public class RazorpayPaymentGatewayClient implements PaymentGatewayClient {
         return new PaymentLink(response.id(), response.shortUrl());
     }
 
+    @Override
+    public RefundResult refundPayment(RefundRequest request) {
+        if (request == null || request.providerPaymentId() == null || request.providerPaymentId().isBlank()
+                || request.amountPaise() <= 0) {
+            return new RefundResult(null, "FAILED", "Invalid refund request");
+        }
+        Map<String, Object> payload = Map.of(
+                "amount", request.amountPaise(),
+                "notes", Map.of(
+                        "urqr_hotel_id", request.hotelId() == null ? "" : request.hotelId(),
+                        "urqr_intent_id", request.intentId() == null ? "" : request.intentId(),
+                        "reason", request.reason() == null ? "Order refund" : request.reason()));
+        try {
+            RazorpayRefundResponse response = client.post()
+                    .uri("/payments/{paymentId}/refund", request.providerPaymentId())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .body(RazorpayRefundResponse.class);
+            if (response == null || response.id() == null || response.id().isBlank()) {
+                return new RefundResult(null, "FAILED", "Razorpay returned an empty refund response");
+            }
+            return new RefundResult(response.id(), "PROCESSED", null);
+        } catch (RestClientException exception) {
+            return new RefundResult(null, "FAILED", exception.getMessage());
+        }
+    }
+
     private static boolean isHttps(String value) {
         try {
             return "https".equalsIgnoreCase(URI.create(value).getScheme());
@@ -93,4 +121,6 @@ public class RazorpayPaymentGatewayClient implements PaymentGatewayClient {
 
     private record RazorpayLinkResponse(String id,
             @com.fasterxml.jackson.annotation.JsonProperty("short_url") String shortUrl) { }
+
+    private record RazorpayRefundResponse(String id, String status) { }
 }
