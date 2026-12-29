@@ -38,6 +38,14 @@ export const KitchenOrderItemSchema = z.object({
   addons: z.array(z.string()).nullable().optional(),
   kitchenStatus: KitchenStatusSchema.optional(),
   kitchenUpdatedAt: z.string().nullable().optional(),
+  kitchenStation: z.string().nullable().optional(),
+  stationLabel: z.string().nullable().optional(),
+  basePrepMinutes: z.number().int().positive().nullable().optional(),
+  etaStatus: z.string().nullable().optional(),
+  etaMinMinutes: z.number().int().nonnegative().nullable().optional(),
+  etaMaxMinutes: z.number().int().nonnegative().nullable().optional(),
+  overdue: z.boolean().nullable().optional(),
+  overdueMinutes: z.number().int().positive().nullable().optional(),
 });
 
 export type KitchenOrderItem = z.infer<typeof KitchenOrderItemSchema>;
@@ -67,6 +75,11 @@ export const KitchenOrderTicketSchema = z.object({
     (value) => (value === null ? undefined : value),
     z.boolean().optional(),
   ),
+  etaMinMinutes: z.number().int().nonnegative().nullable().optional(),
+  etaMaxMinutes: z.number().int().nonnegative().nullable().optional(),
+  overdue: z.boolean().nullable().optional(),
+  overdueMinutes: z.number().int().positive().nullable().optional(),
+  serverTime: z.string().nullable().optional(),
 });
 
 export type KitchenOrderTicket = z.infer<typeof KitchenOrderTicketSchema>;

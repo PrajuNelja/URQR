@@ -95,9 +95,44 @@ export function WaiterOrderGroupList({
                   #{group.orderNumber}
                 </span>
               </div>
-              <span className="text-[10.5px] font-bold text-[#78695B] dark:text-[#D7CBB5] shrink-0 whitespace-nowrap">
-                {orderItemCount} {orderItemCount === 1 ? "item" : "items"}
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {group.tickets.some(
+                  (t) =>
+                    t.overdue &&
+                    t.kitchenStatus !== "READY" &&
+                    t.kitchenStatus !== "SERVED",
+                ) ? (
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#FEF6E7] border border-[#F3D9A4] text-[10px] font-extrabold text-[#B56E18] whitespace-nowrap">
+                    Late
+                  </span>
+                ) : (() => {
+                  const etaMax = Math.max(
+                    0,
+                    ...group.tickets.map((t) =>
+                      t.kitchenStatus === "QUEUED" || t.kitchenStatus === "PREPARING"
+                        ? (t.etaMaxMinutes ?? 0)
+                        : 0,
+                    ),
+                  );
+                  const etaMin = Math.max(
+                    0,
+                    ...group.tickets.map((t) =>
+                      t.kitchenStatus === "QUEUED" || t.kitchenStatus === "PREPARING"
+                        ? (t.etaMinMinutes ?? 0)
+                        : 0,
+                    ),
+                  );
+                  if (etaMax <= 0) return null;
+                  return (
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#FAF3E6] border border-[#E6DEC8] text-[10px] font-bold text-[#78695B] whitespace-nowrap">
+                      ~{etaMin}–{etaMax}m
+                    </span>
+                  );
+                })()}
+                <span className="text-[10.5px] font-bold text-[#78695B] dark:text-[#D7CBB5] shrink-0 whitespace-nowrap">
+                  {orderItemCount} {orderItemCount === 1 ? "item" : "items"}
+                </span>
+              </div>
             </div>
 
             {group.tickets.map((ticket) => (
@@ -179,15 +214,17 @@ export function WaiterOrderGroupList({
                             isMobile ? "basis-[140px]" : ""
                           }`}
                         >
-                          <span
-                            className={`block font-extrabold break-words [overflow-wrap:anywhere] ${
-                              group.itemStatus === "SERVED"
-                                ? "text-[#78695B] dark:text-[#BFAEA0]"
-                                : "text-[#2B1F17] dark:text-[#F5EEE0]"
-                            }`}
-                          >
-                            {group.quantity}× {group.name}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            <span
+                              className={`font-extrabold break-words [overflow-wrap:anywhere] ${
+                                group.itemStatus === "SERVED"
+                                  ? "text-[#78695B] dark:text-[#BFAEA0]"
+                                  : "text-[#2B1F17] dark:text-[#F5EEE0]"
+                              }`}
+                            >
+                              {group.quantity}× {group.name}
+                            </span>
+                          </div>
                           {formattedAddons.length > 0 && (
                             <span className="mt-0.5 block text-[11px] font-semibold text-[#8A5634] dark:text-[#E5B887] break-words [overflow-wrap:anywhere]">
                               + {formattedAddons.join(", ")}
