@@ -78,7 +78,8 @@ export function CustomerMenuPage({
   const [selectedMode, setSelectedMode] = useState<"add" | "edit">("add");
 
   const items = useCartStore((state) => state.items);
-  const syncMenuItemImages = useCartStore((state) => state.syncMenuItemImages);
+  const appliedCoupon = useCartStore((state) => state.appliedCoupon);
+  const syncMenuItemPrices = useCartStore((state) => state.syncMenuItemPrices);
   const addItem = useCartStore((state) => state.addItem);
   const replaceMenuItemLines = useCartStore((state) => state.replaceMenuItemLines);
   const decrementItem = useCartStore((state) => state.decrementItem);
@@ -91,7 +92,10 @@ export function CustomerMenuPage({
   const qrToken = useSessionStore((state) => state.qrToken);
   const clearCart = useCartStore((state) => state.clearCart);
 
-  const totals = useMemo(() => computeCartTotals(items), [items]);
+  const totals = useMemo(
+    () => computeCartTotals(items, appliedCoupon),
+    [items, appliedCoupon],
+  );
 
   const {
     activeOrders,
@@ -202,7 +206,7 @@ export function CustomerMenuPage({
 
   useEffect(() => {
     if (menu) {
-      syncMenuItemImages(menu.items);
+      syncMenuItemPrices(menu.items);
       setTableMetadata(
         menu.hotelName,
         formatCustomerSeatLabel({
@@ -212,7 +216,7 @@ export function CustomerMenuPage({
         }),
       );
     }
-  }, [hotelCode, menu, setTableMetadata, syncMenuItemImages, tableCode]);
+  }, [hotelCode, menu, setTableMetadata, syncMenuItemPrices, tableCode]);
 
   const categoryTabs = useMemo(() => {
     if (!menu) return [];
@@ -349,8 +353,12 @@ export function CustomerMenuPage({
     const matching = items.filter((entry) => entry.menuItemId === menuItemId);
     const addonCounts: Record<string, number> = {};
     let notes = "";
+    let comboSelections: Record<string, string> | undefined;
     for (const entry of matching) {
       if (!notes && entry.notes) notes = entry.notes;
+      if (!comboSelections && entry.comboSelections) {
+        comboSelections = entry.comboSelections;
+      }
       for (const label of entry.addons ?? []) {
         addonCounts[label] = (addonCounts[label] ?? 0) + entry.quantity;
       }
@@ -358,6 +366,7 @@ export function CustomerMenuPage({
     return {
       quantity: getCartQuantityForMenuItem(menuItemId),
       addonCounts,
+      comboSelections,
       activeAddonKinds: Object.keys(addonCounts).length,
       notes,
     };
@@ -792,11 +801,15 @@ export function CustomerMenuPage({
                           const hasAvailableAddons = (target.addons ?? []).some(
                             (addon) => addon.available !== false,
                           );
-                          if (hasAvailableAddons) {
+                          const isCombo = Boolean(target.promo?.isCombo);
+                          const isOrderable =
+                            target.available && (target.promo?.orderable ?? true);
+                          if (!isOrderable) return;
+                          if (hasAvailableAddons || isCombo) {
                             const existingQty = getCartQuantityForMenuItem(target.id);
                             setSelectedMode(existingQty > 0 ? "edit" : "add");
                             setSelectedItem(target);
-                          } else if (target.available) {
+                          } else {
                             addItem(target, { quantity: 1 });
                           }
                         }}
@@ -831,6 +844,9 @@ export function CustomerMenuPage({
               item={selectedItem}
               initialQuantity={isEdit && existing ? existing.quantity : 1}
               initialAddonCounts={isEdit && existing ? existing.addonCounts : undefined}
+              initialComboSelections={
+                isEdit && existing ? existing.comboSelections : undefined
+              }
               initialNotes={isEdit && existing ? existing.notes : ""}
               submitLabel={isEdit ? "Update" : "Add"}
               onClose={() => setSelectedItem(null)}

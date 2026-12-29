@@ -29,13 +29,13 @@ public class OrderController {
      if(x.tableCode()==null&&x.chairCode()==null&&!isWaiter(role)&&isDineIn(orderType))orderType="TAKEAWAY";
      if(x.tableCode()==null&&x.chairCode()==null&&isDineIn(orderType))throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,"Dine-in orders require an assigned chair");
      List<PosOrderService.PaymentInput> payments=x.payments()==null?List.of():x.payments().stream().map(p->new PosOrderService.PaymentInput(p.method(),p.amount(),p.reference())).toList();
-     return service.create(tenant.hotelId(jwt),tenant.userId(jwt),x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity(),i.addonIds(),i.notes())).toList(),payments,x.tableCode(),orderType,x.chairCode(),role);
+     return service.create(tenant.hotelId(jwt),tenant.userId(jwt),x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity(),i.addonIds(),i.notes(),i.comboSelections(),i.expectedUnitPricePaise())).toList(),payments,x.tableCode(),orderType,x.chairCode(),role,x.couponCode());
  }
  @GetMapping
  @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
  public Page<PosOrderService.OrderView> list(@AuthenticationPrincipal Jwt jwt,@RequestParam(required=false)OrderStatus status,@RequestParam(required=false)java.time.Instant from,@RequestParam(required=false)java.time.Instant to,@PageableDefault(size=20,sort="createdAt",direction=Sort.Direction.DESC) Pageable p){if(from!=null&&to!=null&&!from.isBefore(to))throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,"from must be before to");Pageable pageable=PageRequest.of(p.getPageNumber(),Math.max(1,Math.min(p.getPageSize(),100)),p.getSort());String role=tenant.role(jwt);return isWaiter(role)?service.listForWaiter(tenant.hotelId(jwt),tenant.userId(jwt),status,from,to,pageable):service.list(tenant.hotelId(jwt),status,from,to,pageable);}
  @GetMapping("/{id}") public PosOrderService.OrderView get(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);service.assertOrderAccess(hotel,tenant.userId(jwt),tenant.role(jwt),id);return service.get(hotel,id);}
- @PatchMapping("/{id}") public PosOrderService.OrderView update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody OrderRequest x){String hotel=tenant.hotelId(jwt);String role=tenant.role(jwt);service.assertOrderAccess(hotel,tenant.userId(jwt),role,id);if(x.tableCode()!=null&&!tableOrdering.enabled())tableOrdering.requireEnabled();return service.update(hotel,tenant.userId(jwt),role,id,x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity(),i.addonIds(),i.notes())).toList(),x.tableCode(),x.orderType());}
+ @PatchMapping("/{id}") public PosOrderService.OrderView update(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody OrderRequest x){String hotel=tenant.hotelId(jwt);String role=tenant.role(jwt);service.assertOrderAccess(hotel,tenant.userId(jwt),role,id);if(x.tableCode()!=null&&!tableOrdering.enabled())tableOrdering.requireEnabled();return service.update(hotel,tenant.userId(jwt),role,id,x.items().stream().map(i->new PosOrderService.LineInput(i.menuItemId(),i.quantity(),i.addonIds(),i.notes(),i.comboSelections(),i.expectedUnitPricePaise())).toList(),x.tableCode(),x.orderType(),x.couponCode());}
  @PostMapping("/{id}/cancel")
  @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
  public PosOrderService.OrderView cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody CancelRequest x){
@@ -55,10 +55,12 @@ public class OrderController {
  @GetMapping("/{id}/bill") public PosOrderService.OrderView bill(@AuthenticationPrincipal Jwt jwt,@PathVariable String id){String hotel=tenant.hotelId(jwt);service.assertOrderAccess(hotel,tenant.userId(jwt),tenant.role(jwt),id);return service.bill(hotel,id);}
  private static boolean isDineIn(String type){return type==null||"DINE_IN".equalsIgnoreCase(type.trim());}
  public record OrderRequest(@NotEmpty @Size(max=100) List<@Valid LineRequest> items,List<@Valid PaymentRequest> payments,
-         @Size(max=32) String tableCode,@Size(max=32) String orderType,@Pattern(regexp="[A-Za-z]{4}[1-9][0-9]{0,4}") String chairCode){
-     public OrderRequest(List<LineRequest> items,List<PaymentRequest> payments,String tableCode,String orderType){this(items,payments,tableCode,orderType,null);}
-     public OrderRequest(List<LineRequest> items,List<PaymentRequest> payments){this(items,payments,null,null,null);}
-     public OrderRequest(List<LineRequest> items){this(items,List.of(),null,null,null);}
+         @Size(max=32) String tableCode,@Size(max=32) String orderType,@Pattern(regexp="[A-Za-z]{4}[1-9][0-9]{0,4}") String chairCode,
+         @Size(max=24) String couponCode){
+     public OrderRequest(List<LineRequest> items,List<PaymentRequest> payments,String tableCode,String orderType,String chairCode){this(items,payments,tableCode,orderType,chairCode,null);}
+     public OrderRequest(List<LineRequest> items,List<PaymentRequest> payments,String tableCode,String orderType){this(items,payments,tableCode,orderType,null,null);}
+     public OrderRequest(List<LineRequest> items,List<PaymentRequest> payments){this(items,payments,null,null,null,null);}
+     public OrderRequest(List<LineRequest> items){this(items,List.of(),null,null,null,null);}
  }
  public record LineRequest(
          @NotBlank
@@ -67,9 +69,12 @@ public class OrderController {
          String menuItemId,
          @Min(1) @Max(999) int quantity,
          @Size(max = 40) List<@NotBlank String> addonIds,
-         @Size(max = 500) String notes){
-     public LineRequest(String menuItemId, int quantity){this(menuItemId, quantity, List.of(), null);}
-     public LineRequest(String menuItemId, int quantity, List<String> addonIds){this(menuItemId, quantity, addonIds, null);}
+         @Size(max = 500) String notes,
+         Map<String, String> comboSelections,
+         Long expectedUnitPricePaise){
+     public LineRequest(String menuItemId, int quantity, List<String> addonIds, String notes){this(menuItemId, quantity, addonIds, notes, null, null);}
+     public LineRequest(String menuItemId, int quantity){this(menuItemId, quantity, List.of(), null, null, null);}
+     public LineRequest(String menuItemId, int quantity, List<String> addonIds){this(menuItemId, quantity, addonIds, null, null, null);}
  }
  public record PaymentRequest(@NotNull PaymentMethod method,@NotNull @DecimalMin("0.01") @Digits(integer=10,fraction=2) BigDecimal amount,
          @Size(max=120) @Pattern(regexp = "^[A-Za-z0-9_-]+$",

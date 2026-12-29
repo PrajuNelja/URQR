@@ -3,6 +3,7 @@ import { createJSONStorage, persist, type StateStorage } from "zustand/middlewar
 import {
   CreatePublicOrderRequestSchema,
   type CreatePublicOrderRequest,
+  type PublicCouponSummary,
   type PublicMenuItem,
 } from "@urqr/types";
 import { computeRatePaise } from "../lib/money";
@@ -16,6 +17,16 @@ export interface CustomerCartItem {
   name: string;
   imageUrl?: string;
   unitPricePaise: number;
+  baseUnitPricePaise?: number;
+  expectedUnitPricePaise?: number;
+  promoSavingsPerUnitPaise?: number;
+  promoSource?: string | null;
+  promoBadge?: string | null;
+  maxPromoQtyPerOrder?: number | null;
+  addonPricePaise?: number;
+  comboSelections?: Record<string, string>;
+  comboUpgradePaise?: number;
+  comboSummaryLabels?: string[];
   cgstRate: number;
   sgstRate: number;
   veg: boolean;
@@ -26,6 +37,10 @@ export interface CustomerCartItem {
 
 export interface CartTotals {
   itemCount: number;
+  grossSubtotalPaise: number;
+  promoDiscountPaise: number;
+  couponDiscountPaise: number;
+  discountPaise: number;
   subtotalPaise: number;
   cgstPaise: number;
   sgstPaise: number;
@@ -38,16 +53,23 @@ export interface AddCartItemOptions {
   notes?: string;
   addons?: string[];
   addonPricePaise?: number;
+  comboSelections?: Record<string, string>;
+  comboUpgradePaise?: number;
+  comboSummaryLabels?: string[];
 }
 
 interface CartState {
   tableKey: string | null;
   items: CustomerCartItem[];
+  appliedCoupon: PublicCouponSummary | null;
   customerName: string;
   customerPhone: string;
   syncTableContext: (hotelCode: string, tableCode: string) => boolean;
   addItem: (item: PublicMenuItem, options?: AddCartItemOptions) => void;
   syncMenuItemImages: (items: Pick<PublicMenuItem, "id" | "imageUrl">[]) => void;
+  syncMenuItemPrices: (items: PublicMenuItem[]) => boolean;
+  acceptMenuItemPrices: (items: PublicMenuItem[]) => void;
+  setAppliedCoupon: (coupon: PublicCouponSummary | null) => void;
   incrementItem: (lineKeyOrMenuItemId: string) => void;
   decrementItem: (lineKeyOrMenuItemId: string) => void;
   setQuantity: (lineKeyOrMenuItemId: string, quantity: number) => void;
@@ -123,36 +145,207 @@ function normalizeAddons(addons?: string[]): string[] | undefined {
   return cleaned.length > 0 ? cleaned : undefined;
 }
 
+function normalizeComboSelections(
+  selections?: Record<string, string>,
+): Record<string, string> | undefined {
+  if (!selections) return undefined;
+  const entries = Object.entries(selections)
+    .map(([k, v]) => [k.trim(), v.trim()] as const)
+    .filter(([k, v]) => k.length > 0 && v.length > 0)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
+function buildComboFields(
+  item: PublicMenuItem,
+  options?: AddCartItemOptions,
+) {
+  const promo = item.promo;
+  const selections = normalizeComboSelections(options?.comboSelections);
+  let upgradePaise = Math.max(0, options?.comboUpgradePaise ?? 0);
+  const summaryLabels: string[] = [...(options?.comboSummaryLabels ?? [])];
+
+  if (promo?.isCombo && summaryLabels.length === 0) {
+    for (const comp of promo.comboComponents ?? []) {
+      summaryLabels.push(comp.name);
+    }
+    let resolvedUpgrade = 0;
+    for (const group of promo.comboChoiceGroups ?? []) {
+      const chosenId = selections?.[group.id];
+      const chosenOpt =
+        group.options.find((opt) => opt.menuItemId === chosenId) ??
+        group.options.find((opt) => opt.available) ??
+        group.options[0];
+      if (chosenOpt) {
+        resolvedUpgrade += Math.max(0, chosenOpt.priceDeltaPaise);
+        summaryLabels.push(
+          chosenOpt.priceDeltaPaise > 0
+            ? `${group.label}: ${chosenOpt.label} (+₹${(chosenOpt.priceDeltaPaise / 100).toFixed(0)})`
+            : `${group.label}: ${chosenOpt.label}`,
+        );
+      }
+    }
+    if (options?.comboUpgradePaise === undefined) {
+      upgradePaise = resolvedUpgrade;
+    }
+  }
+
+  return {
+    comboSelections: selections,
+    comboUpgradePaise: upgradePaise,
+    comboSummaryLabels: summaryLabels.length > 0 ? summaryLabels : undefined,
+  };
+}
+
+function resolvePromoFields(item: PublicMenuItem) {
+  const promo = item.promo;
+  if (!promo) {
+    return {
+      baseUnitPricePaise: item.pricePaise,
+      expectedUnitPricePaise: item.pricePaise,
+      promoSavingsPerUnitPaise: 0,
+      promoSource: "NONE" as const,
+      promoBadge: null as string | null,
+      maxPromoQtyPerOrder: null as number | null,
+    };
+  }
+  return {
+    baseUnitPricePaise: promo.basePricePaise,
+    expectedUnitPricePaise: promo.effectiveUnitPricePaise,
+    promoSavingsPerUnitPaise: Math.max(0, promo.promoSavingsPaise),
+    promoSource: promo.promoSource,
+    promoBadge: promo.promoBadge ?? null,
+    maxPromoQtyPerOrder: promo.maxPromoQtyPerOrder ?? null,
+  };
+}
+
 export function buildCartLineKey(
   menuItemId: string,
   notes?: string,
   addons?: string[],
+  comboSelections?: Record<string, string>,
 ): string {
   const normalizedNotes = normalizeNotes(notes) ?? "";
   const normalizedAddons = normalizeAddons(addons)?.join("|") ?? "";
-  return `${menuItemId}::${normalizedNotes}::${normalizedAddons}`;
+  const normalizedCombo = comboSelections
+    ? Object.entries(comboSelections)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => `${k}=${v}`)
+        .join("&")
+    : "";
+  return normalizedCombo
+    ? `${menuItemId}::${normalizedNotes}::${normalizedAddons}::${normalizedCombo}`
+    : `${menuItemId}::${normalizedNotes}::${normalizedAddons}`;
 }
 
-export function computeCartTotals(items: CustomerCartItem[]): CartTotals {
+export function computeCartLineBreakdown(item: CustomerCartItem) {
+  const qty = Math.max(1, item.quantity);
+  const addonPaise = Math.max(0, item.addonPricePaise ?? 0);
+  const upgradePaise = Math.max(0, item.comboUpgradePaise ?? 0);
+  const promoSavings = Math.max(0, item.promoSavingsPerUnitPaise ?? 0);
+  const baseUnitPaise =
+    item.baseUnitPricePaise !== undefined
+      ? item.baseUnitPricePaise
+      : item.unitPricePaise + promoSavings - addonPaise - upgradePaise;
+  const fullUnitPaise = Math.max(0, baseUnitPaise + addonPaise + upgradePaise);
+  const promoUnits =
+    promoSavings > 0 && item.maxPromoQtyPerOrder != null
+      ? Math.min(qty, Math.max(1, item.maxPromoQtyPerOrder))
+      : promoSavings > 0
+        ? qty
+        : 0;
+  const grossPaise = fullUnitPaise * qty;
+  const promoDiscountTotalPaise = Math.min(grossPaise, promoSavings * promoUnits);
+  const netBeforeCouponPaise = Math.max(0, grossPaise - promoDiscountTotalPaise);
+  const couponEligible =
+    item.promoSource !== "COMBO" && item.promoSource !== "HAPPY_HOUR";
+  const couponEligibleBasePaise = couponEligible
+    ? Math.max(0, baseUnitPaise * qty - promoDiscountTotalPaise)
+    : 0;
+
+  return {
+    fullUnitPaise,
+    promoUnits,
+    regularUnits: Math.max(0, qty - promoUnits),
+    grossPaise,
+    promoDiscountTotalPaise,
+    netBeforeCouponPaise,
+    couponEligibleBasePaise,
+  };
+}
+
+export function computeCartTotals(
+  items: CustomerCartItem[],
+  appliedCoupon: PublicCouponSummary | null = null,
+): CartTotals {
   let itemCount = 0;
+  let grossSubtotalPaise = 0;
+  let promoDiscountPaise = 0;
+  let netBeforeCouponSum = 0;
+  let eligibleBaseSum = 0;
+
+  const lines = items
+    .filter((item) => Number.isSafeInteger(item.quantity) && item.quantity > 0)
+    .map((item) => {
+      const breakdown = computeCartLineBreakdown(item);
+      itemCount += item.quantity;
+      grossSubtotalPaise += breakdown.grossPaise;
+      promoDiscountPaise += breakdown.promoDiscountTotalPaise;
+      netBeforeCouponSum += breakdown.netBeforeCouponPaise;
+      eligibleBaseSum += breakdown.couponEligibleBasePaise;
+      return { item, breakdown };
+    });
+
+  let couponDiscountPaise = 0;
+  if (
+    appliedCoupon &&
+    netBeforeCouponSum >= appliedCoupon.minSpendPaise &&
+    eligibleBaseSum > 0
+  ) {
+    const rawCoupon =
+      appliedCoupon.discountType === "PERCENT"
+        ? Math.round((eligibleBaseSum * appliedCoupon.discountValue) / 100)
+        : Math.round(appliedCoupon.discountValue * 100);
+    const cappedMax =
+      appliedCoupon.maxDiscountPaise != null && appliedCoupon.maxDiscountPaise > 0
+        ? Math.min(rawCoupon, appliedCoupon.maxDiscountPaise)
+        : rawCoupon;
+    couponDiscountPaise = Math.max(0, Math.min(cappedMax, eligibleBaseSum));
+  }
+
+  let couponAllocated = 0;
+  const eligibleLines = lines.filter((l) => l.breakdown.couponEligibleBasePaise > 0);
+  const couponMap = new Map<string, number>();
+  eligibleLines.forEach((entry, idx) => {
+    const share =
+      idx === eligibleLines.length - 1
+        ? Math.max(0, couponDiscountPaise - couponAllocated)
+        : Math.round(
+            (couponDiscountPaise * entry.breakdown.couponEligibleBasePaise) /
+              eligibleBaseSum,
+          );
+    couponAllocated += share;
+    couponMap.set(entry.item.lineKey, share);
+  });
+
   let subtotalPaise = 0;
   let cgstPaise = 0;
   let sgstPaise = 0;
-
-  for (const item of items) {
-    if (!Number.isSafeInteger(item.quantity) || item.quantity <= 0) {
-      continue;
-    }
-    const lineSubtotal = item.unitPricePaise * item.quantity;
-    itemCount += item.quantity;
-    subtotalPaise += lineSubtotal;
-    cgstPaise += computeRatePaise(lineSubtotal, item.cgstRate);
-    sgstPaise += computeRatePaise(lineSubtotal, item.sgstRate);
+  for (const { item, breakdown } of lines) {
+    const lineCoupon = couponMap.get(item.lineKey) ?? 0;
+    const lineNet = Math.max(0, breakdown.netBeforeCouponPaise - lineCoupon);
+    subtotalPaise += lineNet;
+    cgstPaise += computeRatePaise(lineNet, item.cgstRate);
+    sgstPaise += computeRatePaise(lineNet, item.sgstRate);
   }
 
   const taxPaise = cgstPaise + sgstPaise;
   return {
     itemCount,
+    grossSubtotalPaise,
+    promoDiscountPaise,
+    couponDiscountPaise,
+    discountPaise: promoDiscountPaise + couponDiscountPaise,
     subtotalPaise,
     cgstPaise,
     sgstPaise,
@@ -176,6 +369,7 @@ export const useCartStore = create<CartState>()(
     (set, get) => ({
       tableKey: null,
       items: [],
+      appliedCoupon: null,
       customerName: "",
       customerPhone: "",
 
@@ -186,6 +380,7 @@ export const useCartStore = create<CartState>()(
           set({
             tableKey: nextKey,
             items: [],
+            appliedCoupon: null,
           });
           return true;
         }
@@ -197,8 +392,9 @@ export const useCartStore = create<CartState>()(
 
       addItem: (item, options) =>
         set((state) => {
+          const isOrderable = item.available && (item.promo?.orderable ?? true);
           if (
-            !item.available ||
+            !isOrderable ||
             !item.id.trim() ||
             !item.name.trim() ||
             !Number.isSafeInteger(item.pricePaise) ||
@@ -216,14 +412,27 @@ export const useCartStore = create<CartState>()(
 
           const notes = normalizeNotes(options?.notes);
           const addons = normalizeAddons(options?.addons);
+          const addonDeltaPaise = (addons ?? []).reduce((sum, name) => {
+            const match = (item.addons ?? []).find((a) => a.name === name);
+            return sum + (match?.priceDeltaPaise ?? 0);
+          }, 0);
           const addonPricePaise =
             options?.addonPricePaise !== undefined &&
             Number.isSafeInteger(options.addonPricePaise) &&
             options.addonPricePaise >= 0
               ? options.addonPricePaise
-              : 0;
-          const unitPricePaise = item.pricePaise + addonPricePaise;
-          const lineKey = buildCartLineKey(item.id, notes, addons);
+              : addonDeltaPaise;
+          const combo = buildComboFields(item, options);
+          const promo = resolvePromoFields(item);
+          const effectiveBasePaise = promo.expectedUnitPricePaise;
+          const unitPricePaise =
+            effectiveBasePaise + addonPricePaise + combo.comboUpgradePaise;
+          const lineKey = buildCartLineKey(
+            item.id,
+            notes,
+            addons,
+            combo.comboSelections,
+          );
           const existing = state.items.find((entry) => entry.lineKey === lineKey);
 
           if (existing) {
@@ -234,16 +443,18 @@ export const useCartStore = create<CartState>()(
             return {
               items: state.items.map((entry) =>
                 entry.lineKey === lineKey
-                  ? { ...entry, unitPricePaise, quantity: nextQty }
+                  ? {
+                      ...entry,
+                      unitPricePaise,
+                      ...promo,
+                      addonPricePaise,
+                      ...combo,
+                      quantity: nextQty,
+                    }
                   : entry,
               ),
             };
           }
-
-          const addonDeltaPaise = (addons ?? []).reduce((sum, name) => {
-            const match = (item.addons ?? []).find((a) => a.name === name);
-            return sum + (match?.priceDeltaPaise ?? 0);
-          }, 0);
 
           return {
             items: [
@@ -253,10 +464,10 @@ export const useCartStore = create<CartState>()(
                 menuItemId: item.id,
                 name: item.name,
                 ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
-                unitPricePaise:
-                  addonPricePaise > 0
-                    ? unitPricePaise
-                    : item.pricePaise + addonDeltaPaise,
+                unitPricePaise,
+                ...promo,
+                addonPricePaise,
+                ...combo,
                 cgstRate: item.cgstRate,
                 sgstRate: item.sgstRate,
                 veg: item.veg,
@@ -284,6 +495,73 @@ export const useCartStore = create<CartState>()(
           return changed ? { items: nextItems } : state;
         });
       },
+
+      syncMenuItemPrices: (menuItems) => {
+        const byId = new Map(menuItems.map((item) => [item.id, item]));
+        let priceAdjusted = false;
+        set((state) => {
+          let changed = false;
+          const nextItems = state.items.map((entry) => {
+            const live = byId.get(entry.menuItemId);
+            if (!live) return entry;
+            const promo = resolvePromoFields(live);
+            const nextUnitPrice =
+              promo.expectedUnitPricePaise +
+              Math.max(0, entry.addonPricePaise ?? 0) +
+              Math.max(0, entry.comboUpgradePaise ?? 0);
+            const samePromo =
+              entry.baseUnitPricePaise === promo.baseUnitPricePaise &&
+              entry.promoSavingsPerUnitPaise === promo.promoSavingsPerUnitPaise &&
+              entry.promoSource === promo.promoSource &&
+              entry.promoBadge === promo.promoBadge &&
+              entry.maxPromoQtyPerOrder === promo.maxPromoQtyPerOrder &&
+              entry.unitPricePaise === nextUnitPrice &&
+              (entry.imageUrl ?? undefined) === (live.imageUrl ?? undefined);
+            if (samePromo) return entry;
+            if (
+              entry.expectedUnitPricePaise !== undefined &&
+              entry.expectedUnitPricePaise !== promo.expectedUnitPricePaise
+            ) {
+              priceAdjusted = true;
+            }
+            changed = true;
+            return {
+              ...entry,
+              ...(live.imageUrl ? { imageUrl: live.imageUrl } : {}),
+              unitPricePaise: nextUnitPrice,
+              baseUnitPricePaise: promo.baseUnitPricePaise,
+              promoSavingsPerUnitPaise: promo.promoSavingsPerUnitPaise,
+              promoSource: promo.promoSource,
+              promoBadge: promo.promoBadge,
+              maxPromoQtyPerOrder: promo.maxPromoQtyPerOrder,
+            };
+          });
+          return changed ? { items: nextItems } : state;
+        });
+        return priceAdjusted;
+      },
+
+      acceptMenuItemPrices: (menuItems) => {
+        const byId = new Map(menuItems.map((item) => [item.id, item]));
+        set((state) => ({
+          items: state.items.map((entry) => {
+            const live = byId.get(entry.menuItemId);
+            if (!live) return entry;
+            const promo = resolvePromoFields(live);
+            const nextUnitPrice =
+              promo.expectedUnitPricePaise +
+              Math.max(0, entry.addonPricePaise ?? 0) +
+              Math.max(0, entry.comboUpgradePaise ?? 0);
+            return {
+              ...entry,
+              unitPricePaise: nextUnitPrice,
+              ...promo,
+            };
+          }),
+        }));
+      },
+
+      setAppliedCoupon: (coupon) => set({ appliedCoupon: coupon }),
 
       incrementItem: (lineKeyOrMenuItemId) =>
         set((state) => ({
@@ -355,9 +633,11 @@ export const useCartStore = create<CartState>()(
           const remaining = state.items.filter(
             (entry) => entry.menuItemId !== item.id,
           );
-          if (!item.available || entries.length === 0) {
+          const isOrderable = item.available && (item.promo?.orderable ?? true);
+          if (!isOrderable || entries.length === 0) {
             return { items: remaining };
           }
+          const promo = resolvePromoFields(item);
           const nextLines: CustomerCartItem[] = [...remaining];
           for (const options of entries) {
             const qty =
@@ -379,7 +659,13 @@ export const useCartStore = create<CartState>()(
               options.addonPricePaise >= 0
                 ? options.addonPricePaise
                 : addonDeltaPaise;
-            const lineKey = buildCartLineKey(item.id, notes, addons);
+            const combo = buildComboFields(item, options);
+            const lineKey = buildCartLineKey(
+              item.id,
+              notes,
+              addons,
+              combo.comboSelections,
+            );
             const existingIdx = nextLines.findIndex(
               (entry) => entry.lineKey === lineKey,
             );
@@ -397,7 +683,13 @@ export const useCartStore = create<CartState>()(
                 menuItemId: item.id,
                 name: item.name,
                 ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
-                unitPricePaise: item.pricePaise + addonPricePaise,
+                unitPricePaise:
+                  promo.expectedUnitPricePaise +
+                  addonPricePaise +
+                  combo.comboUpgradePaise,
+                ...promo,
+                addonPricePaise,
+                ...combo,
                 cgstRate: item.cgstRate,
                 sgstRate: item.sgstRate,
                 veg: item.veg,
@@ -482,12 +774,15 @@ export const useCartStore = create<CartState>()(
           0,
         ),
 
-      getTotals: () => computeCartTotals(get().items),
+      getTotals: () => computeCartTotals(get().items, get().appliedCoupon),
 
       toOrderPayload: () => {
-        const { items, customerName, customerPhone } = get();
+        const { items, appliedCoupon, customerName, customerPhone } = get();
         const trimmedName = customerName.trim();
         const trimmedPhone = customerPhone.trim();
+        const totals = computeCartTotals(items, appliedCoupon);
+        const includeCoupon =
+          appliedCoupon !== null && totals.couponDiscountPaise > 0;
 
         return CreatePublicOrderRequestSchema.parse({
           items: items.map((entry) => ({
@@ -497,13 +792,21 @@ export const useCartStore = create<CartState>()(
             ...(entry.addons && entry.addons.length > 0
               ? { addons: entry.addons }
               : {}),
+            ...(entry.comboSelections &&
+            Object.keys(entry.comboSelections).length > 0
+              ? { comboSelections: entry.comboSelections }
+              : {}),
+            ...(entry.expectedUnitPricePaise !== undefined
+              ? { expectedUnitPricePaise: entry.expectedUnitPricePaise }
+              : {}),
           })),
+          ...(includeCoupon ? { couponCode: appliedCoupon.code } : {}),
           ...(trimmedName ? { customerName: trimmedName } : {}),
           ...(trimmedPhone ? { customerPhone: trimmedPhone } : {}),
         });
       },
 
-      clearCart: () => set({ items: [] }),
+      clearCart: () => set({ items: [], appliedCoupon: null }),
     }),
     {
       name: "urqr_customer_cart",
@@ -511,6 +814,7 @@ export const useCartStore = create<CartState>()(
       partialize: (state) => ({
         tableKey: state.tableKey,
         items: state.items,
+        appliedCoupon: state.appliedCoupon,
         customerName: state.customerName,
         customerPhone: state.customerPhone,
       }),
