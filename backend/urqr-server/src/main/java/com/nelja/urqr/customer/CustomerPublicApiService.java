@@ -9,6 +9,7 @@ import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.auth.security.PublicTableTokenService;
 import com.nelja.urqr.auth.security.PublicChairTokenService;
 import com.nelja.urqr.common.id.BusinessIdGenerator;
+import com.nelja.urqr.common.access.SaasCapacityGuard;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -61,12 +62,14 @@ public class CustomerPublicApiService {
     private final ObjectMapper objectMapper;
     private final PublicMenuCacheService publicMenus;
     private final com.nelja.urqr.common.access.HotelEntitlementService entitlements;
+    private final SaasCapacityGuard saasCapacity;
 
     @Autowired
     public CustomerPublicApiService(JdbcTemplate jdbc, HotelRepository hotels, HotelRlsContext rls,
             BusinessIdGenerator ids, PublicTableTokenService tokens, ObjectMapper objectMapper,
             PublicMenuCacheService publicMenus, PublicChairTokenService chairTokens,
-            com.nelja.urqr.common.access.HotelEntitlementService entitlements) {
+            com.nelja.urqr.common.access.HotelEntitlementService entitlements,
+            SaasCapacityGuard saasCapacity) {
         this.jdbc = jdbc;
         this.hotels = hotels;
         this.rls = rls;
@@ -76,19 +79,20 @@ public class CustomerPublicApiService {
         this.objectMapper = objectMapper;
         this.publicMenus = publicMenus;
         this.entitlements = entitlements;
+        this.saasCapacity = saasCapacity;
     }
 
     public CustomerPublicApiService(JdbcTemplate jdbc, HotelRepository hotels, HotelRlsContext rls,
             BusinessIdGenerator ids, PublicTableTokenService tokens, ObjectMapper objectMapper,
             PublicMenuCacheService publicMenus, PublicChairTokenService chairTokens) {
-        this(jdbc, hotels, rls, ids, tokens, objectMapper, publicMenus, chairTokens, null);
+        this(jdbc, hotels, rls, ids, tokens, objectMapper, publicMenus, chairTokens, null, null);
     }
 
     /** Constructor retained for focused service tests that do not start Spring caching. */
     public CustomerPublicApiService(JdbcTemplate jdbc, HotelRepository hotels, HotelRlsContext rls,
             BusinessIdGenerator ids, PublicTableTokenService tokens, ObjectMapper objectMapper) {
         this(jdbc, hotels, rls, ids, tokens, objectMapper,
-                new PublicMenuCacheService(jdbc, hotels, rls), null);
+                new PublicMenuCacheService(jdbc, hotels, rls), null, null, null);
     }
 
     @Transactional(readOnly = true)
@@ -256,6 +260,10 @@ public class CustomerPublicApiService {
         requireCustomerModule(hotelId);
         Hotel hotel = activeHotel(hotelId);
         rls.bindHotel(hotel.getId());
+        if (chairId != null && saasCapacity != null) {
+            saasCapacity.assertCanStartChairOrder(hotel.getId(), chairCode);
+            rls.bindHotel(hotel.getId());
+        }
         if (chairId != null && isChairAwaitingVacate(hotel.getId(), chairId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Chair is occupied, please move to another chair");

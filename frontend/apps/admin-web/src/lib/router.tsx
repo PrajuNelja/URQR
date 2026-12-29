@@ -12,7 +12,9 @@ import { FinanceAuditPage } from "../pages/FinanceAuditPage";
 import { LoginPage } from "../pages/LoginPage";
 import { OperationsPage } from "../pages/OperationsPage";
 import { PlatformPage } from "../pages/PlatformPage";
+import { PlatformSaasPlansPage } from "../pages/PlatformSaasPlansPage";
 import { PropertyConfigPage } from "../pages/PropertyConfigPage";
+import { SaasBillingPage } from "../pages/SaasBillingPage";
 import { StaffPage } from "../pages/StaffPage";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
 
@@ -92,6 +94,17 @@ function buildRouteTree() {
     },
   });
 
+  const platformSaasPlansRoute = createRoute({
+    getParentRoute: () => protectedLayoutRoute,
+    path: "/platform/saas-plans",
+    component: PlatformSaasPlansPage,
+    beforeLoad: () => {
+      if (!useAdminAuthStore.getState().isPlatformAdmin()) {
+        throw redirect({ to: signedInLandingPath() ?? "/login" });
+      }
+    },
+  });
+
   const adminWebIndexRoute = createRoute({
     getParentRoute: () => protectedLayoutRoute,
     path: "/admin-web",
@@ -108,6 +121,17 @@ function buildRouteTree() {
       const auth = useAdminAuthStore.getState();
       if (!auth.isPropertyAdmin() && !auth.isPlatformAdmin()) {
         // Managers belong on their staff console (L3–L5 only).
+        throw redirect({ to: signedInLandingPath() ?? "/login" });
+      }
+    },
+  });
+
+  const billingRoute = createRoute({
+    getParentRoute: () => protectedLayoutRoute,
+    path: "/admin-web/billing",
+    component: SaasBillingPage,
+    beforeLoad: () => {
+      if (!useAdminAuthStore.getState().isPropertyAdmin()) {
         throw redirect({ to: signedInLandingPath() ?? "/login" });
       }
     },
@@ -150,8 +174,10 @@ function buildRouteTree() {
     loginRoute,
     protectedLayoutRoute.addChildren([
       platformRoute,
+      platformSaasPlansRoute,
       adminWebIndexRoute,
       configRoute,
+      billingRoute,
       staffRoute,
       operationsRoute,
       financeRoute,

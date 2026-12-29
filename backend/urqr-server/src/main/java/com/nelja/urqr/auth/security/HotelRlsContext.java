@@ -49,6 +49,7 @@ public class HotelRlsContext {
         entityManager.createNativeQuery("select set_config('app.hotel_group_id', :groupId, true)")
                 .setParameter("groupId", hotelGroupId)
                 .getSingleResult();
+        entityManager.createNativeQuery("select set_config('app.hotel_id', '', true)").getSingleResult();
         entityManager.createNativeQuery("select set_config('app.platform_admin', 'false', true)")
                 .getSingleResult();
         entityManager.createNativeQuery("select set_config('app.property_admin_auth_username', '', true)")

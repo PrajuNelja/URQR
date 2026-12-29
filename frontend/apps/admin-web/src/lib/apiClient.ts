@@ -72,7 +72,8 @@ apiClient.interceptors.request.use((config) => {
   const skipTenantHeader =
     url.includes("/platform/") ||
     url.includes("/property-admin/auth/") ||
-    url.endsWith("/property-admin/hotels");
+    url.endsWith("/property-admin/hotels") ||
+    url.includes("/property-admin/billing");
   if (hotelId && !skipTenantHeader) {
     if (typeof config.headers.set === "function") {
       config.headers.set("X-Tenant-ID", hotelId);

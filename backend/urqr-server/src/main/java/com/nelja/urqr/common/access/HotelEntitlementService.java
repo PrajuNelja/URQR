@@ -5,7 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -21,10 +24,24 @@ public class HotelEntitlementService {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
+    private final SaasEntitlementProvider saasEntitlements;
 
+    @Autowired
+    public HotelEntitlementService(JdbcTemplate jdbc, ObjectMapper objectMapper,
+            ObjectProvider<SaasEntitlementProvider> saasEntitlements) {
+        this(jdbc, objectMapper, saasEntitlements.getIfAvailable());
+    }
+
+    /** Compatibility constructor used by focused unit tests and legacy callers. */
     public HotelEntitlementService(JdbcTemplate jdbc, ObjectMapper objectMapper) {
+        this(jdbc, objectMapper, (SaasEntitlementProvider) null);
+    }
+
+    private HotelEntitlementService(JdbcTemplate jdbc, ObjectMapper objectMapper,
+            SaasEntitlementProvider saasEntitlements) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
+        this.saasEntitlements = saasEntitlements;
     }
 
     public HotelEntitlements getEntitlements(String hotelId) {
@@ -49,7 +66,12 @@ public class HotelEntitlementService {
                     return new HotelEntitlements(pkg.code(), pkg.displayName(), price, modules);
                 },
                 hotelId);
-        return rows.isEmpty() ? defaultEntitlements() : rows.get(0);
+        HotelEntitlements base = rows.isEmpty() ? defaultEntitlements() : rows.get(0);
+        if (saasEntitlements == null) return base;
+        Optional<Set<HotelModule>> override = saasEntitlements.enabledModulesForHotel(hotelId);
+        return override.map(modules -> new HotelEntitlements(
+                base.packageCode(), base.packageName(), base.packagePriceInr(),
+                Collections.unmodifiableSet(modules))).orElse(base);
     }
 
     public boolean hasModule(String hotelId, HotelModule module) {

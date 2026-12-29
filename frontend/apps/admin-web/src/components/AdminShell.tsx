@@ -6,6 +6,7 @@ import {
   Building2,
   Check,
   ChevronDown,
+  CreditCard,
   FileBarChart2,
   Lock,
   LogOut,
@@ -248,6 +249,20 @@ function getUserInitials(value: string): string {
               ADMIN_COPY.navigation.platform,
               "/platform",
               "nav-layer-platform"
+            )}
+
+            {isPlatformAdmin && NavItemComponent(
+              <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />,
+              "SaaS plans",
+              "/platform/saas-plans",
+              "nav-platform-saas-plans"
+            )}
+
+            {isPropertyAdmin && NavItemComponent(
+              <CreditCard className="w-4 h-4 shrink-0" aria-hidden="true" />,
+              "Subscription billing",
+              "/admin-web/billing",
+              "nav-property-billing"
             )}
 
             {/* Property Owner & Platform Admin: L2 (Manager starts at L3) */}
