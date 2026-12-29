@@ -1,0 +1,39 @@
+# Isolated QA rehearsal only. Never use with docker-compose.prod.yaml.
+# The runner supplies a verified, existing QA network and the exact QA API image.
+services:
+  green:
+    image: "${URQR_BG_IMAGE:?Run the QA rehearsal runner}"
+    pull_policy: never
+    container_name: "${URQR_BG_GREEN:?Run the QA rehearsal runner}"
+    restart: "no"
+    mem_limit: 1g
+    networks: [qa]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health/readiness >/dev/null"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+      start_period: 30s
+    # Runtime environment is supplied by the runner over stdin, never written to disk.
+    environment:
+      OUTBOX_ENABLED: "false"
+      URQR_KITCHEN_PRINT_CONFIG: ""
+  router:
+    image: nginx:1.30.7-alpine3.24
+    container_name: "${URQR_BG_ROUTER:?Run the QA rehearsal runner}"
+    restart: "no"
+    mem_limit: 128m
+    ports:
+      - "127.0.0.1:18082:8080"
+    volumes:
+      - type: bind
+        source: "${URQR_BG_ROUTES:?Run the QA rehearsal runner}"
+        target: /etc/nginx/conf.d
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [qa]
+networks:
+  qa:
+    external: true
+    name: "${URQR_BG_NETWORK:?Run the QA rehearsal runner}"
