@@ -1,5 +1,8 @@
-import { Trash2 } from "lucide-react";
-import { type CustomerCartItem } from "../../stores/cartStore";
+import { Sparkles, Trash2 } from "lucide-react";
+import {
+  computeCartLineBreakdown,
+  type CustomerCartItem,
+} from "../../stores/cartStore";
 import { formatINR } from "../../lib/money";
 import { StitchDishThumb } from "./StitchDishThumb";
 import { StitchQuantityStepper } from "./StitchQuantityStepper";
@@ -20,6 +23,7 @@ export function StitchCartItemCard({
   onDecrement,
   onRemove,
 }: StitchCartItemCardProps) {
+  const breakdown = computeCartLineBreakdown(item);
   const formattedAddons = (item.addons ?? []).map((addon) =>
     item.quantity > 1 ? `+ ${item.quantity}× ${addon}` : `+ ${addon}`,
   );
@@ -50,6 +54,24 @@ export function StitchCartItemCard({
             <p className="mt-0.5 truncate text-[11px] text-[var(--urqr-text-muted)]">
               {metaParts.join(" · ")}
             </p>
+            {item.promoBadge && breakdown.promoDiscountTotalPaise > 0 ? (
+              <p className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-[#FDF1E4] px-2 py-0.5 text-[10px] font-bold text-[#87451F]">
+                <Sparkles className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {item.promoBadge} · Save {formatINR(breakdown.promoDiscountTotalPaise)}
+                </span>
+              </p>
+            ) : null}
+            {breakdown.regularUnits > 0 && item.maxPromoQtyPerOrder ? (
+              <p className="mt-0.5 text-[10.5px] font-medium text-[#7A5B40]">
+                Offer applied on {breakdown.promoUnits} · regular price on {breakdown.regularUnits}
+              </p>
+            ) : null}
+            {item.comboSummaryLabels && item.comboSummaryLabels.length > 0 ? (
+              <p className="mt-0.5 break-words text-[11px] font-medium text-[var(--urqr-text-secondary)]">
+                Combo: {item.comboSummaryLabels.join(" · ")}
+              </p>
+            ) : null}
             {formattedAddons.length > 0 ? (
               <p className="mt-0.5 break-words text-[11px] font-medium text-[var(--urqr-text-secondary)]">
                 Add-ons: {formattedAddons.join(", ")}
@@ -75,9 +97,14 @@ export function StitchCartItemCard({
         </div>
 
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-          <span className="inline-flex max-w-full shrink-0 items-center whitespace-nowrap rounded-[6px] border border-[var(--urqr-success-border)]/70 bg-[var(--urqr-success-bg)]/55 px-2 py-0.5 font-[var(--urqr-font-mono)] text-[13px] font-bold tabular-nums text-[var(--urqr-primary-active)]">
-            {formatINR(item.unitPricePaise * item.quantity)}
-          </span>
+          <div className="inline-flex max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[6px] border border-[var(--urqr-success-border)]/70 bg-[var(--urqr-success-bg)]/55 px-2 py-0.5 font-[var(--urqr-font-mono)] text-[13px] font-bold tabular-nums text-[var(--urqr-primary-active)]">
+            <span>{formatINR(breakdown.netBeforeCouponPaise)}</span>
+            {breakdown.promoDiscountTotalPaise > 0 ? (
+              <span className="text-[11px] font-normal line-through opacity-65">
+                {formatINR(breakdown.grossPaise)}
+              </span>
+            ) : null}
+          </div>
 
           <StitchQuantityStepper
             variant="cart-box"

@@ -163,6 +163,10 @@ async function fetchCatalog(
       sgstRate: toOptionalNumber(item.sgstRate),
       vatRate: toOptionalNumber(item.vatRate),
       discountPercent: toOptionalNumber(item.discountPercent),
+      promo:
+        item.promo && typeof item.promo === "object"
+          ? (item.promo as Dish["promo"])
+          : null,
       addons: Array.isArray(item.addons)
         ? item.addons
             .filter(
