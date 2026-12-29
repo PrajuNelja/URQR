@@ -4,6 +4,7 @@ import { useAuthStore } from "../../../lib/authStore";
 import { useMenuCategorySyncStore } from "../../../lib/menuCategorySyncStore";
 import { CheckoutError } from "../Components/Billing/checkoutErrors";
 import {
+  useEffect,
   useState,
   useMemo,
   useCallback,
@@ -12,6 +13,7 @@ import {
 } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
 import { LIVE_CHAIRS_KEY } from "../../../lib/chairsApi";
+import { getHotelPromos, type CouponRule } from "../../../lib/hotelSettingsApi";
 import { WAITER_LIVE_TABLES_KEY } from "../../Waiter/waiterApi";
 import {
   expandOrderItemsWithAddonCounts,
@@ -118,6 +120,49 @@ export const useBilling = () => {
   const [selectedAddonCountsByDishId, setSelectedAddonCountsByDishId] = useState<
     Record<string, Record<string, number>>
   >({});
+  const [comboSelectionsByDishId, setComboSelectionsByDishId] = useState<
+    Record<string, Record<string, string>>
+  >({});
+  const [appliedCouponCode, setAppliedCouponCode] = useState<string>("");
+  const [availableCoupons, setAvailableCoupons] = useState<CouponRule[]>([]);
+
+  useEffect(() => {
+    if (!tenantId || !token) {
+      setAvailableCoupons([]);
+      return;
+    }
+    let cancelled = false;
+    void getHotelPromos()
+      .then((res) => {
+        if (!cancelled) {
+          setAvailableCoupons(
+            res.combosHappyHourEnabled ? res.promoRules.coupons.filter((c) => c.active) : [],
+          );
+        }
+      })
+      .catch(() => {
+        // Ignore if endpoint unsupported or offline
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, token]);
+
+  const setDishComboSelections = useCallback(
+    (dishId: string | number, selections?: Record<string, string>) => {
+      const key = String(dishId);
+      setComboSelectionsByDishId((prev) => {
+        if (!selections || Object.keys(selections).length === 0) {
+          if (!(key in prev)) return prev;
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        }
+        return { ...prev, [key]: selections };
+      });
+    },
+    [],
+  );
 
   const setDishNote = useCallback((dishId: string | number, note: string) => {
     const key = String(dishId);
@@ -521,6 +566,8 @@ export const useBilling = () => {
     setCart({});
     setSelectedAddonIdsByDishId({});
     setSelectedAddonCountsByDishId({});
+    setComboSelectionsByDishId({});
+    setAppliedCouponCode("");
     setNotesByDishId({});
 
     setCashCollected("");
@@ -582,6 +629,8 @@ export const useBilling = () => {
     setCart({});
     setSelectedAddonIdsByDishId({});
     setSelectedAddonCountsByDishId({});
+    setComboSelectionsByDishId({});
+    setAppliedCouponCode("");
     setNotesByDishId({});
 
     setCashCollected("");
@@ -672,12 +721,16 @@ export const useBilling = () => {
             return count > 0 ? [{ ...addon, count }] : [];
           });
 
+          const comboSelections = comboSelectionsByDishId[id];
           return {
             dish,
 
             quantity: qty,
             notes: notesByDishId[id] ?? "",
             ...(selectedAddons.length > 0 ? { selectedAddons } : {}),
+            ...(comboSelections && Object.keys(comboSelections).length > 0
+              ? { comboSelections }
+              : {}),
           };
         })
         .filter(
@@ -690,11 +743,109 @@ export const useBilling = () => {
         dish.cgstRate !== undefined ||
         dish.sgstRate !== undefined ||
         dish.vatRate !== undefined ||
-        dish.discountPercent !== undefined
+        dish.discountPercent !== undefined ||
+        dish.promo != null
     );
 
     if (hasItemTaxMetadata) {
       let subtotalPaise = 0;
+      const evaluatedLines: Array<{
+        dish: Dish;
+        grossPaise: number;
+        netBeforeCouponPaise: number;
+        couponEligibleBasePaise: number;
+      }> = [];
+
+      for (const { dish, quantity, selectedAddons } of items) {
+        const promo = dish.promo;
+        const addonTotalDelta = (selectedAddons ?? []).reduce(
+          (sum, addon) => sum + addon.priceDelta * (addon.count ?? quantity),
+          0,
+        );
+        const comboSelections = comboSelectionsByDishId[String(dish.id)];
+        const comboUpgradePaisePerUnit = promo?.isCombo
+          ? (promo.comboChoiceGroups ?? []).reduce((sum, grp) => {
+              const pickedId = comboSelections?.[grp.id];
+              const opt =
+                grp.options.find((o) => o.menuItemId === pickedId) ??
+                grp.options.find((o) => o.available) ??
+                grp.options[0];
+              return sum + Math.max(0, opt?.priceDeltaPaise ?? 0);
+            }, 0)
+          : 0;
+
+        const baseRupees = promo ? promo.basePricePaise / 100 : dish.price;
+        const baseGrossPaise = Math.round(baseRupees * quantity * 100);
+        const extraGrossPaise =
+          Math.round(addonTotalDelta * 100) + comboUpgradePaisePerUnit * quantity;
+        const grossPaise = baseGrossPaise + extraGrossPaise;
+
+        let discountPaise = 0;
+        if (promo?.promoApplied) {
+          const promoUnits =
+            promo.maxPromoQtyPerOrder != null
+              ? Math.min(quantity, Math.max(1, promo.maxPromoQtyPerOrder))
+              : quantity;
+          discountPaise = Math.min(
+            baseGrossPaise,
+            Math.max(0, promo.promoSavingsPaise) * promoUnits,
+          );
+        } else if (!promo) {
+          discountPaise = Math.round((grossPaise * (dish.discountPercent ?? 0)) / 100);
+        }
+
+        const netBeforeCouponPaise = Math.max(0, grossPaise - discountPaise);
+        const couponEligible =
+          promo?.promoSource !== "COMBO" && promo?.promoSource !== "HAPPY_HOUR";
+        const couponEligibleBasePaise = couponEligible
+          ? Math.max(0, baseGrossPaise - discountPaise)
+          : 0;
+
+        subtotalPaise += grossPaise;
+        evaluatedLines.push({
+          dish,
+          grossPaise,
+          netBeforeCouponPaise,
+          couponEligibleBasePaise,
+        });
+      }
+
+      const netPostPromoSum = evaluatedLines.reduce(
+        (sum, l) => sum + l.netBeforeCouponPaise,
+        0,
+      );
+      const eligibleBaseSum = evaluatedLines.reduce(
+        (sum, l) => sum + l.couponEligibleBasePaise,
+        0,
+      );
+      const trimmedCoupon = appliedCouponCode.trim().toUpperCase();
+      const matchedCoupon = trimmedCoupon
+        ? availableCoupons.find((c) => c.code.toUpperCase() === trimmedCoupon)
+        : undefined;
+      let couponDiscountTotalPaise = 0;
+      if (
+        matchedCoupon &&
+        netPostPromoSum >= Math.round(matchedCoupon.minSpendAmount * 100) &&
+        eligibleBaseSum > 0
+      ) {
+        const rawCouponPaise =
+          matchedCoupon.discountType === "PERCENT"
+            ? Math.round((eligibleBaseSum * matchedCoupon.discountValue) / 100)
+            : Math.round(matchedCoupon.discountValue * 100);
+        const capped =
+          matchedCoupon.maxDiscountAmount != null && matchedCoupon.maxDiscountAmount > 0
+            ? Math.min(rawCouponPaise, Math.round(matchedCoupon.maxDiscountAmount * 100))
+            : rawCouponPaise;
+        couponDiscountTotalPaise = Math.max(0, Math.min(capped, eligibleBaseSum));
+      }
+
+      const eligibleIdx = evaluatedLines
+        .map((l, i) => (l.couponEligibleBasePaise > 0 ? i : -1))
+        .filter((i) => i >= 0);
+      const lastEligibleIdx =
+        eligibleIdx.length > 0 ? eligibleIdx[eligibleIdx.length - 1] : -1;
+      let distributedCoupon = 0;
+
       let taxableTotalPaise = 0;
       let cgstTotalPaise = 0;
       let sgstTotalPaise = 0;
@@ -702,35 +853,37 @@ export const useBilling = () => {
       let taxPaise = 0;
       let totalPaise = 0;
 
-      for (const { dish, quantity, selectedAddons } of items) {
-        const addonTotalDelta = (selectedAddons ?? []).reduce(
-          (sum, addon) => sum + addon.priceDelta * (addon.count ?? quantity),
-          0,
-        );
-        // Mirror backend OrderCalculationEngine: round each line component HALF_UP to 2 decimals.
-        const grossPaise = Math.round((dish.price * quantity + addonTotalDelta) * 100);
-        const discountPaise = Math.round(
-          (grossPaise * (dish.discountPercent ?? 0)) / 100
-        );
-        const taxablePaise = grossPaise - discountPaise;
+      evaluatedLines.forEach((line, idx) => {
+        let couponShare = 0;
+        if (couponDiscountTotalPaise > 0 && line.couponEligibleBasePaise > 0) {
+          couponShare =
+            idx === lastEligibleIdx
+              ? Math.max(0, couponDiscountTotalPaise - distributedCoupon)
+              : Math.round(
+                  (couponDiscountTotalPaise * line.couponEligibleBasePaise) /
+                    eligibleBaseSum,
+                );
+          couponShare = Math.min(line.couponEligibleBasePaise, couponShare);
+          distributedCoupon += couponShare;
+        }
+        const taxablePaise = Math.max(0, line.netBeforeCouponPaise - couponShare);
         const cgstPaise = Math.round(
-          (taxablePaise * (dish.cgstRate ?? 0)) / 100
+          (taxablePaise * (line.dish.cgstRate ?? 0)) / 100
         );
         const sgstPaise = Math.round(
-          (taxablePaise * (dish.sgstRate ?? 0)) / 100
+          (taxablePaise * (line.dish.sgstRate ?? 0)) / 100
         );
         const vatPaise = Math.round(
-          (taxablePaise * (dish.vatRate ?? 0)) / 100
+          (taxablePaise * (line.dish.vatRate ?? 0)) / 100
         );
 
-        subtotalPaise += grossPaise;
         taxableTotalPaise += taxablePaise;
         cgstTotalPaise += cgstPaise;
         sgstTotalPaise += sgstPaise;
         vatTotalPaise += vatPaise;
         taxPaise += cgstPaise + sgstPaise + vatPaise;
         totalPaise += taxablePaise + cgstPaise + sgstPaise + vatPaise;
-      }
+      });
 
       return {
         items,
@@ -784,7 +937,7 @@ export const useBilling = () => {
       tax,
       total,
     };
-  }, [cart, dishes, notesByDishId, selectedAddonCountsByDishId, selectedAddonIdsByDishId]);
+  }, [cart, dishes, notesByDishId, selectedAddonCountsByDishId, selectedAddonIdsByDishId, comboSelectionsByDishId, appliedCouponCode, availableCoupons]);
 
   // ==========================================
   // CHANGE DUE CALCULATION
@@ -918,8 +1071,18 @@ export const useBilling = () => {
         items: totals.items.flatMap(({ dish, quantity, notes }) => {
           const id = String(dish.id);
           const explicitCounts = selectedAddonCountsByDishId[id];
+          const comboSelections = comboSelectionsByDishId[id];
+          const expectedUnitPricePaise = dish.promo?.effectiveUnitPricePaise;
           if (explicitCounts && Object.keys(explicitCounts).length > 0) {
-            return expandOrderItemsWithAddonCounts(id, quantity, explicitCounts, notes);
+            return expandOrderItemsWithAddonCounts(id, quantity, explicitCounts, notes).map(
+              (line) => ({
+                ...line,
+                ...(comboSelections && Object.keys(comboSelections).length > 0
+                  ? { comboSelections }
+                  : {}),
+                ...(expectedUnitPricePaise !== undefined ? { expectedUnitPricePaise } : {}),
+              }),
+            );
           }
           const addonIds = selectedAddonIdsByDishId[id];
           const cleanNote = notes?.trim();
@@ -928,10 +1091,15 @@ export const useBilling = () => {
               menuItemId: id,
               quantity,
               ...(addonIds && addonIds.length > 0 ? { addonIds } : {}),
+              ...(comboSelections && Object.keys(comboSelections).length > 0
+                ? { comboSelections }
+                : {}),
+              ...(expectedUnitPricePaise !== undefined ? { expectedUnitPricePaise } : {}),
               ...(cleanNote ? { notes: cleanNote } : {}),
             },
           ];
         }),
+        ...(appliedCouponCode.trim() ? { couponCode: appliedCouponCode.trim().toUpperCase() } : {}),
 
         payments: [
           {
@@ -1225,6 +1393,8 @@ export const useBilling = () => {
       printConfirmedReceipt,
       selectedAddonCountsByDishId,
       selectedAddonIdsByDishId,
+      comboSelectionsByDishId,
+      appliedCouponCode,
       tenantId,
       storeId,
       token,
@@ -1256,6 +1426,10 @@ export const useBilling = () => {
     selectedAddonIdsByDishId,
     selectedAddonCountsByDishId,
     setDishAddons,
+    comboSelectionsByDishId,
+    setDishComboSelections,
+    appliedCouponCode,
+    setAppliedCouponCode,
     notesByDishId,
     setDishNote,
 

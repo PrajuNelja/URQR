@@ -71,6 +71,10 @@ export default function Billing() {
     selectedAddonIdsByDishId,
     selectedAddonCountsByDishId = {},
     setDishAddons,
+    comboSelectionsByDishId = {},
+    setDishComboSelections,
+    appliedCouponCode = "",
+    setAppliedCouponCode,
     notesByDishId,
     setDishNote,
 
@@ -437,8 +441,18 @@ export default function Billing() {
             items: totals.items.flatMap(({ dish, quantity, notes }) => {
               const id = String(dish.id);
               const explicitCounts = selectedAddonCountsByDishId[id];
+              const comboSelections = comboSelectionsByDishId[id];
+              const expectedUnitPricePaise = dish.promo?.effectiveUnitPricePaise;
               if (explicitCounts && Object.keys(explicitCounts).length > 0) {
-                return expandOrderItemsWithAddonCounts(id, quantity, explicitCounts, notes);
+                return expandOrderItemsWithAddonCounts(id, quantity, explicitCounts, notes).map(
+                  (line) => ({
+                    ...line,
+                    ...(comboSelections && Object.keys(comboSelections).length > 0
+                      ? { comboSelections }
+                      : {}),
+                    ...(expectedUnitPricePaise !== undefined ? { expectedUnitPricePaise } : {}),
+                  }),
+                );
               }
               const addonIds = selectedAddonIdsByDishId[id];
               const cleanNote = notes?.trim();
@@ -447,10 +461,17 @@ export default function Billing() {
                   menuItemId: id,
                   quantity,
                   ...(addonIds && addonIds.length > 0 ? { addonIds } : {}),
+                  ...(comboSelections && Object.keys(comboSelections).length > 0
+                    ? { comboSelections }
+                    : {}),
+                  ...(expectedUnitPricePaise !== undefined ? { expectedUnitPricePaise } : {}),
                   ...(cleanNote ? { notes: cleanNote } : {}),
                 },
               ];
             }),
+            ...(appliedCouponCode.trim()
+              ? { couponCode: appliedCouponCode.trim().toUpperCase() }
+              : {}),
             payments: [],
           },
           {
@@ -466,11 +487,14 @@ export default function Billing() {
           `Order #${result.orderNumber} sent to Kitchen for ${placedChair}. Payment enables after served.`,
         );
       } catch (err) {
-        notification.error(
+        const errMsg =
           err instanceof Error
             ? err.message
-            : "Failed to send Dine-In order to kitchen.",
-        );
+            : "Failed to send Dine-In order to kitchen.";
+        if (errMsg.includes("Offer price updated") || errMsg.includes("PRICE_CHANGED")) {
+          void refreshCatalog();
+        }
+        notification.error(errMsg);
       } finally {
         setDineInSubmitting(false);
       }
@@ -840,10 +864,19 @@ export default function Billing() {
                   const targetDish = filteredDishes.find(
                     (d) => String(d.id) === String(dishId),
                   );
+                  if (targetDish?.promo?.orderable === false) {
+                    notification.warning(
+                      targetDish.promo.unavailableReason ??
+                        targetDish.promo.scheduleLabel ??
+                        `${targetDish.name} is currently unavailable.`,
+                    );
+                    return;
+                  }
                   const hasAvailableAddons = (targetDish?.addons ?? []).some(
                     (a) => a.available !== false,
                   );
-                  if (targetDish && hasAvailableAddons) {
+                  const isCombo = Boolean(targetDish?.promo?.isCombo);
+                  if (targetDish && (hasAvailableAddons || isCombo)) {
                     setAddonModalDish(targetDish);
                     return;
                   }
@@ -1020,6 +1053,38 @@ export default function Billing() {
             </div>
 
             {/* GRAND TOTAL */}
+
+            {totals.subtotal > (totals.taxable ?? totals.subtotal) && (
+              <div className="flex items-center justify-between gap-3 text-[12px] font-semibold text-[#2A7B46]">
+                <span>Offer Savings</span>
+                <span className="font-mono tabular-nums">
+                  −{formatINR(Math.round((totals.subtotal - (totals.taxable ?? totals.subtotal)) * 100))}
+                </span>
+              </div>
+            )}
+
+            {hasItems && (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  maxLength={24}
+                  value={appliedCouponCode}
+                  onChange={(e) => setAppliedCouponCode(e.target.value.toUpperCase())}
+                  placeholder="Promo coupon code"
+                  aria-label="Promo coupon code"
+                  className="h-[30px] flex-1 rounded-lg border border-border bg-surface px-2.5 text-[11.5px] font-mono uppercase text-text placeholder:normal-case placeholder:text-text-secondary"
+                />
+                {appliedCouponCode && (
+                  <button
+                    type="button"
+                    onClick={() => setAppliedCouponCode("")}
+                    className="h-[30px] px-2.5 rounded-lg border border-border text-[11px] font-semibold text-text-secondary hover:text-text cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="flex items-center justify-between gap-3 py-0.5">
               <span className="text-[14px] font-medium text-[#5E5042] dark:text-[#C8B9A6]">
@@ -1355,6 +1420,7 @@ export default function Billing() {
         isOpen={addonModalDish !== null}
         itemName={addonModalDish?.name ?? ""}
         basePrice={addonModalDish?.price ?? 0}
+        promo={addonModalDish?.promo}
         imageUrl={addonModalDish?.imageUrl}
         isVeg={
           addonModalDish
@@ -1383,6 +1449,11 @@ export default function Billing() {
             ? selectedAddonCountsByDishId[String(addonModalDish.id)]
             : undefined
         }
+        initialComboSelections={
+          addonModalDish
+            ? comboSelectionsByDishId[String(addonModalDish.id)]
+            : undefined
+        }
         initialNote={
           addonModalDish ? notesByDishId[String(addonModalDish.id)] ?? "" : ""
         }
@@ -1391,7 +1462,7 @@ export default function Billing() {
         }
         onClose={() => setAddonModalDish(null)}
         onConfirm={() => {}}
-        onConfirmSelection={({ quantity, addonCounts, addonIds, note }) => {
+        onConfirmSelection={({ quantity, addonCounts, addonIds, comboSelections, note }) => {
           if (!addonModalDish) return;
           const currentQty = cart[addonModalDish.id] ?? 0;
           if (currentQty === 0) {
@@ -1403,6 +1474,7 @@ export default function Billing() {
             updateQuantity(addonModalDish.id, quantity - currentQty);
           }
           setDishAddons(addonModalDish.id, addonIds, addonCounts);
+          setDishComboSelections(addonModalDish.id, comboSelections);
           setDishNote(addonModalDish.id, note ?? "");
           setActiveCartDishId(addonModalDish.id);
           setAddonModalDish(null);

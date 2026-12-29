@@ -162,7 +162,7 @@ export function BillingCart({
 
           /* REUSABLE CART ITEM ROWS */
 
-          items.map(({ dish, quantity, notes, selectedAddons }) => {
+          items.map(({ dish, quantity, notes, selectedAddons, comboSelections }) => {
             const fullUnitAddonDelta = (selectedAddons ?? []).reduce(
               (sum, addon) =>
                 addon.count === undefined || addon.count >= quantity
@@ -170,6 +170,19 @@ export function BillingCart({
                   : sum,
               0,
             );
+            const comboUpgradePaise = dish.promo?.isCombo
+              ? (dish.promo.comboChoiceGroups ?? []).reduce((sum, grp) => {
+                  const picked = comboSelections?.[grp.id];
+                  const opt =
+                    grp.options.find((o) => o.menuItemId === picked) ??
+                    grp.options.find((o) => o.available) ??
+                    grp.options[0];
+                  return sum + Math.max(0, opt?.priceDeltaPaise ?? 0);
+                }, 0)
+              : 0;
+            const effectiveBasePaise = dish.promo?.promoApplied
+              ? dish.promo.effectiveUnitPricePaise
+              : Math.round(dish.price * 100);
             return (
               <CartItemRow
                 key={dish.id}
@@ -177,7 +190,9 @@ export function BillingCart({
                 productName={dish.name}
 
                 unitPricePaise={
-                  Math.round((dish.price + fullUnitAddonDelta) * 100)
+                  effectiveBasePaise +
+                  comboUpgradePaise +
+                  Math.round(fullUnitAddonDelta * 100)
                 }
 
                 quantity={quantity}
