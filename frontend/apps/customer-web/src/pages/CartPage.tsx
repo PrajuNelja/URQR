@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   ShoppingBag,
@@ -18,10 +19,15 @@ import {
   fetchPublicMenu,
   isCustomerApiError,
 } from "../lib/customerApi";
+import { formatINR } from "../lib/money";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useActiveTableOrders } from "../lib/useActiveTableOrders";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
-import { computeCartTotals, useCartStore } from "../stores/cartStore";
+import {
+  computeCartLineBreakdown,
+  computeCartTotals,
+  useCartStore,
+} from "../stores/cartStore";
 import {
   CHAIR_ROUTE_SENTINEL,
   formatCustomerSeatLabel,
@@ -40,16 +46,22 @@ export function CartPage() {
   const setActiveOrder = useSessionStore((state) => state.setActiveOrder);
 
   const items = useCartStore((state) => state.items);
+  const appliedCoupon = useCartStore((state) => state.appliedCoupon);
   const customerName = useCartStore((state) => state.customerName);
   const incrementItem = useCartStore((state) => state.incrementItem);
   const decrementItem = useCartStore((state) => state.decrementItem);
   const removeItem = useCartStore((state) => state.removeItem);
   const setCustomerDetails = useCartStore((state) => state.setCustomerDetails);
-  const syncMenuItemImages = useCartStore((state) => state.syncMenuItemImages);
+  const syncMenuItemPrices = useCartStore((state) => state.syncMenuItemPrices);
+  const acceptMenuItemPrices = useCartStore(
+    (state) => state.acceptMenuItemPrices,
+  );
+  const setAppliedCoupon = useCartStore((state) => state.setAppliedCoupon);
   const toOrderPayload = useCartStore((state) => state.toOrderPayload);
   const clearCart = useCartStore((state) => state.clearCart);
+  const [priceUpdatedNotice, setPriceUpdatedNotice] = useState(false);
 
-  const { data: menu } = useQuery({
+  const { data: menu, refetch: refetchMenu } = useQuery({
     queryKey: customerQueryKeys.menu(hotelCode, tableCode, qrToken),
     queryFn: ({ signal }) =>
       fetchPublicMenu(hotelCode, tableCode, {
@@ -63,8 +75,11 @@ export function CartPage() {
   });
 
   useEffect(() => {
-    if (menu) syncMenuItemImages(menu.items);
-  }, [menu, syncMenuItemImages]);
+    if (menu) {
+      const adjusted = syncMenuItemPrices(menu.items);
+      if (adjusted) setPriceUpdatedNotice(true);
+    }
+  }, [menu, syncMenuItemPrices]);
 
   useEffect(() => {
     if (sessionCustomerName === null) {
@@ -76,7 +91,62 @@ export function CartPage() {
     }
   }, [customerName, sessionCustomerName, setCustomerDetails]);
 
-  const totals = useMemo(() => computeCartTotals(items), [items]);
+  const totals = useMemo(
+    () => computeCartTotals(items, appliedCoupon),
+    [items, appliedCoupon],
+  );
+
+  const handleApplyCoupon = (rawCode: string): string | null => {
+    const code = rawCode.trim().toUpperCase();
+    if (!code) return "Enter a promo code first.";
+    const available = menu?.coupons ?? [];
+    const matched = available.find((c) => c.code.toUpperCase() === code);
+    if (!matched) {
+      return `Coupon "${code}" is invalid or inactive.`;
+    }
+    const preCouponTotals = computeCartTotals(items, null);
+    if (preCouponTotals.subtotalPaise < matched.minSpendPaise) {
+      return `Minimum post-offer bill of ${formatINR(matched.minSpendPaise)} required for ${matched.code}.`;
+    }
+    const eligibleBase = items.reduce(
+      (sum, entry) => sum + computeCartLineBreakdown(entry).couponEligibleBasePaise,
+      0,
+    );
+    if (eligibleBase <= 0) {
+      return `Coupon ${matched.code} cannot stack with Combo or Happy Hour items.`;
+    }
+    setAppliedCoupon(matched);
+    return null;
+  };
+  const estimatedWaitLabel = useMemo(() => {
+    if (!menu || menu.liveEtaEnabled === false || items.length === 0) return null;
+    const byId = new Map(menu.items.map((entry) => [entry.id, entry]));
+    let maxMin = 0;
+    let maxMax = 0;
+    for (const cartItem of items) {
+      const menuItem = byId.get(cartItem.menuItemId);
+      if (!menuItem || menuItem.etaMinMinutes == null || menuItem.etaMaxMinutes == null) {
+        continue;
+      }
+      const qtyExtra =
+        cartItem.quantity > 1
+          ? Math.max(
+              0,
+              Math.round(
+                (menuItem.prepTimeMinutes ?? menuItem.etaMinMinutes) *
+                  (Math.min(2, 1 + 0.22 * Math.sqrt(cartItem.quantity - 1)) - 1),
+              ),
+            )
+          : 0;
+      const itemMin = menuItem.etaMinMinutes + qtyExtra;
+      const itemMax = menuItem.etaMaxMinutes + qtyExtra;
+      if (itemMax > maxMax) {
+        maxMin = itemMin;
+        maxMax = itemMax;
+      }
+    }
+    return maxMax > 0 ? `~${maxMin}–${maxMax} min` : null;
+  }, [items, menu]);
   const { activeOrders: activeTableOrders } = useActiveTableOrders(
     hotelCode,
     tableCode,
@@ -260,6 +330,23 @@ export function CartPage() {
               tabIndex={-1}
               className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-y-contain px-3.5 pb-5 pt-3"
             >
+              {/* Live Offer Refresh Notice (Scenario 3.24) */}
+              {priceUpdatedNotice ? (
+                <div
+                  role="status"
+                  className="flex items-center justify-between gap-2 rounded-[12px] border border-[#E7D4BA] bg-[#FDF5E8] px-3 py-2 text-[11.5px] font-semibold text-[#87451F]"
+                >
+                  <span>Menu offers updated — cart prices reflect latest offer rates.</span>
+                  <button
+                    type="button"
+                    onClick={() => setPriceUpdatedNotice(false)}
+                    className="shrink-0 cursor-pointer underline"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              ) : null}
+
               {/* Cart Items Section */}
               <ul className="flex flex-col gap-2.5" aria-label="Cart items">
                 {items.map((item) => (
@@ -276,26 +363,90 @@ export function CartPage() {
               {/* Dedicated Stitch Bill Summary Card */}
               <StitchCartSummaryCard
                 subtotalPaise={totals.subtotalPaise}
+                grossSubtotalPaise={totals.grossSubtotalPaise}
+                promoDiscountPaise={totals.promoDiscountPaise}
+                couponDiscountPaise={totals.couponDiscountPaise}
+                appliedCoupon={appliedCoupon}
+                availableCoupons={menu?.coupons ?? []}
+                couponEnabled={menu?.combosHappyHourEnabled ?? false}
+                onApplyCoupon={handleApplyCoupon}
+                onRemoveCoupon={() => setAppliedCoupon(null)}
                 cgstPaise={totals.cgstPaise}
                 sgstPaise={totals.sgstPaise}
                 taxPaise={totals.taxPaise}
                 totalPaise={totals.totalPaise}
                 previousOrdersTotalPaise={previousOrdersTotalPaise}
                 previousOrderCount={activeTableOrders.length}
+                estimatedWaitLabel={estimatedWaitLabel}
               />
 
               {placeOrderMutation.isError ? (
-                <ErrorRecoveryState
-                  testId="place-order-error"
-                  title="Order could not be placed"
-                  message={
-                    isCustomerApiError(placeOrderMutation.error)
-                      ? placeOrderMutation.error.message
-                      : "Something went wrong while submitting your order."
-                  }
-                  isOffline={!isOnline}
-                  onRetry={triggerPlaceOrder}
-                />
+                isCustomerApiError(placeOrderMutation.error) &&
+                placeOrderMutation.error.serverCode === "PRICE_CHANGED" ? (
+                  <section
+                    data-testid="price-changed-dialog"
+                    className="flex flex-col gap-2.5 rounded-[16px] border border-[#E7C29E] bg-[#FFF8EB] p-3.5"
+                  >
+                    <div className="flex items-start gap-2 text-[#87451F]">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-[13px] font-bold">
+                          Offer Price Updated
+                        </h3>
+                        <p className="mt-0.5 text-[12px] text-[#5C4430]">
+                          {placeOrderMutation.error.message}
+                        </p>
+                      </div>
+                    </div>
+                    {(placeOrderMutation.error.priceChanges ?? []).length > 0 ? (
+                      <ul className="flex flex-col gap-1 rounded-[10px] border border-[#EED9BF] bg-white px-2.5 py-2 text-[11.5px]">
+                        {(placeOrderMutation.error.priceChanges ?? []).map((chg) => (
+                          <li
+                            key={chg.menuItemId}
+                            className="flex items-center justify-between gap-2"
+                          >
+                            <span className="truncate font-semibold text-[#30251D]">
+                              {chg.name}
+                            </span>
+                            <span className="shrink-0 font-[var(--urqr-font-mono)] text-[#87451F]">
+                              <span className="mr-1.5 text-[#9A8C80] line-through">
+                                {formatINR(chg.expectedUnitPricePaise)}
+                              </span>
+                              {formatINR(chg.currentUnitPricePaise)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void refetchMenu().then((res) => {
+                          if (res.data) {
+                            acceptMenuItemPrices(res.data.items);
+                          }
+                          idempotencyStateRef.current = null;
+                          triggerPlaceOrder();
+                        });
+                      }}
+                      className="urqr-focus w-full cursor-pointer rounded-full bg-[#87451F] px-4 py-2 text-[12.5px] font-bold text-white hover:bg-[#6E3616]"
+                    >
+                      Accept Updated Price &amp; Retry
+                    </button>
+                  </section>
+                ) : (
+                  <ErrorRecoveryState
+                    testId="place-order-error"
+                    title="Order could not be placed"
+                    message={
+                      isCustomerApiError(placeOrderMutation.error)
+                        ? placeOrderMutation.error.message
+                        : "Something went wrong while submitting your order."
+                    }
+                    isOffline={!isOnline}
+                    onRetry={triggerPlaceOrder}
+                  />
+                )
               ) : null}
             </main>
 
