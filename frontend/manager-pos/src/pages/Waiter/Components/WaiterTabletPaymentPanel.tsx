@@ -48,6 +48,7 @@ export interface WaiterTabletPaymentPanelProps {
   paymentPaidTotal?: number;
   hasOutstandingOrders: boolean;
   isCustomerCashRequested?: boolean;
+  isSplitCashRequested?: boolean;
   customerRequestedMode?: CustomerBillSettlementMode | null;
   paymentMode: PaymentSettlementMode;
   onPaymentModeChange: (mode: PaymentSettlementMode) => void;
@@ -80,6 +81,7 @@ export function WaiterTabletPaymentPanel({
   paymentPaidTotal = 0,
   hasOutstandingOrders,
   isCustomerCashRequested = false,
+  isSplitCashRequested = false,
   customerRequestedMode = null,
   paymentMode,
   onPaymentModeChange,
@@ -100,7 +102,9 @@ export function WaiterTabletPaymentPanel({
 }: WaiterTabletPaymentPanelProps) {
   const resolvedRequestedMode: CustomerBillSettlementMode | null =
     customerRequestedMode ?? null;
-  const [activeTab, setActiveTab] = useState<"collect" | "split">("collect");
+  const [activeTab, setActiveTab] = useState<"collect" | "split">(
+    isSplitCashRequested || paymentPaidTotal > 0 ? "split" : "collect",
+  );
   const effectiveChairCode =
     chairCodeForSplit?.trim() ||
     (!/^#?ORD-/i.test(tableCode.trim()) ? tableCode.trim() : "");

@@ -358,7 +358,7 @@ export function WaiterTabletRightDrawer({
                           >
                             {displayChairCode}
                           </span>
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] text-[11px] font-mono font-bold text-[#2B1F17] dark:text-[#F5EEE0] whitespace-nowrap truncate max-w-full min-w-0">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#FAF3E6] dark:bg-[#2E241C] border border-[#E6DEC8] dark:border-[#43352A] text-[11px] font-mono font-bold text-[#2B1F17] dark:text-[#F5EEE0] break-all whitespace-normal">
                             {matchedTable?.orderNumber
                               ? `#${matchedTable.orderNumber}`
                               : `ID-${call.id.slice(0, 8)}`}
