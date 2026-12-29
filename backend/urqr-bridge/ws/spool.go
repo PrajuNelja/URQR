@@ -26,10 +26,17 @@ type DurablePrintSpool struct {
 }
 
 type SpoolJob struct {
-	ID        string    `json:"id"`
-	OrderID   string    `json:"orderId,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
-	Data      []byte    `json:"data"`
+	RouteState       string    `json:"routeState,omitempty"`
+	RouteFingerprint string    `json:"routeFingerprint,omitempty"`
+	RouteStationID   string    `json:"routeStationId,omitempty"`
+	TenantID         string    `json:"tenantId,omitempty"`
+	PrintJobID       string    `json:"printJobId,omitempty"`
+	PrinterID        string    `json:"printerId,omitempty"`
+	DocumentType     string    `json:"documentType,omitempty"`
+	ID               string    `json:"id"`
+	OrderID          string    `json:"orderId,omitempty"`
+	CreatedAt        time.Time `json:"createdAt"`
+	Data             []byte    `json:"data"`
 }
 
 func NewDurablePrintSpool(dir string) (*DurablePrintSpool, error) {
@@ -48,21 +55,79 @@ func NewDurablePrintSpool(dir string) (*DurablePrintSpool, error) {
 // Enqueue is idempotent while a job is pending: a client retry for the same order
 // reuses the existing durable spool entry instead of creating another receipt.
 func (s *DurablePrintSpool) Enqueue(orderID string, data []byte) (SpoolJob, error) {
-	if len(data) == 0 || len(data) > maxPrintJobBytes {
-		return SpoolJob{}, fmt.Errorf("print job must be between 1 byte and %d KiB", maxPrintJobBytes/1024)
-	}
 	key := strings.TrimSpace(orderID)
 	if key == "" {
 		contentDigest := sha256.Sum256(data)
 		key = "anonymous-" + hex.EncodeToString(contentDigest[:])
 	}
+
+	return s.enqueueJob(key, SpoolJob{
+		OrderID: orderID,
+		Data:    data,
+	})
+}
+
+// EnqueueRouted stores a distinct logical print job and its intended destination.
+func (s *DurablePrintSpool) EnqueueRouted(
+	tenantID, orderID, printJobID, printerID, documentType string,
+	data []byte,
+) (SpoolJob, error) {
+	tenantID = strings.TrimSpace(tenantID)
+	orderID = strings.TrimSpace(orderID)
+	printJobID = strings.TrimSpace(printJobID)
+	printerID = strings.TrimSpace(printerID)
+	documentType = strings.ToLower(strings.TrimSpace(documentType))
+
+	if tenantID == "" || orderID == "" || printJobID == "" || printerID == "" {
+		return SpoolJob{}, errors.New("routed print job requires tenant, order, job and printer identifiers")
+	}
+
+	if documentType != "kot" && documentType != "receipt" {
+		return SpoolJob{}, errors.New("unsupported routed document type")
+	}
+
+	keyData, err := json.Marshal([]string{tenantID, printJobID})
+	if err != nil {
+		return SpoolJob{}, err
+	}
+
+	return s.enqueueJob("routed-v1:"+string(keyData), SpoolJob{
+		TenantID:     tenantID,
+		OrderID:      orderID,
+		PrintJobID:   printJobID,
+		PrinterID:    printerID,
+		DocumentType: documentType,
+		Data:         data,
+	})
+}
+
+func (s *DurablePrintSpool) enqueueJob(key string, job SpoolJob) (SpoolJob, error) {
+	data := job.Data
+	if len(data) == 0 || len(data) > maxPrintJobBytes {
+		return SpoolJob{}, fmt.Errorf("print job must be between 1 byte and %d KiB", maxPrintJobBytes/1024)
+	}
+
 	digest := sha256.Sum256([]byte(key))
-	job := SpoolJob{ID: hex.EncodeToString(digest[:]), OrderID: orderID, CreatedAt: time.Now().UTC(), Data: append([]byte(nil), data...)}
+	job.ID = hex.EncodeToString(digest[:])
+	job.CreatedAt = time.Now().UTC()
+	job.Data = append([]byte(nil), data...)
+
 	path := s.jobPath(job.ID)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if existing, err := readSpoolJob(path); err == nil {
+
+		if job.PrintJobID != "" {
+			if existing.TenantID != job.TenantID ||
+				existing.OrderID != job.OrderID ||
+				existing.PrintJobID != job.PrintJobID ||
+				existing.PrinterID != job.PrinterID ||
+				existing.DocumentType != job.DocumentType ||
+				string(existing.Data) != string(job.Data) {
+				return SpoolJob{}, errors.New("conflicting routed print job identity")
+			}
+		}
 		return existing, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return SpoolJob{}, fmt.Errorf("read existing print spool entry: %w", err)

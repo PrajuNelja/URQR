@@ -61,6 +61,12 @@ public class CustomerPublicApiService {
     private final ObjectMapper objectMapper;
     private final PublicMenuCacheService publicMenus;
     private final com.nelja.urqr.common.access.HotelEntitlementService entitlements;
+    private com.nelja.urqr.common.printing.KitchenPrintJobService kitchenPrintJobs;
+
+    @Autowired
+    void setKitchenPrintJobs(com.nelja.urqr.common.printing.KitchenPrintJobService jobs) {
+        this.kitchenPrintJobs = jobs;
+    }
 
     @Autowired
     public CustomerPublicApiService(JdbcTemplate jdbc, HotelRepository hotels, HotelRlsContext rls,
@@ -369,6 +375,9 @@ public class CustomerPublicApiService {
                 "chairCode", chairCode == null ? "" : chairCode));
 
         for (CalculatedLine line : lines) insertOrderLine(orderId, hotel.getId(), line);
+        if (kitchenPrintJobs != null && kitchenPrintJobs.enabledFor(hotel.getId())) {
+            kitchenPrintJobs.captureInitial(hotel.getId(), orderId);
+        }
         return new OrderCreatedResponse(orderId, orderNumber, trackingToken, "QUEUED",
                 toPaise(subtotal), toPaise(taxTotal), toPaise(grandTotal), createdAt, chairCode,
                 issuedChairSessionToken);

@@ -58,10 +58,27 @@ func main() {
 		os.Exit(1)
 	}
 	wsServer := ws.NewServerWithSpool(bindHost+":"+wsPort, nil, logger, spool)
+	routingConfig := strings.TrimSpace(os.Getenv("URQR_PRINTER_ROUTES"))
+	if routingConfig != "" && bindHost != "127.0.0.1" && bindHost != "localhost" {
+		logger.Println("Routed printing requires a loopback bridge binding")
+		os.Exit(1)
+	}
+	if err := wsServer.ConfigureRoutedPrinters(routingConfig); err != nil {
+		logger.Printf("Invalid optional routed printer configuration: %v", err)
+		os.Exit(1)
+	}
 	if err := wsServer.Start(); err != nil {
 		logger.Printf("Failed to start WebSocket daemon: %v", err)
 		os.Exit(1)
 	}
+
+	routedCtx, cancelRouted := context.WithCancel(context.Background())
+	defer cancelRouted()
+	routedDone := make(chan struct{})
+	go func() {
+		defer close(routedDone)
+		wsServer.RunRoutedSpool(routedCtx)
+	}()
 
 	// 2. Printer auto-reconnect and health monitoring loop
 	stopMonitor := make(chan struct{})
@@ -108,10 +125,15 @@ func main() {
 	logger.Printf("Received signal %v. Initiating graceful shutdown...", sig)
 
 	close(stopMonitor)
+	cancelRouted()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 
+	select {
+	case <-routedDone:
+	case <-shutdownCtx.Done():
+	}
 	if err := wsServer.Stop(shutdownCtx); err != nil {
 		logger.Printf("WebSocket server shutdown error: %v", err)
 	}

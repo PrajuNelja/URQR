@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import { useRoutedPrintDispatcher } from "./lib/bridge/routedPrintDispatcher";
 import AppRouter from "./AppRouter";
 import { NotificationProvider } from "./components/Notification/NotificationProvider";
 import WindowControls from "./components/WindowControls/WindowControls";
@@ -69,6 +70,7 @@ function App() {
 // ==========================================
 function AppContent() {
   const accessToken = useAuthStore((state) => state.accessToken);
+  useRoutedPrintDispatcher(accessToken);
   const clearAuth = useAuthStore((state) => state.clearAuth);
   const notification = useNotification();
   
