@@ -1,4 +1,5 @@
 import { useAuthStore } from "../../../../lib/authStore";
+import type { PublicItemPromoEvaluation } from "@urqr/types";
 
 // Typed API client for /api/v1/menu/categories and /api/v1/menu/items.
 export interface CatalogProduct {
@@ -50,7 +51,9 @@ export interface MenuItemDto {
   vegetarian?: boolean;
   dietaryType?: "ALL" | "VEG" | "NON_VEG";
   kitchenStation?: string;
+  prepTimeMinutes?: number | null;
   addons?: MenuItemAddonDto[];
+  promo?: PublicItemPromoEvaluation | null;
 }
 
 export interface MenuItemInput {
@@ -64,6 +67,7 @@ export interface MenuItemInput {
   imageUrl?: string;
   dietaryType?: "ALL" | "VEG" | "NON_VEG";
   kitchenStation?: string;
+  prepTimeMinutes?: number;
 }
 
 export class CatalogApiError extends Error {

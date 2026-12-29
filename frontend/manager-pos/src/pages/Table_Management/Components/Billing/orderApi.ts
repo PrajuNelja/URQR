@@ -11,6 +11,8 @@ export interface OrderPayload {
     quantity: number;
     addonIds?: string[];
     notes?: string;
+    comboSelections?: Record<string, string>;
+    expectedUnitPricePaise?: number;
   }[];
 
   payments: {
@@ -22,6 +24,7 @@ export interface OrderPayload {
   tableCode?: string;
   chairCode?: string;
   orderType?: "DINE_IN" | "TAKEAWAY";
+  couponCode?: string;
 }
 
 // ==========================================

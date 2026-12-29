@@ -214,10 +214,15 @@ export function BillingCatalog({
         ) : (
           filteredDishes.map((dish) => {
             const availableStock = dish.stock;
+            const promo = dish.promo;
+            const isOrderable =
+              dish.available !== false &&
+              (promo?.orderable ?? true) &&
+              availableStock !== 0;
 
             // STOCK STATUS
             const stockState =
-              dish.available === false || availableStock === 0
+              !isOrderable
                 ? "sold-out"
                 : availableStock !== undefined &&
                     availableStock <=
@@ -231,14 +236,32 @@ export function BillingCatalog({
               availableStock ?? 15
             );
 
+            const displayPricePaise = promo?.promoApplied
+              ? promo.effectiveUnitPricePaise
+              : Math.round(dish.price * 100);
+            const originalPricePaise =
+              promo?.promoApplied && promo.promoSavingsPaise > 0
+                ? promo.basePricePaise
+                : undefined;
+
             return (
               <ProductCard
                 key={dish.id}
                 className="pos-product-card--billing"
                 name={dish.name}
-                pricePaise={Math.round(
-                  dish.price * 100
-                )}
+                pricePaise={displayPricePaise}
+                originalPricePaise={originalPricePaise}
+                promoBadge={promo?.promoApplied ? promo.promoBadge : null}
+                scheduleNotice={
+                  promo?.scheduleStatus && promo.scheduleStatus !== "ACTIVE"
+                    ? promo.scheduleLabel ?? promo.scheduleStatus
+                    : !promo?.promoApplied && promo?.scheduleLabel
+                      ? promo.scheduleLabel
+                      : null
+                }
+                unavailableReason={
+                  promo && !promo.orderable ? promo.unavailableReason : null
+                }
                 imageUrl={dish.imageUrl}
                 stockState={stockState}
                 stock={dish.stock}
