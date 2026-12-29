@@ -18,6 +18,7 @@ import { Button } from "../Buttons/Button";
 
 export interface StaffChairSplitStatusCardProps {
   chairCode: string;
+  orderId?: string;
   allowWriteOff?: boolean;
   isOnline?: boolean;
   onWriteOffSuccess?: () => void;
@@ -65,10 +66,10 @@ function shareStatusBadge(status: string): {
   }
 }
 
-function useChairSplitQuery(chairCode: string) {
+function useChairSplitQuery(chairCode: string, orderId?: string) {
   return useQuery<ChairSplitSessionView>({
-    queryKey: [...CHAIR_SPLIT_SESSION_KEY, chairCode],
-    queryFn: ({ signal }) => getChairSplitSession(chairCode, signal),
+    queryKey: [...CHAIR_SPLIT_SESSION_KEY, chairCode, orderId ?? "live"],
+    queryFn: ({ signal }) => getChairSplitSession(chairCode, signal, orderId),
     enabled: Boolean(chairCode),
     staleTime: 10_000,
     retry: false,
@@ -97,6 +98,7 @@ export function ChairSplitOnlineWarningBanner({ chairCode }: { chairCode: string
 
 export function StaffChairSplitStatusCard({
   chairCode,
+  orderId,
   allowWriteOff = false,
   isOnline = true,
   onWriteOffSuccess,
@@ -109,7 +111,7 @@ export function StaffChairSplitStatusCard({
   const [cashConfirmError, setCashConfirmError] = useState<string | null>(null);
   const [confirmingIntentId, setConfirmingIntentId] = useState<string | null>(null);
 
-  const splitQuery = useChairSplitQuery(chairCode);
+  const splitQuery = useChairSplitQuery(chairCode, orderId);
 
   const confirmCashMutation = useMutation({
     mutationFn: (intentId: string) => {

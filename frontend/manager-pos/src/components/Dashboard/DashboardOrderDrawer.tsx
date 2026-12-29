@@ -350,9 +350,16 @@ export function DashboardOrderDrawer({
     enabled: isOpen && Boolean(targetChairCode) && chairFloorState === null,
     staleTime: 10_000,
   });
+  const resolvedSplitOrderId = order?.id ?? orderId ?? undefined;
   const chairSplitQuery = useQuery({
-    queryKey: [...CHAIR_SPLIT_SESSION_KEY, targetChairCode ?? "", "drawer"],
-    queryFn: ({ signal }) => getChairSplitSession(targetChairCode!, signal),
+    queryKey: [
+      ...CHAIR_SPLIT_SESSION_KEY,
+      targetChairCode ?? "",
+      resolvedSplitOrderId ?? "live",
+      "drawer",
+    ],
+    queryFn: ({ signal }) =>
+      getChairSplitSession(targetChairCode!, signal, resolvedSplitOrderId),
     enabled: isOpen && Boolean(targetChairCode),
     staleTime: 10_000,
     retry: false,
@@ -1340,6 +1347,7 @@ export function DashboardOrderDrawer({
             {detailsTab === "split" && targetChairCode ? (
               <StaffChairSplitStatusCard
                 chairCode={targetChairCode}
+                orderId={resolvedSplitOrderId}
                 allowWriteOff={isManager}
                 isOnline={isOnline}
                 onWriteOffSuccess={() => {
