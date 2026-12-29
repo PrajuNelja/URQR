@@ -104,6 +104,9 @@ public class CustomerGroupedPaymentService {
         String diningTableId = null;
         String chairId = null;
         Boolean chairScoped = null;
+        String expectedBillGroupId = null;
+        boolean firstScopeOrder = true;
+        boolean consistentBillGroup = true;
         long amountPaise = 0;
         for (OrderForCreation order : orders) {
             releaseExpiredReservationIfNeeded(hotelId, order.orderId());
@@ -118,17 +121,32 @@ public class CustomerGroupedPaymentService {
                 throw conflict("Order must be SERVED before payment");
             }
             boolean orderChairScoped = order.chairId() != null;
+            String orderBillGroupId = orderChairScoped
+                    ? activeBillGroupForChair(hotelId, order.chairId()) : null;
             if (chairScoped == null) {
                 chairScoped = orderChairScoped;
                 if (orderChairScoped) chairId = order.chairId();
                 else diningTableId = order.tableId();
-            } else if (chairScoped != orderChairScoped
-                    || (orderChairScoped && !chairId.equals(order.chairId()))
-                    || (!orderChairScoped && !diningTableId.equals(order.tableId()))) {
+            } else if (chairScoped != orderChairScoped) {
                 throw conflict("All selected customer orders must belong to the same chair or the same table");
+            }
+            if (firstScopeOrder) {
+                expectedBillGroupId = orderBillGroupId;
+                firstScopeOrder = false;
+            } else if (!java.util.Objects.equals(expectedBillGroupId, orderBillGroupId)) {
+                consistentBillGroup = false;
+            }
+            boolean sameChair = orderChairScoped && chairId.equals(order.chairId());
+            boolean sameTable = !orderChairScoped && diningTableId.equals(order.tableId());
+            boolean sameBillGroup = orderChairScoped && consistentBillGroup && expectedBillGroupId != null
+                    && expectedBillGroupId.equals(orderBillGroupId);
+            if (!sameChair && !sameTable && !sameBillGroup) {
+                throw conflict("Orders on different chairs must belong to the same active merged chair bill");
             }
             amountPaise = addPaise(amountPaise, toPaise(order.grandTotal()));
         }
+        String chairBillGroupId = chairScoped != null && chairScoped && consistentBillGroup
+                ? expectedBillGroupId : null;
         if (amountPaise <= 0) throw conflict("A zero-value order group does not need a payment");
         if (hasRecordedPayments(hotelId, orderIds)) {
             throw conflict("Orders with recorded payments cannot start a grouped customer payment");
@@ -144,12 +162,14 @@ public class CustomerGroupedPaymentService {
         String status = "CASH".equals(method) ? "AWAITING_CASH" : "PENDING";
         int inserted = jdbc.update("""
                 INSERT INTO customer_payment_group
-                    (id, hotel_id, dining_table_id, chair_id, idempotency_digest, request_digest,
+                    (id, hotel_id, dining_table_id, chair_id, chair_bill_group_id,
+                     idempotency_digest, request_digest,
                      amount_paise, currency_code, payment_method, status, expires_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (hotel_id, idempotency_digest) DO NOTHING
-                """, groupId, hotelId, diningTableId, chairId, idempotencyDigest, requestDigest,
-                amountPaise, hotel.getCurrencyCode(), method, status, Timestamp.from(expiresAt));
+                """, groupId, hotelId, diningTableId, chairId, chairBillGroupId,
+                idempotencyDigest, requestDigest, amountPaise, hotel.getCurrencyCode(), method, status,
+                Timestamp.from(expiresAt));
         if (inserted == 0) {
             GroupPayment raced = findByIdempotency(hotelId, idempotencyDigest, true);
             if (raced == null) throw conflict("Grouped payment could not be reserved");
@@ -263,6 +283,7 @@ public class CustomerGroupedPaymentService {
                        updated_at = clock_timestamp()
                  WHERE hotel_id = ? AND id = ? AND status = 'AWAITING_CASH'
                 """, userId, hotelId, groupId);
+        closeChairBillGroupIfSettled(hotelId, group.chairBillGroupId());
         return response(loadGroup(hotelId, groupId, false));
     }
 
@@ -307,6 +328,7 @@ public class CustomerGroupedPaymentService {
                    SET status = 'CAPTURED', provider_payment_id = ?, updated_at = clock_timestamp()
                  WHERE hotel_id = ? AND id = ? AND status IN ('PENDING', 'PAYMENT_FAILED')
                 """, event.providerPaymentId(), group.hotelId(), group.id());
+        closeChairBillGroupIfSettled(group.hotelId(), group.chairBillGroupId());
         return new CustomerPaymentService.WebhookResult("CAPTURED", false);
     }
 
@@ -589,9 +611,12 @@ public class CustomerGroupedPaymentService {
         if (orders.size() < 2) throw conflict("Grouped payment members are incomplete");
         long total = 0;
         for (GroupOrder order : orders) {
-            boolean sameScope = group.chairId() != null
-                    ? group.chairId().equals(order.chairId())
-                    : group.diningTableId() != null && group.diningTableId().equals(order.tableId());
+            boolean sameScope = group.chairBillGroupId() != null
+                    ? order.chairId() != null
+                        && group.chairBillGroupId().equals(activeBillGroupForChair(group.hotelId(), order.chairId()))
+                    : group.chairId() != null
+                        ? group.chairId().equals(order.chairId())
+                        : group.diningTableId() != null && group.diningTableId().equals(order.tableId());
             boolean customerAccessible = "QR_CUSTOMER".equals(order.orderSource())
                     || (order.chairId() != null && !order.chairId().isBlank());
             if (!sameScope || !customerAccessible
@@ -608,7 +633,7 @@ public class CustomerGroupedPaymentService {
     private GroupPayment findWebhookGroup(CustomerPaymentService.PaymentEvent event) {
         rls.allowPlatformAdministration();
         List<GroupPayment> groups = jdbc.query("""
-                SELECT id, hotel_id, dining_table_id, chair_id, idempotency_digest, request_digest,
+                SELECT id, hotel_id, dining_table_id, chair_id, chair_bill_group_id, idempotency_digest, request_digest,
                        amount_paise, currency_code, payment_method, status, provider_transaction_id,
                        provider_payment_id, payment_url, expires_at
                   FROM customer_payment_group
@@ -621,7 +646,7 @@ public class CustomerGroupedPaymentService {
 
     private GroupPayment findByIdempotency(String hotelId, String digest, boolean forUpdate) {
         List<GroupPayment> groups = jdbc.query("""
-                SELECT id, hotel_id, dining_table_id, chair_id, idempotency_digest, request_digest,
+                SELECT id, hotel_id, dining_table_id, chair_id, chair_bill_group_id, idempotency_digest, request_digest,
                        amount_paise, currency_code, payment_method, status, provider_transaction_id,
                        provider_payment_id, payment_url, expires_at
                   FROM customer_payment_group
@@ -630,9 +655,53 @@ public class CustomerGroupedPaymentService {
         return groups.stream().findFirst().orElse(null);
     }
 
+    private String activeBillGroupForChair(String hotelId, String chairId) {
+        List<String> ids = jdbc.query("""
+                SELECT bill_group.id
+                  FROM chair_bill_group_member member
+                  JOIN chair_bill_group bill_group
+                    ON bill_group.hotel_id = member.hotel_id AND bill_group.id = member.bill_group_id
+                 WHERE member.hotel_id = ? AND member.chair_id = ?
+                   AND member.active = TRUE AND bill_group.status = 'OPEN'
+                 ORDER BY bill_group.created_at DESC
+                 LIMIT 1
+                """, (rs, row) -> rs.getString(1), hotelId, chairId);
+        return ids.isEmpty() ? null : ids.getFirst();
+    }
+
+    private void closeChairBillGroupIfSettled(String hotelId, String billGroupId) {
+        if (billGroupId == null) return;
+        int closed = jdbc.update("""
+                UPDATE chair_bill_group bill_group
+                   SET status = 'SETTLED', closed_at = clock_timestamp(), version = version + 1
+                 WHERE bill_group.hotel_id = ? AND bill_group.id = ? AND bill_group.status = 'OPEN'
+                   AND NOT EXISTS (
+                       SELECT 1
+                         FROM chair_bill_group_member member
+                         JOIN pos_order order_row
+                           ON order_row.hotel_id = member.hotel_id AND order_row.chair_id = member.chair_id
+                        WHERE member.hotel_id = bill_group.hotel_id
+                          AND member.bill_group_id = bill_group.id AND member.active = TRUE
+                          AND order_row.status <> 'CANCELLED' AND order_row.payment_status <> 'PAID'
+                   )
+                """, hotelId, billGroupId);
+        if (closed == 1) {
+            jdbc.update("""
+                    UPDATE chair_bill_group_order
+                       SET active = FALSE, removed_at = clock_timestamp()
+                     WHERE hotel_id = ? AND bill_group_id = ? AND active = TRUE
+                    """, hotelId, billGroupId);
+            jdbc.update("""
+                    UPDATE chair_bill_group_member
+                       SET active = FALSE, removed_at = clock_timestamp()
+                     WHERE hotel_id = ? AND bill_group_id = ? AND active = TRUE
+                    """, hotelId, billGroupId);
+        }
+    }
+
     private GroupPayment loadGroup(String hotelId, String groupId, boolean forUpdate) {
         List<GroupPayment> groups = jdbc.query("""
-                SELECT id, hotel_id, dining_table_id, chair_id, idempotency_digest, request_digest,
+                SELECT id, hotel_id, dining_table_id, chair_id, chair_bill_group_id, idempotency_digest, request_digest,
                        amount_paise, currency_code, payment_method, status, provider_transaction_id,
                        provider_payment_id, payment_url, expires_at
                   FROM customer_payment_group
@@ -643,7 +712,7 @@ public class CustomerGroupedPaymentService {
 
     private GroupPayment mapGroup(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
         return new GroupPayment(rs.getString("id"), rs.getString("hotel_id"), rs.getString("dining_table_id"),
-                rs.getString("chair_id"),
+                rs.getString("chair_id"), rs.getString("chair_bill_group_id"),
                 rs.getString("idempotency_digest"), rs.getString("request_digest"), rs.getLong("amount_paise"),
                 rs.getString("currency_code"), rs.getString("payment_method"), rs.getString("status"),
                 rs.getString("provider_transaction_id"), rs.getString("provider_payment_id"),
@@ -735,7 +804,7 @@ public class CustomerGroupedPaymentService {
     private GroupPaymentResponse response(GroupPayment group) {
         return new GroupPaymentResponse(group.id(), memberOrderIds(group.hotelId(), group.id()),
                 group.amountPaise(), group.currency(), group.method(), group.status(), group.paymentUrl(),
-                null, group.providerTransactionId(),
+                null, group.providerTransactionId(), group.chairBillGroupId(),
                 group.expiresAt());
     }
 
@@ -815,6 +884,7 @@ public class CustomerGroupedPaymentService {
     }
 
     private record GroupPayment(String id, String hotelId, String diningTableId, String chairId,
+            String chairBillGroupId,
             String idempotencyDigest,
             String requestDigest, long amountPaise, String currency, String method, String status,
             String providerTransactionId, String providerPaymentId, String paymentUrl, Instant expiresAt) { }
@@ -831,5 +901,12 @@ public class CustomerGroupedPaymentService {
     public record OrderTrackingToken(String orderId, String trackingToken) { }
     public record GroupPaymentResponse(String intentId, List<String> orderIds, long amountPaise,
             String currency, String method, String status, String paymentUrl, String upiUrl,
-            String providerTransactionId, Instant expiresAt) { }
+            String providerTransactionId, String chairBillGroupId, Instant expiresAt) {
+        public GroupPaymentResponse(String intentId, List<String> orderIds, long amountPaise,
+                String currency, String method, String status, String paymentUrl, String upiUrl,
+                String providerTransactionId, Instant expiresAt) {
+            this(intentId, orderIds, amountPaise, currency, method, status, paymentUrl, upiUrl,
+                    providerTransactionId, null, expiresAt);
+        }
+    }
 }

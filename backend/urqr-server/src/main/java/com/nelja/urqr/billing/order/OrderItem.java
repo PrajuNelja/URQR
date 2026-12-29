@@ -46,6 +46,8 @@ public class OrderItem {
     private BigDecimal lineTotal;
     @Column(name = "kitchen_status", nullable = false, length = 20)
     private String kitchenStatus = "QUEUED";
+    @Column(name = "course_number", nullable = false)
+    private int courseNumber = 1;
     @Column(name = "kitchen_updated_at", nullable = false)
     private Instant kitchenUpdatedAt = Instant.now();
     @Column(name = "cancel_reason", length = 500)
@@ -111,6 +113,7 @@ public class OrderItem {
     public BigDecimal getTaxVat() { return taxVat; }
     public BigDecimal getLineTotal() { return lineTotal; }
     public String getKitchenStatus() { return kitchenStatus; }
+    public int getCourseNumber() { return courseNumber; }
     public Instant getKitchenUpdatedAt() { return kitchenUpdatedAt; }
     public String getCancelReason() { return cancelReason; }
     public Instant getCancelledAt() { return cancelledAt; }
@@ -125,6 +128,11 @@ public class OrderItem {
         }
         kitchenStatus = status == null ? "QUEUED" : status;
         kitchenUpdatedAt = updatedAt == null ? Instant.now() : updatedAt;
+    }
+
+    public void setCourseNumber(int courseNumber) {
+        if (courseNumber < 1 || courseNumber > 20) throw new IllegalArgumentException("Course number must be between 1 and 20");
+        this.courseNumber = courseNumber;
     }
 
     public void cancel(String reason, Instant at) {

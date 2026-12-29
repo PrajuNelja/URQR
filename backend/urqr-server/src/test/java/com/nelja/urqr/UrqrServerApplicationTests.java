@@ -282,7 +282,7 @@ class UrqrServerApplicationTests {
                 "/api/v1/audit-records?page=0&size=50&action=ORDER_CREATED&entityType=Order", managerToken);
         System.out.printf(Locale.ROOT, "[P10 HTTP ENDPOINT P95] audit-records=%.3f ms%n", auditP95Millis);
         double kitchenP95Millis = httpEndpointP95Millis(
-                "/api/v1/kitchen/orders?station=GRILL", managerToken);
+                "/api/v1/kitchen/orders?station=GRILL&page=0&size=10", managerToken);
         System.out.printf(Locale.ROOT, "[P10 HTTP ENDPOINT P95] kitchen-orders=%.3f ms%n", kitchenP95Millis);
         double platformHotelsP95Millis = httpEndpointP95Millis(
                 "/api/v1/platform/hotels?page=0&size=20", platformToken);
@@ -567,14 +567,19 @@ class UrqrServerApplicationTests {
         mockMvc.perform(post("/api/v1/orders/{orderId}/cancel", cancelledOrder)
                         .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("reason", "Kitchen cancellation check"))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
-        assertEquals(1, countOutboxEvents(hotelId, "KITCHEN_ORDER_CANCELLED"));
+                .andExpect(status().isConflict());
+        assertEquals(0, countOutboxEvents(hotelId, "KITCHEN_ORDER_CANCELLED"));
         mockMvc.perform(patch("/api/v1/kitchen/orders/{orderId}/status", cancelledOrder)
                         .header("Authorization", cookAuth).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("kitchenStatus", "READY"))))
-                .andExpect(status().isConflict());
-        mockMvc.perform(get("/api/v1/kitchen/orders").header("Authorization", cookAuth))
-                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+                .andExpect(status().isOk()).andExpect(jsonPath("$.kitchenStatus").value("READY"));
+        MvcResult readyKitchenQueue = mockMvc.perform(get("/api/v1/kitchen/orders")
+                        .header("Authorization", cookAuth))
+                .andExpect(status().isOk()).andReturn();
+        var readyKitchenTickets = objectMapper.readTree(readyKitchenQueue.getResponse().getContentAsString());
+        assertEquals(1, readyKitchenTickets.size(), "Ready tickets remain visible until a waiter serves them");
+        assertEquals(cancelledOrder, readyKitchenTickets.get(0).path("id").asText());
+        assertEquals("READY", readyKitchenTickets.get(0).path("kitchenStatus").asText());
     }
 
     @Test
@@ -659,7 +664,8 @@ class UrqrServerApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("items", List.of(Map.of(
                                 "menuItemId", itemId, "quantity", 2, "addons", List.of("Extra Ghee")))))))
-                .andExpect(status().isCreated())
+                .andExpect(result -> assertEquals(201, result.getResponse().getStatus(),
+                        result.getResponse().getContentAsString()))
                 .andExpect(jsonPath("$.subtotalPaise").value(5_000))
                 .andExpect(jsonPath("$.taxPaise").value(250))
                 .andExpect(jsonPath("$.totalPaise").value(5_250))
@@ -1687,6 +1693,18 @@ class UrqrServerApplicationTests {
                 orders.setString(2, hotelId);
                 orders.setString(3, prefix);
                 orders.executeUpdate();
+            }
+            try (PreparedStatement courses = owner.prepareStatement("""
+                    INSERT INTO order_course(id,hotel_id,order_id,course_number,label,state,fired_at)
+                    SELECT 'CRS-' || md5(? || '-order-' || n), ?, md5(? || '-order-' || n),
+                           1, 'Course 1', 'FIRED', now()
+                      FROM generate_series(1, 12000) AS n
+                    ON CONFLICT (hotel_id,order_id,course_number) DO NOTHING
+                    """)) {
+                courses.setString(1, prefix);
+                courses.setString(2, hotelId);
+                courses.setString(3, prefix);
+                courses.executeUpdate();
             }
             try (PreparedStatement lines = owner.prepareStatement("""
                     INSERT INTO order_item(id,hotel_id,order_id,menu_item_id,name_snapshot,

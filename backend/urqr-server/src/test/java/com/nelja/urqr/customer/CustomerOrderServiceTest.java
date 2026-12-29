@@ -34,8 +34,9 @@ class CustomerOrderServiceTest {
         UpdateCall orderItem = fixture.jdbc.updates.stream()
                 .filter(call -> call.sql().contains("INSERT INTO order_item"))
                 .findFirst().orElseThrow();
-        assertEquals("No onion", orderItem.args()[12]);
-        assertEquals("[\"Extra Ghee\"]", orderItem.args()[13]);
+        assertEquals(1, orderItem.args()[12]);
+        assertEquals("No onion", orderItem.args()[13]);
+        assertEquals("[\"Extra Ghee\"]", orderItem.args()[14]);
 
         UpdateCall kitchenEvent = fixture.jdbc.updates.stream()
                 .filter(call -> call.sql().contains("INSERT INTO outbox_events")

@@ -160,20 +160,24 @@ public class HotelKitchenStationService {
         if (!STATION_CODE_PATTERN.matcher(normalized).matches()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported kitchen station");
         }
-        Integer configuredCount = jdbc.queryForObject(
-                "SELECT count(*) FROM hotel_kitchen_station WHERE hotel_id = ?",
-                Integer.class, hotelId);
-        if (configuredCount == null || configuredCount == 0) {
+        String matchingStationFilter = allowInactive
+                ? "code = ?"
+                : "code = ? AND active = TRUE";
+        int[] stationCounts = jdbc.queryForObject("""
+                SELECT count(*), count(*) FILTER (WHERE %s)
+                  FROM hotel_kitchen_station
+                 WHERE hotel_id = ?
+                """.formatted(matchingStationFilter),
+                (rs, rowNum) -> new int[] { rs.getInt(1), rs.getInt(2) }, normalized, hotelId);
+        int configuredCount = stationCounts == null ? 0 : stationCounts[0];
+        int matchingCount = stationCounts == null ? 0 : stationCounts[1];
+        if (configuredCount == 0) {
             if (DEFAULT_CODES.contains(normalized)) {
                 return normalized;
             }
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported kitchen station");
         }
-        String sql = allowInactive
-                ? "SELECT count(*) FROM hotel_kitchen_station WHERE hotel_id = ? AND code = ?"
-                : "SELECT count(*) FROM hotel_kitchen_station WHERE hotel_id = ? AND code = ? AND active = TRUE";
-        Integer match = jdbc.queryForObject(sql, Integer.class, hotelId, normalized);
-        if (match == null || match == 0) {
+        if (matchingCount == 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported kitchen station");
         }
         return normalized;

@@ -1,7 +1,9 @@
 package com.nelja.urqr.customer;
 
 import java.net.URI;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -83,6 +85,55 @@ public class RazorpayPaymentGatewayClient implements PaymentGatewayClient {
         return new PaymentLink(response.id(), response.shortUrl());
     }
 
+    @Override
+    public RefundResponse refundCapturedPayment(RefundRequest request) {
+        if (request == null || request.paymentId() == null || !request.paymentId().matches("pay_[A-Za-z0-9]{8,64}")
+                || request.amountPaise() <= 0 || request.receipt() == null || request.receipt().isBlank()
+                || request.receipt().length() > 40) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Razorpay refund request");
+        }
+        Map<String, Object> payload = Map.of("amount", request.amountPaise(), "receipt", request.receipt(),
+                "notes", Map.of("urqr_reason", request.reason()));
+        RazorpayRefundResponse response;
+        try {
+            response = client.post().uri("/payments/{paymentId}/refund", request.paymentId())
+                    .contentType(MediaType.APPLICATION_JSON).body(payload)
+                    .retrieve().body(RazorpayRefundResponse.class);
+        } catch (RestClientException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Razorpay could not create the refund", exception);
+        }
+        if (response == null || response.id() == null || response.id().isBlank()
+                || response.status() == null || response.status().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Razorpay returned an invalid refund response");
+        }
+        return new RefundResponse(response.id(), response.status());
+    }
+
+    @Override
+    public Optional<RefundResponse> findRefundByReceipt(String paymentId, String receipt) {
+        if (paymentId == null || !paymentId.matches("pay_[A-Za-z0-9]{8,64}")
+                || receipt == null || receipt.isBlank() || receipt.length() > 40) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid Razorpay refund lookup");
+        }
+        RazorpayRefundCollection response;
+        try {
+            response = client.get()
+                    .uri(uriBuilder -> uriBuilder.path("/payments/{paymentId}/refunds")
+                            .queryParam("count", 100).build(paymentId))
+                    .retrieve()
+                    .body(RazorpayRefundCollection.class);
+        } catch (RestClientException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Razorpay refund status could not be reconciled", exception);
+        }
+        if (response == null || response.items() == null) return Optional.empty();
+        return response.items().stream()
+                .filter(refund -> receipt.equals(refund.receipt()))
+                .findFirst()
+                .map(refund -> new RefundResponse(refund.id(), refund.status()));
+    }
+
     private static boolean isHttps(String value) {
         try {
             return "https".equalsIgnoreCase(URI.create(value).getScheme());
@@ -93,4 +144,8 @@ public class RazorpayPaymentGatewayClient implements PaymentGatewayClient {
 
     private record RazorpayLinkResponse(String id,
             @com.fasterxml.jackson.annotation.JsonProperty("short_url") String shortUrl) { }
+    private record RazorpayRefundResponse(String id, String status) { }
+    private record RazorpayRefundCollection(
+            @com.fasterxml.jackson.annotation.JsonProperty("items") List<RazorpayRefundItem> items) { }
+    private record RazorpayRefundItem(String id, String status, String receipt) { }
 }

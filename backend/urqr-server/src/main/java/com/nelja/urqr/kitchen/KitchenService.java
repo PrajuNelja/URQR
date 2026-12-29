@@ -45,9 +45,13 @@ public class KitchenService {
                    i.customer_note, i.addons::text AS addons, m.kitchen_station,
                    m.image_url AS image_url,
                    i.kitchen_status AS item_kitchen_status,
-                   i.kitchen_updated_at AS item_kitchen_updated_at
+                   i.kitchen_updated_at AS item_kitchen_updated_at,
+                   i.kitchen_queued_at, i.course_number, course.state AS course_state,
+                   course.fired_at AS course_fired_at
               FROM pos_order o
               LEFT JOIN order_item i ON i.hotel_id = o.hotel_id AND i.order_id = o.id
+              LEFT JOIN order_course course ON course.hotel_id = i.hotel_id AND course.order_id = i.order_id
+                   AND course.course_number = i.course_number
               LEFT JOIN addon_items
                 ON addon_items.hotel_id = o.hotel_id
                AND addon_items.order_id = o.id
@@ -59,25 +63,45 @@ public class KitchenService {
                    AND o.order_source = 'WAITER'
              WHERE o.hotel_id = ? AND o.status <> 'CANCELLED'
                AND (i.id IS NULL OR (i.kitchen_status <> 'CANCELLED'
-                    AND i.quantity > COALESCE(addon_items.quantity, 0)))
+                    AND i.quantity > COALESCE(addon_items.quantity, 0)
+                    AND COALESCE(course.state, 'FIRED') IN ('FIRED', 'COMPLETED')))
             """;
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
     private final AuditService audit;
     private final com.nelja.urqr.common.access.HotelKitchenStationService stationService;
+    private final KitchenSlaPolicyService slaPolicies;
+    private final com.nelja.urqr.common.access.OrderCourseLifecycle courses;
+    private final com.nelja.urqr.common.access.InventoryOrderLifecycle inventory;
 
     public KitchenService(JdbcTemplate jdbc, ObjectMapper objectMapper, AuditService audit) {
-        this(jdbc, objectMapper, audit, null);
+        this(jdbc, objectMapper, audit, null, null, null, null);
+    }
+
+    public KitchenService(JdbcTemplate jdbc, ObjectMapper objectMapper, AuditService audit,
+            com.nelja.urqr.common.access.HotelKitchenStationService stationService) {
+        this(jdbc, objectMapper, audit, stationService, null, null, null);
+    }
+
+    public KitchenService(JdbcTemplate jdbc, ObjectMapper objectMapper, AuditService audit,
+            com.nelja.urqr.common.access.HotelKitchenStationService stationService,
+            KitchenSlaPolicyService slaPolicies, com.nelja.urqr.common.access.OrderCourseLifecycle courses) {
+        this(jdbc, objectMapper, audit, stationService, slaPolicies, courses, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public KitchenService(JdbcTemplate jdbc, ObjectMapper objectMapper, AuditService audit,
-            com.nelja.urqr.common.access.HotelKitchenStationService stationService) {
+            com.nelja.urqr.common.access.HotelKitchenStationService stationService,
+            KitchenSlaPolicyService slaPolicies, com.nelja.urqr.common.access.OrderCourseLifecycle courses,
+            com.nelja.urqr.common.access.InventoryOrderLifecycle inventory) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.audit = audit;
         this.stationService = stationService;
+        this.slaPolicies = slaPolicies;
+        this.courses = courses;
+        this.inventory = inventory;
     }
 
     @Transactional(readOnly = true)
@@ -237,6 +261,11 @@ public class KitchenService {
         KitchenStatus effectiveTarget = resolveTargetStatus(order.orderType(), targetStatus);
 
         Instant changedAt = Instant.now();
+        if (inventory != null && effectiveTarget == KitchenStatus.PREPARING) {
+            List<String> itemIds = jdbc.queryForList("SELECT id FROM order_item WHERE hotel_id=? AND order_id=? AND kitchen_status='QUEUED' ORDER BY id",
+                    String.class, hotelId, ticketId);
+            for (String itemId : itemIds) inventory.consumeItem(hotelId, ticketId, itemId, userId);
+        }
         jdbc.update("""
                 UPDATE pos_order
                    SET kitchen_status = ?, kitchen_updated_at = ?
@@ -373,6 +402,10 @@ public class KitchenService {
 
         KitchenStatus effectiveTarget = resolveTargetStatus(item.orderType(), targetStatus);
         Instant changedAt = Instant.now();
+        if (inventory != null && !item.addonTicket() && current == KitchenStatus.QUEUED
+                && effectiveTarget == KitchenStatus.PREPARING) {
+            inventory.consumeItem(hotelId, parentOrderId, item.itemId(), userId);
+        }
         if (item.addonTicket()) {
             jdbc.update("""
                     UPDATE kitchen_addon_ticket_item
@@ -388,6 +421,9 @@ public class KitchenService {
         }
         if (item.addonTicket()) refreshAddonKitchenSummary(hotelId, ticketId, changedAt);
         refreshOrderKitchenSummary(hotelId, item.orderId(), changedAt);
+        if (!item.addonTicket() && effectiveTarget == KitchenStatus.SERVED && courses != null) {
+            courses.completeIfServed(hotelId, item.orderId(), item.itemId(), userId, changedAt);
+        }
         KitchenStatus orderSummary = readOrderKitchenSummary(hotelId, item.orderId());
         KitchenOrderTicketDto updatedTicket = item.addonTicket()
                 ? addonTickets(hotelId, ticketId, null, false).stream().findFirst()
@@ -446,6 +482,9 @@ public class KitchenService {
         KitchenStatus effectiveTarget = resolveTargetStatus(ticket.orderType(), targetStatus);
 
         Instant changedAt = Instant.now();
+        if (inventory != null && effectiveTarget == KitchenStatus.PREPARING) {
+            inventory.consumeAddonTicket(hotelId, ticket.orderId(), ticket.id(), userId);
+        }
         jdbc.update("""
                 UPDATE kitchen_addon_ticket
                    SET kitchen_status = ?, kitchen_updated_at = ?
@@ -624,7 +663,8 @@ public class KitchenService {
             int parameter = 3;
             if (orderId != null) statement.setString(parameter++, orderId);
             if (!stationFilter.isEmpty()) statement.setString(parameter, station);
-        }, this::collectTickets);
+        }, (org.springframework.jdbc.core.ResultSetExtractor<List<KitchenOrderTicketDto>>)
+                rs -> collectTickets(rs, hotelId));
     }
 
     private List<KitchenOrderTicketDto> tickets(String hotelId, String station, boolean includeServed) {
@@ -637,6 +677,11 @@ public class KitchenService {
 
     private List<KitchenOrderTicketDto> addonTickets(String hotelId, String ticketId, String station,
             boolean includeServed) {
+        return addonTickets(hotelId, ticketId, station, includeServed, null);
+    }
+
+    private List<KitchenOrderTicketDto> addonTickets(String hotelId, String ticketId, String station,
+            boolean includeServed, Long pageLimit) {
         String ticketFilter = ticketId == null
                 ? includeServed
                         ? " AND ticket.kitchen_status <> 'CANCELLED'"
@@ -651,7 +696,30 @@ public class KitchenService {
         String stationFilter = station == null || "ALL".equals(station)
                 ? ""
                 : " AND (menu.kitchen_station = ? OR menu.kitchen_station = 'ALL')";
-        String sql = """
+        String pageStationFilter = station == null || "ALL".equals(station)
+                ? ""
+                : " AND (page_menu.kitchen_station = ? OR page_menu.kitchen_station = 'ALL')";
+        String pageCte = pageLimit == null ? "" : """
+                WITH ticket_page AS (
+                    SELECT ticket.id, ticket.created_at
+                      FROM kitchen_addon_ticket ticket
+                      JOIN pos_order order_row
+                        ON order_row.hotel_id = ticket.hotel_id AND order_row.id = ticket.order_id
+                      LEFT JOIN kitchen_addon_ticket_item ticket_item
+                        ON ticket_item.hotel_id = ticket.hotel_id AND ticket_item.ticket_id = ticket.id
+                      LEFT JOIN menu_item page_menu
+                        ON page_menu.hotel_id = ticket_item.hotel_id AND page_menu.id = ticket_item.menu_item_id
+                     WHERE ticket.hotel_id = ?
+                       AND order_row.status <> 'CANCELLED'
+                       AND (ticket_item.id IS NULL OR ticket_item.kitchen_status <> 'CANCELLED')
+                """ + ticketFilter + pageStationFilter + """
+                     GROUP BY ticket.id, ticket.created_at
+                     ORDER BY ticket.created_at, ticket.id
+                     LIMIT ?
+                )
+                """;
+        String pagePredicate = pageLimit == null ? "" : " AND ticket.id IN (SELECT id FROM ticket_page)";
+        String sql = pageCte + """
                 SELECT ticket.id, ticket.order_id, ticket.round_number,
                        order_row.order_number,
                        CASE WHEN order_row.order_type IN ('TAKEAWAY', 'PARCEL')
@@ -668,6 +736,8 @@ public class KitchenService {
                        menu.image_url AS image_url,
                        ticket_item.kitchen_status AS item_kitchen_status,
                        ticket_item.kitchen_updated_at AS item_kitchen_updated_at,
+                       ticket.created_at AS kitchen_queued_at, 1 AS course_number,
+                       'FIRED'::text AS course_state, NULL::timestamptz AS course_fired_at,
                        menu.kitchen_station
                   FROM kitchen_addon_ticket ticket
                   JOIN pos_order order_row
@@ -686,24 +756,104 @@ public class KitchenService {
                  WHERE ticket.hotel_id = ?
                    AND order_row.status <> 'CANCELLED'
                    AND (ticket_item.id IS NULL OR ticket_item.kitchen_status <> 'CANCELLED')
-                """ + ticketFilter + stationFilter
+                """ + ticketFilter + stationFilter + pagePredicate
                 + " ORDER BY ticket.created_at, ticket.id, ticket_item.id";
         return jdbc.query(sql, statement -> {
-            statement.setString(1, hotelId);
-            int parameter = 2;
+            int parameter = 1;
+            if (pageLimit != null) {
+                statement.setString(parameter++, hotelId);
+                if (!pageStationFilter.isEmpty()) statement.setString(parameter++, station);
+                statement.setLong(parameter++, pageLimit);
+            }
+            statement.setString(parameter++, hotelId);
             if (ticketId != null) statement.setString(parameter++, ticketId);
             if (!stationFilter.isEmpty()) statement.setString(parameter, station);
-        }, this::collectTickets);
+        }, (org.springframework.jdbc.core.ResultSetExtractor<List<KitchenOrderTicketDto>>)
+                rs -> collectTickets(rs, hotelId));
     }
 
     private List<KitchenOrderTicketDto> pagedTickets(String hotelId, String station, boolean includeServed,
             int page, int size) {
-        List<KitchenOrderTicketDto> allTickets = tickets(hotelId, station, includeServed);
         long startLong = (long) page * size;
-        if (startLong >= allTickets.size()) return List.of();
+        if (startLong >= Integer.MAX_VALUE) return List.of();
+        long pageLimit = Math.min(Integer.MAX_VALUE, startLong + size);
+        List<KitchenOrderTicketDto> pageCandidates = new ArrayList<>(
+                pagedOrderTickets(hotelId, station, includeServed, pageLimit));
+        pageCandidates.addAll(addonTickets(hotelId, null, station, includeServed, pageLimit));
+        pageCandidates.sort(Comparator.comparing(KitchenOrderTicketDto::createdAt)
+                .thenComparing(KitchenOrderTicketDto::id));
+        if (startLong >= pageCandidates.size()) return List.of();
         int start = (int) startLong;
-        int end = Math.min(start + size, allTickets.size());
-        return List.copyOf(allTickets.subList(start, end));
+        int end = Math.min(start + size, pageCandidates.size());
+        return List.copyOf(pageCandidates.subList(start, end));
+    }
+
+    private List<KitchenOrderTicketDto> pagedOrderTickets(String hotelId, String station,
+            boolean includeServed, long pageLimit) {
+        String pageFilter = includeServed
+                ? " AND page_order.kitchen_status <> 'CANCELLED'"
+                : " AND ((page_order.kitchen_status NOT IN ('SERVED', 'CANCELLED')"
+                        + " AND EXISTS (SELECT 1 FROM order_item active_item"
+                        + " WHERE active_item.hotel_id = page_order.hotel_id"
+                        + " AND active_item.order_id = page_order.id"
+                        + " AND active_item.kitchen_status NOT IN ('SERVED', 'CANCELLED')))"
+                        + " OR (page_order.order_type IN ('TAKEAWAY', 'PARCEL')"
+                        + " AND page_order.kitchen_status IN ('READY', 'SERVED')"
+                        + " AND page_order.kitchen_updated_at >= CURRENT_TIMESTAMP - INTERVAL '3 minutes'))";
+        String pageStationFilter = station == null || "ALL".equals(station)
+                ? ""
+                : " AND (page_menu.kitchen_station = ? OR page_menu.kitchen_station = 'ALL')";
+        String stationFilter = station == null || "ALL".equals(station)
+                ? ""
+                : " AND (m.kitchen_station = ? OR m.kitchen_station = 'ALL')";
+        String pageCte = """
+                , ticket_page AS (
+                    SELECT DISTINCT page_order.id, page_order.created_at
+                      FROM pos_order page_order
+                      LEFT JOIN order_item page_item
+                        ON page_item.hotel_id = page_order.hotel_id AND page_item.order_id = page_order.id
+                      LEFT JOIN order_course page_course
+                        ON page_course.hotel_id = page_item.hotel_id
+                       AND page_course.order_id = page_item.order_id
+                       AND page_course.course_number = page_item.course_number
+                      LEFT JOIN addon_items page_addons
+                        ON page_addons.hotel_id = page_order.hotel_id
+                       AND page_addons.order_id = page_order.id
+                       AND page_addons.menu_item_id = page_item.menu_item_id
+                      LEFT JOIN menu_item page_menu
+                        ON page_menu.hotel_id = page_item.hotel_id AND page_menu.id = page_item.menu_item_id
+                     WHERE page_order.hotel_id = ? AND page_order.status <> 'CANCELLED'
+                       AND (page_item.id IS NULL OR (page_item.kitchen_status <> 'CANCELLED'
+                            AND page_item.quantity > COALESCE(page_addons.quantity, 0)
+                            AND COALESCE(page_course.state, 'FIRED') IN ('FIRED', 'COMPLETED')))
+                """ + pageFilter + pageStationFilter + """
+                     ORDER BY page_order.created_at, page_order.id
+                     LIMIT ?
+                )
+                """;
+        String ticketSelect = TICKET_SELECT.replace("SELECT o.id, o.id AS order_id, 1 AS round_number,",
+                pageCte + "\nSELECT o.id, o.id AS order_id, 1 AS round_number,");
+        String filter = includeServed
+                ? " AND o.kitchen_status <> 'CANCELLED'"
+                : " AND ((o.kitchen_status NOT IN ('SERVED', 'CANCELLED')"
+                        + " AND EXISTS (SELECT 1 FROM order_item active_item"
+                        + " WHERE active_item.hotel_id = o.hotel_id AND active_item.order_id = o.id"
+                        + " AND active_item.kitchen_status NOT IN ('SERVED', 'CANCELLED')))"
+                        + " OR (o.order_type IN ('TAKEAWAY', 'PARCEL')"
+                        + " AND o.kitchen_status IN ('READY', 'SERVED')"
+                        + " AND o.kitchen_updated_at >= CURRENT_TIMESTAMP - INTERVAL '3 minutes'))";
+        String sql = ticketSelect + filter + stationFilter
+                + " AND o.id IN (SELECT id FROM ticket_page) ORDER BY o.created_at, o.id, i.id";
+        return jdbc.query(sql, statement -> {
+            statement.setString(1, hotelId);
+            statement.setString(2, hotelId);
+            int parameter = 3;
+            if (!pageStationFilter.isEmpty()) statement.setString(parameter++, station);
+            statement.setLong(parameter++, pageLimit);
+            statement.setString(parameter++, hotelId);
+            if (!stationFilter.isEmpty()) statement.setString(parameter, station);
+        }, (org.springframework.jdbc.core.ResultSetExtractor<List<KitchenOrderTicketDto>>)
+                rs -> collectTickets(rs, hotelId));
     }
 
     private String normalizeStation(String hotelId, String requestedStation) {
@@ -718,7 +868,7 @@ public class KitchenService {
         return station;
     }
 
-    private List<KitchenOrderTicketDto> collectTickets(ResultSet rs) throws SQLException {
+    private List<KitchenOrderTicketDto> collectTickets(ResultSet rs, String hotelId) throws SQLException {
         // The query sorts by order ID and item ID, so every ticket's item rows are contiguous.
         // Build sequentially to avoid a hash lookup and map entry for every row in a large queue.
         List<KitchenOrderTicketDto> tickets = new ArrayList<>();
@@ -741,13 +891,26 @@ public class KitchenService {
             if (itemName != null) {
                 String itemStatus = rs.getString("item_kitchen_status");
                 Timestamp itemUpdatedAt = rs.getTimestamp("item_kitchen_updated_at");
+                Timestamp courseFiredAt = rs.getTimestamp("course_fired_at");
+                Timestamp queuedAt = rs.getTimestamp("kitchen_queued_at");
+                String station = rs.getString("kitchen_station");
+                KitchenSlaPolicyService.Policy policy = slaPolicies == null
+                        ? KitchenSlaPolicyService.DEFAULT : slaPolicies.get(hotelId, station);
+                Instant courseFiredInstant = courseFiredAt == null ? null : courseFiredAt.toInstant();
+                Instant queuedInstant = queuedAt == null
+                        ? (itemUpdatedAt == null ? currentTicket.kitchenUpdatedAt() : itemUpdatedAt.toInstant())
+                        : queuedAt.toInstant();
+                Instant slaStartedAt = "COURSE_FIRED".equals(policy.startEvent()) && courseFiredInstant != null
+                        ? courseFiredInstant : queuedInstant;
                 currentTicket.items().add(new KitchenOrderItemDto(rs.getString("item_id"), itemName,
                         rs.getInt("quantity"), rs.getString("customer_note"), readAddons(rs.getString("addons")),
                         itemStatus == null ? currentTicket.kitchenStatus()
                                 : KitchenStatus.valueOf(itemStatus),
                         itemUpdatedAt == null ? currentTicket.kitchenUpdatedAt()
                                 : itemUpdatedAt.toInstant(),
-                        rs.getString("image_url")));
+                        rs.getString("image_url"), rs.getInt("course_number"),
+                        rs.getString("course_state") == null ? "FIRED" : rs.getString("course_state"),
+                        courseFiredInstant, slaStartedAt, policy.warningSeconds(), policy.overdueSeconds()));
             }
         }
         if (currentTicket != null) tickets.add(currentTicket.toDto());

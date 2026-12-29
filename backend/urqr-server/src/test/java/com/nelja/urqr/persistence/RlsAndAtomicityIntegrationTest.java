@@ -222,6 +222,15 @@ class RlsAndAtomicityIntegrationTest {
                     insertOrder.setString(3, "ROLLBACK"); insertOrder.setString(4, user);
                     insertOrder.executeUpdate();
                 }
+                try (PreparedStatement insertCourse = app.prepareStatement("""
+                        INSERT INTO order_course(id,hotel_id,order_id,course_number,label,state,fired_at)
+                        VALUES (?,?,?,1,'Course 1','FIRED',now())
+                        """)) {
+                    insertCourse.setString(1, "CRS-" + order);
+                    insertCourse.setObject(2, hotel);
+                    insertCourse.setString(3, order);
+                    insertCourse.executeUpdate();
+                }
                 try (PreparedStatement insertLine = app.prepareStatement("""
                         INSERT INTO order_item(id,hotel_id,order_id,menu_item_id,name_snapshot,price_snapshot,
                             quantity,line_total) VALUES (?,?,?,?,?,100,1,100)

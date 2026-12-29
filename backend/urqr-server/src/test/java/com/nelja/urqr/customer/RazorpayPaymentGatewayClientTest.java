@@ -60,6 +60,28 @@ class RazorpayPaymentGatewayClientTest {
         server.verify();
     }
 
+    @Test
+    void findsExistingRefundByReceiptBeforeRetryingAProviderRequest() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://razorpay.test/v1/payments/pay_12345678/refunds?count=100"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"entity":"collection","count":1,"items":[
+                          {"id":"rfnd_1234567890","status":"processed","receipt":"refund-local-id"}
+                        ]}
+                        """, MediaType.APPLICATION_JSON));
+
+        RazorpayPaymentGatewayClient gateway = new RazorpayPaymentGatewayClient(
+                "key_id", "key_secret", builder, "https://razorpay.test/v1");
+        PaymentGatewayClient.RefundResponse refund = gateway
+                .findRefundByReceipt("pay_12345678", "refund-local-id").orElseThrow();
+
+        assertEquals("rfnd_1234567890", refund.providerRefundId());
+        assertEquals("processed", refund.status());
+        server.verify();
+    }
+
     private static String basicAuth(String username, String password) {
         return "Basic " + Base64.getEncoder().encodeToString(
                 (username + ":" + password).getBytes(StandardCharsets.UTF_8));

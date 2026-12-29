@@ -30,14 +30,23 @@ public class PaymentWebhookController {
     private static final String LEGACY_SIGNATURE_HEADER = "X-Webhook-Signature";
 
     private final CustomerPaymentService payments;
+    private final PaymentRefundService refunds;
     private final ObjectMapper objectMapper;
     private final byte[] webhookSecret;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public PaymentWebhookController(CustomerPaymentService payments, ObjectMapper objectMapper,
+            PaymentRefundService refunds,
             @Value("${PAYMENT_WEBHOOK_SECRET:}") String webhookSecret) {
         this.payments = payments;
+        this.refunds = refunds;
         this.objectMapper = objectMapper;
         this.webhookSecret = webhookSecret == null ? new byte[0] : webhookSecret.getBytes(StandardCharsets.UTF_8);
+    }
+
+    public PaymentWebhookController(CustomerPaymentService payments, ObjectMapper objectMapper,
+            @Value("${PAYMENT_WEBHOOK_SECRET:}") String webhookSecret) {
+        this(payments, objectMapper, null, webhookSecret);
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -53,6 +62,9 @@ public class PaymentWebhookController {
         } catch (IOException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid payment webhook payload", exception);
         }
+        if (refunds != null && processRefundEvent(payload)) {
+            return new CustomerPaymentService.WebhookResult("REFUND_UPDATED", true);
+        }
         CustomerPaymentService.PaymentEvent event;
         try {
             event = normalize(payload);
@@ -66,6 +78,19 @@ public class PaymentWebhookController {
             case "REFUNDED" -> payments.refund(event);
             default -> new CustomerPaymentService.WebhookResult("IGNORED", false);
         };
+    }
+
+    private boolean processRefundEvent(JsonNode root) {
+        String event = text(root, "event");
+        if (!"refund.processed".equals(event) && !"refund.failed".equals(event)
+                && !"payment.refunded".equals(event)) return false;
+        JsonNode entity = root.path("payload").path("refund").path("entity");
+        String receipt = text(entity, "receipt");
+        String providerRefundId = text(entity, "id");
+        JsonNode amountNode = entity.get("amount");
+        long amountPaise = amountNode != null && amountNode.canConvertToLong() ? amountNode.asLong() : 0L;
+        return refunds.handleProviderWebhook(receipt, providerRefundId, amountPaise,
+                !"refund.failed".equals(event));
     }
 
     private CustomerPaymentService.PaymentEvent normalize(JsonNode root) throws IOException {

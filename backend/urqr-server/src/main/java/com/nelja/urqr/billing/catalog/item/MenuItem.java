@@ -13,6 +13,8 @@ public class MenuItem {
     private boolean available=true;
  @Column(nullable=false)
  private boolean active=true;
+ @Column(name="inventory_available",nullable=false)
+     private boolean inventoryAvailable=true;
  @Column(name="cgst_rate",nullable=false,precision=5,scale=2) private BigDecimal cgstRate=BigDecimal.ZERO;
  @Column(name="sgst_rate",nullable=false,precision=5,scale=2) private BigDecimal sgstRate=BigDecimal.ZERO;
  @Column(name="vat_rate",nullable=false,precision=5,scale=2) private BigDecimal vatRate=BigDecimal.ZERO;
@@ -23,7 +25,7 @@ public class MenuItem {
  @Column(name="dietary_type",length=16) private String dietaryType;
  @ManyToOne(fetch=FetchType.LAZY) @JoinColumns({@JoinColumn(name="hotel_id",referencedColumnName="hotel_id",insertable=false,updatable=false),@JoinColumn(name="category_id",referencedColumnName="id",insertable=false,updatable=false)}) private MenuCategory category;
  protected MenuItem(){} public MenuItem(String id,String h,String c,String n,BigDecimal p){this.id=id;hotelId=h;categoryId=c;update(c,n,p);}
- public String getId(){return id;} public String getHotelId(){return hotelId;} public String getCategoryId(){return categoryId;} public String getCategoryName(){return category==null?null:category.getName();} public String getName(){return name;} public BigDecimal getPrice(){return price;} public boolean isAvailable(){return available&&active;}
+ public String getId(){return id;} public String getHotelId(){return hotelId;} public String getCategoryId(){return categoryId;} public String getCategoryName(){return category==null?null:category.getName();} public String getName(){return name;} public BigDecimal getPrice(){return price;} public boolean isAvailable(){return available&&active&&inventoryAvailable;}
  public BigDecimal getCgstRate(){return cgstRate;} public BigDecimal getSgstRate(){return sgstRate;} public BigDecimal getVatRate(){return vatRate;} public BigDecimal getDiscountPercent(){return discountPercent;}
  public String getKitchenStation(){return kitchenStation;}
  public String getImageUrl(){return imageUrl;}

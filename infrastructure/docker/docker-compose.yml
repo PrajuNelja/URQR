@@ -31,7 +31,8 @@ services:
       POSTGRES_USER:     ${DB_USER:-urqr}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # PostgreSQL 18 stores PGDATA under /var/lib/postgresql/<major>/docker.
+      - postgres_data:/var/lib/postgresql
       - ./init:/docker-entrypoint-initdb.d:ro
     ports:
       - "${POSTGRES_PORT:-5433}:5432"   # direct DBA/admin access

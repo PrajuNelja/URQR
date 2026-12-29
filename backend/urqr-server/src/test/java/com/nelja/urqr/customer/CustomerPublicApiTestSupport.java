@@ -126,6 +126,8 @@ final class CustomerPublicApiTestSupport {
         row.put("name_snapshot", "Masala Dosa");
         row.put("price_snapshot", new BigDecimal("10.00"));
         row.put("quantity", 2);
+        row.put("course_number", 1);
+        row.put("course_state", "FIRED");
         row.put("customer_note", "No onion");
         row.put("line_total", new BigDecimal("22.00"));
         row.put("addons", "[\"Extra Ghee\"]");

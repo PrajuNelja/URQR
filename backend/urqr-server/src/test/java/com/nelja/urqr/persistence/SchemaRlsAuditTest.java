@@ -322,6 +322,13 @@ class SchemaRlsAuditTest {
                     ON CONFLICT (hotel_id,id) DO NOTHING
                     """);
             statement.executeUpdate("""
+                    INSERT INTO order_course (id,hotel_id,order_id,course_number,label,state,fired_at)
+                    SELECT 'PLAN_COURSE_' || lpad(n::text, 5, '0'), 'PLAN_HOTEL_A',
+                           'PLAN_ORDER_' || lpad(n::text, 5, '0'), 1, 'Course 1', 'FIRED', now()
+                      FROM generate_series(1, 12000) AS n
+                    ON CONFLICT (hotel_id,order_id,course_number) DO NOTHING
+                    """);
+            statement.executeUpdate("""
                     INSERT INTO order_item (id,hotel_id,order_id,menu_item_id,name_snapshot,
                                             price_snapshot,quantity,line_total)
                     SELECT 'PLAN_LINE_' || lpad(n::text, 5, '0'), 'PLAN_HOTEL_A',

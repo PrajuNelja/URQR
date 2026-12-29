@@ -49,6 +49,12 @@ public class Payment {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal amount;
 
+    @Column(name = "cashier_shift_id", length = 96)
+    private String cashierShiftId;
+
+    @Column(name = "refunded_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal refundedAmount = BigDecimal.ZERO.setScale(2);
+
     @Column(name = "reference_no", length = 120)
     private String referenceNo;
 
@@ -80,6 +86,8 @@ public class Payment {
     public String getOrderId() { return orderId; }
     public PaymentMethod getMethod() { return method; }
     public BigDecimal getAmount() { return amount; }
+    public String getCashierShiftId() { return cashierShiftId; }
+    public BigDecimal getRefundedAmount() { return refundedAmount; }
     public String getReferenceNo() { return referenceNo; }
     public RefundStatus getRefundStatus() { return refundStatus; }
     public Instant getRefundedAt() { return refundedAt; }
@@ -91,5 +99,19 @@ public class Payment {
         }
         refundStatus = RefundStatus.REFUNDED;
         refundedAt = at;
+        refundedAmount = amount;
+    }
+
+    public void setCashierShiftId(String shiftId) { cashierShiftId = shiftId; }
+
+    public void addRefund(BigDecimal value, Instant at) {
+        if (value == null || value.signum() <= 0 || refundedAmount.add(value).compareTo(amount) > 0) {
+            throw new IllegalArgumentException("Refund exceeds remaining payment amount");
+        }
+        refundedAmount = refundedAmount.add(value).setScale(2);
+        if (refundedAmount.compareTo(amount) == 0) {
+            refundStatus = RefundStatus.REFUNDED;
+            refundedAt = at;
+        }
     }
 }

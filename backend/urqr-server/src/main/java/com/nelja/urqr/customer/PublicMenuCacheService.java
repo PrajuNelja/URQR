@@ -40,7 +40,8 @@ public class PublicMenuCacheService {
                 """, (rs, row) -> new CustomerPublicApiService.CategoryResponse(
                 rs.getString("id"), rs.getString("name")), hotel.getId());
         List<CustomerPublicApiService.MenuItemResponse> items = jdbc.query("""
-                SELECT i.id, i.category_id, c.name AS category_name, i.name, i.price, i.available, i.is_vegetarian, i.dietary_type, i.description,
+                 SELECT i.id, i.category_id, c.name AS category_name, i.name, i.price,
+                        (i.available AND i.inventory_available) AS available, i.is_vegetarian, i.dietary_type, i.description,
                        i.cgst_rate, i.sgst_rate, i.image_url
                   FROM menu_item i
                   JOIN menu_category c ON c.hotel_id = i.hotel_id AND c.id = i.category_id
@@ -77,7 +78,7 @@ public class PublicMenuCacheService {
                     SELECT menu_item_id, id, name, price_delta, sort_order
                       FROM menu_item_addon
                      WHERE hotel_id = ? AND menu_item_id IN (%s)
-                       AND active = TRUE AND available = TRUE
+                       AND active = TRUE AND available = TRUE AND inventory_available = TRUE
                      ORDER BY menu_item_id, sort_order, name, id
                     """.formatted(placeholders), (rs, row) -> {
                 String itemId = rs.getString("menu_item_id");

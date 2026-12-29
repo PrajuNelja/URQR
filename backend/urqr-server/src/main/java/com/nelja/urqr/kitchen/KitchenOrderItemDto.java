@@ -16,7 +16,19 @@ public record KitchenOrderItemDto(
         KitchenStatus kitchenStatus,
         @Schema(description = "Time this item's kitchen status was last changed")
         Instant kitchenUpdatedAt,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String imageUrl) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) String imageUrl,
+        int courseNumber,
+        String courseState,
+        Instant courseFiredAt,
+        Instant slaStartedAt,
+        int slaWarningSeconds,
+        int slaOverdueSeconds) {
+
+    public KitchenOrderItemDto(String id, String name, int quantity, String notes, List<String> addons,
+            KitchenStatus kitchenStatus, Instant kitchenUpdatedAt, String imageUrl) {
+        this(id, name, quantity, notes, addons, kitchenStatus, kitchenUpdatedAt, imageUrl,
+                1, "FIRED", null, kitchenUpdatedAt, 300, 720);
+    }
 
     public KitchenOrderItemDto(String id, String name, int quantity, String notes, List<String> addons,
             KitchenStatus kitchenStatus, Instant kitchenUpdatedAt) {

@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -42,7 +43,7 @@ public class MenuItemAddonService {
         rls.bindHotel(hotelId);
         Map<String, List<AddonOptionDto>> grouped = new HashMap<>();
         jdbc.query("""
-                SELECT menu_item_id, id, name, price_delta, available, sort_order
+                SELECT menu_item_id, id, name, price_delta, (available AND inventory_available) AS available, sort_order
                   FROM menu_item_addon
                  WHERE hotel_id = ? AND active = TRUE
                  ORDER BY sort_order, name, id
@@ -61,6 +62,7 @@ public class MenuItemAddonService {
 
     /** Replaces the active option list, preserving IDs supplied for existing options. */
     @Transactional
+    @CacheEvict(cacheNames = "publicMenu", allEntries = true)
     public List<AddonOptionDto> replaceForItem(String hotelId, String itemId,
             List<AddonOptionRequest> requests) {
         rls.bindHotel(hotelId);
@@ -142,7 +144,7 @@ public class MenuItemAddonService {
 
     private List<AddonOptionDto> readActiveOptions(String hotelId, String itemId) {
         return jdbc.query("""
-                SELECT id, name, price_delta, available, sort_order
+                SELECT id, name, price_delta, (available AND inventory_available) AS available, sort_order
                   FROM menu_item_addon
                  WHERE hotel_id = ? AND menu_item_id = ? AND active = TRUE
                  ORDER BY sort_order, name, id
