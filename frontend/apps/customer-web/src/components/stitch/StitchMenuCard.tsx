@@ -1,4 +1,4 @@
-import { Ban, Plus } from "lucide-react";
+import { Ban, Clock, Plus, Sparkles } from "lucide-react";
 import { type PublicMenuItem } from "@urqr/types";
 import { formatINR } from "../../lib/money";
 import { StitchDishThumb } from "./StitchDishThumb";
@@ -24,12 +24,29 @@ export function StitchMenuCard({
   onDecrement,
 }: StitchMenuCardProps) {
   const displayedQuantity = previousOrderQuantity + qtyInCart;
+  const promo = item.promo;
+  const isOrderable = item.available && (promo?.orderable ?? true);
+  const effectivePricePaise = promo?.promoApplied
+    ? promo.effectiveUnitPricePaise
+    : item.pricePaise;
+  const showStrikePrice = Boolean(
+    promo?.promoApplied && promo.promoSavingsPaise > 0,
+  );
+  const scheduleBlocked =
+    promo?.scheduleStatus === "ENDED" || promo?.scheduleStatus === "UPCOMING";
+  const disabledLabel = !item.available
+    ? "Sold Out"
+    : scheduleBlocked
+      ? promo?.scheduleStatus === "UPCOMING"
+        ? "Upcoming"
+        : "Ended"
+      : "Unavailable";
 
   return (
     <li
       data-testid={`menu-item-${item.id}`}
       className={`flex min-w-0 flex-col justify-between gap-2 overflow-hidden rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-2 min-[400px]:p-2.5 ${
-        !item.available ? "opacity-70" : ""
+        !isOrderable ? "opacity-75" : ""
       }`}
     >
       <div className="flex w-full flex-col gap-2 text-left">
@@ -39,9 +56,18 @@ export function StitchMenuCard({
             imageUrl={item.imageUrl}
             className="h-full w-full"
           />
+          {promo?.promoApplied && promo.promoBadge ? (
+            <span
+              data-testid={`menu-promo-${item.id}`}
+              className="absolute left-1.5 top-1.5 inline-flex max-w-[calc(100%-12px)] items-center gap-1 truncate rounded-full bg-[#87451F]/92 px-2 py-0.5 text-[9.5px] font-bold leading-tight text-white shadow-xs"
+            >
+              <Sparkles className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{promo.promoBadge}</span>
+            </span>
+          ) : null}
         </div>
 
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1 min-w-0">
           <h2 className="line-clamp-2 font-[var(--urqr-font-display)] text-[13px] font-semibold leading-[17px] text-[var(--urqr-text)]">
             {item.name}
           </h2>
@@ -50,23 +76,61 @@ export function StitchMenuCard({
               {item.description}
             </p>
           ) : null}
+          {promo?.scheduleStatus && promo.scheduleStatus !== "ACTIVE" ? (
+            <span
+              data-testid={`menu-schedule-${item.id}`}
+              className="mt-0.5 inline-flex w-fit max-w-full items-center truncate rounded-full border border-[#E7D4BA] bg-[#FDF5E8] px-1.5 py-0.5 text-[10px] font-semibold text-[#87451F]"
+            >
+              <span className="truncate">
+                {promo.scheduleLabel ?? promo.unavailableReason ?? disabledLabel}
+              </span>
+            </span>
+          ) : !promo?.promoApplied && promo?.scheduleLabel ? (
+            <span
+              data-testid={`menu-upcoming-hh-${item.id}`}
+              className="mt-0.5 inline-flex w-fit max-w-full items-center truncate rounded-full border border-[#E7D4BA] bg-[#FDF5E8] px-1.5 py-0.5 text-[10px] font-medium text-[#87451F]"
+            >
+              <span className="truncate">{promo.scheduleLabel}</span>
+            </span>
+          ) : promo?.unavailableReason && !promo.orderable ? (
+            <span
+              data-testid={`menu-unavailable-reason-${item.id}`}
+              className="mt-0.5 inline-flex w-fit max-w-full items-center truncate rounded-full border border-[var(--urqr-error-border)] bg-[var(--urqr-error-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--urqr-error)]"
+            >
+              <span className="truncate">{promo.unavailableReason}</span>
+            </span>
+          ) : null}
+          {item.etaMinMinutes != null && item.etaMaxMinutes != null ? (
+            <span
+              data-testid={`menu-eta-${item.id}`}
+              className="mt-0.5 inline-flex w-fit max-w-full items-center gap-1 whitespace-nowrap rounded-full bg-[var(--urqr-surface-alt)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--urqr-text-muted)]"
+            >
+              <Clock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              <span>~{item.etaMinMinutes}–{item.etaMaxMinutes}m</span>
+            </span>
+          ) : null}
         </div>
       </div>
 
       <div className="flex min-w-0 flex-nowrap items-center justify-between gap-1 border-t border-[var(--urqr-border)] pt-2">
-        <span className="inline-flex min-w-0 shrink items-center whitespace-nowrap rounded-[6px] border border-[var(--urqr-success-border)]/70 bg-[var(--urqr-success-bg)]/55 px-1 py-0.5 font-[var(--urqr-font-mono)] text-[10.5px] font-bold leading-[14px] tabular-nums text-[var(--urqr-primary-active)] min-[400px]:px-1.5 min-[400px]:text-[11.5px] sm:text-[12px]">
-          {formatINR(item.pricePaise)}
+        <span className="inline-flex min-w-0 shrink items-center gap-1 whitespace-nowrap rounded-[6px] border border-[var(--urqr-success-border)]/70 bg-[var(--urqr-success-bg)]/55 px-1 py-0.5 font-[var(--urqr-font-mono)] text-[10.5px] font-bold leading-[14px] tabular-nums text-[var(--urqr-primary-active)] min-[400px]:px-1.5 min-[400px]:text-[11.5px] sm:text-[12px]">
+          <span>{formatINR(effectivePricePaise)}</span>
+          {showStrikePrice ? (
+            <span className="text-[9.5px] font-normal line-through opacity-65">
+              {formatINR(promo!.basePricePaise)}
+            </span>
+          ) : null}
         </span>
 
-        {!item.available ? (
+        {!isOrderable ? (
           <button
             type="button"
             disabled
-            aria-label={`${item.name} is sold out`}
+            aria-label={`${item.name} is ${disabledLabel.toLowerCase()}`}
             className="ml-auto inline-flex max-w-full shrink-0 items-center justify-center gap-1 rounded-full bg-[var(--urqr-disabled-bg)] px-2 py-1 text-[10px] font-semibold text-[var(--urqr-disabled-text)]"
           >
             <Ban className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span>Sold Out</span>
+            <span>{disabledLabel}</span>
           </button>
         ) : displayedQuantity > 0 ? (
           <div className="ml-auto flex max-w-full shrink-0 justify-end">

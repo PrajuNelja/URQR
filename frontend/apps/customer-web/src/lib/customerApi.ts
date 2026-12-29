@@ -10,6 +10,7 @@ import {
   PublicOrderTrackingResponseSchema,
   PublicRealtimeTokenRequestSchema,
   PublicRealtimeTokenResponseSchema,
+  PublicStationProgressSchema,
   type ChairSplitAccessResponse,
   type ChairSplitBillStateResponse,
   type ChairSplitMode,
@@ -141,6 +142,14 @@ export const PublicOrderItemExtendedSchema = z.object({
   cgstPaise: z.number().int().nonnegative().nullable().optional(),
   sgstPaise: z.number().int().nonnegative().nullable().optional(),
   vatPaise: z.number().int().nonnegative().nullable().optional(),
+  kitchenStation: z.string().nullable().optional(),
+  stationLabel: z.string().nullable().optional(),
+  basePrepMinutes: z.number().int().positive().nullable().optional(),
+  etaStatus: z.string().nullable().optional(),
+  etaMinMinutes: z.number().int().nonnegative().nullable().optional(),
+  etaMaxMinutes: z.number().int().nonnegative().nullable().optional(),
+  etaLabel: z.string().nullable().optional(),
+  overdue: z.boolean().nullable().optional(),
 });
 export type PublicOrderItemExtended = z.infer<
   typeof PublicOrderItemExtendedSchema
@@ -178,6 +187,14 @@ export const PublicOrderTrackingExtendedSchema =
     receiptFooter: z.string().nullable().optional(),
     selfCheckoutEnabled: z.boolean().nullable().optional(),
     payAtCounterEnabled: z.boolean().nullable().optional(),
+    liveEtaEnabled: z.boolean().nullable().optional(),
+    serverTime: z.string().nullable().optional(),
+    etaStatus: z.string().nullable().optional(),
+    etaMinMinutes: z.number().int().nonnegative().nullable().optional(),
+    etaMaxMinutes: z.number().int().nonnegative().nullable().optional(),
+    etaLabel: z.string().nullable().optional(),
+    etaOverdue: z.boolean().nullable().optional(),
+    stationProgress: z.array(PublicStationProgressSchema).nullable().optional(),
   });
 export type PublicOrderTrackingExtended = z.infer<
   typeof PublicOrderTrackingExtendedSchema
@@ -194,11 +211,20 @@ export type CustomerApiErrorCode =
   | "NETWORK_ERROR"
   | "API_ERROR";
 
+export interface PublicPriceChangeEntry {
+  menuItemId: string;
+  name: string;
+  expectedUnitPricePaise: number;
+  currentUnitPricePaise: number;
+  reason: string;
+}
+
 export interface CustomerApiErrorDetails {
   code: CustomerApiErrorCode;
   message: string;
   status?: number;
   serverCode?: string;
+  priceChanges?: PublicPriceChangeEntry[];
   cause?: unknown;
 }
 
@@ -206,6 +232,7 @@ export class CustomerApiError extends Error {
   readonly code: CustomerApiErrorCode;
   readonly status?: number;
   readonly serverCode?: string;
+  readonly priceChanges?: PublicPriceChangeEntry[];
   override readonly cause?: unknown;
 
   constructor(details: CustomerApiErrorDetails) {
@@ -214,6 +241,7 @@ export class CustomerApiError extends Error {
     this.code = details.code;
     this.status = details.status;
     this.serverCode = details.serverCode;
+    this.priceChanges = details.priceChanges;
     this.cause = details.cause;
   }
 }
@@ -324,6 +352,7 @@ function extractAxiosResponse(
 function extractServerPayload(data: unknown): {
   message?: string;
   serverCode?: string;
+  priceChanges?: PublicPriceChangeEntry[];
 } {
   if (typeof data !== "object" || data === null) {
     return {};
@@ -341,7 +370,35 @@ function extractServerPayload(data: unknown): {
     typeof record.code === "string" && record.code.trim().length > 0
       ? record.code.trim()
       : undefined;
-  return { message, serverCode };
+  const rawPriceChanges = Array.isArray(record.priceChanges)
+    ? record.priceChanges
+    : undefined;
+  const priceChanges = rawPriceChanges
+    ?.map((entry) => {
+      if (!entry || typeof entry !== "object") return null;
+      const obj = entry as Record<string, unknown>;
+      if (
+        typeof obj.menuItemId !== "string" ||
+        typeof obj.name !== "string" ||
+        typeof obj.expectedUnitPricePaise !== "number" ||
+        typeof obj.currentUnitPricePaise !== "number"
+      ) {
+        return null;
+      }
+      return {
+        menuItemId: obj.menuItemId,
+        name: obj.name,
+        expectedUnitPricePaise: obj.expectedUnitPricePaise,
+        currentUnitPricePaise: obj.currentUnitPricePaise,
+        reason: typeof obj.reason === "string" ? obj.reason : "Price Updated",
+      } satisfies PublicPriceChangeEntry;
+    })
+    .filter((entry): entry is PublicPriceChangeEntry => entry !== null);
+  return {
+    message,
+    serverCode,
+    ...(priceChanges && priceChanges.length > 0 ? { priceChanges } : {}),
+  };
 }
 
 export function mapCustomerApiError(error: unknown): CustomerApiError {
@@ -362,7 +419,7 @@ export function mapCustomerApiError(error: unknown): CustomerApiError {
   const httpResponse = extractAxiosResponse(error);
   if (httpResponse !== undefined) {
     const { status, data } = httpResponse;
-    const { message, serverCode } = extractServerPayload(data);
+    const { message, serverCode, priceChanges } = extractServerPayload(data);
 
     if (status === 400 || status === 422) {
       return new CustomerApiError({
@@ -396,6 +453,7 @@ export function mapCustomerApiError(error: unknown): CustomerApiError {
         code: "CONFLICT",
         status: 409,
         serverCode,
+        priceChanges,
         message:
           message ??
           "One or more items changed availability. Please review your cart.",

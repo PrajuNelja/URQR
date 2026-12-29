@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { PublicMenuItem } from "@urqr/types";
-import { Minus, Plus, X } from "lucide-react";
+import { Clock, Minus, Plus, Sparkles, X } from "lucide-react";
 import { formatINR } from "../lib/money";
 import { MAX_CART_ITEM_QUANTITY } from "../stores/cartStore";
 import { StitchDishThumb } from "./stitch/StitchDishThumb";
@@ -15,6 +15,7 @@ export interface ItemDetailSheetProps {
   item: PublicMenuItem | null;
   initialQuantity?: number;
   initialAddonCounts?: Record<string, number>;
+  initialComboSelections?: Record<string, string>;
   initialNotes?: string;
   submitLabel?: string;
   onClose: () => void;
@@ -25,6 +26,9 @@ export interface ItemDetailSheetProps {
       notes?: string;
       addons?: string[];
       addonPricePaise?: number;
+      comboSelections?: Record<string, string>;
+      comboUpgradePaise?: number;
+      comboSummaryLabels?: string[];
     },
   ) => void;
   onReplaceInCart?: (
@@ -34,6 +38,9 @@ export interface ItemDetailSheetProps {
       notes?: string;
       addons?: string[];
       addonPricePaise?: number;
+      comboSelections?: Record<string, string>;
+      comboUpgradePaise?: number;
+      comboSummaryLabels?: string[];
     }>,
   ) => void;
 }
@@ -42,6 +49,7 @@ function ItemDetailForm({
   item,
   initialQuantity = 1,
   initialAddonCounts,
+  initialComboSelections,
   initialNotes = "",
   submitLabel = "Add",
   titleId,
@@ -52,6 +60,7 @@ function ItemDetailForm({
   item: PublicMenuItem;
   initialQuantity?: number;
   initialAddonCounts?: Record<string, number>;
+  initialComboSelections?: Record<string, string>;
   initialNotes?: string;
   submitLabel?: string;
   titleId: string;
@@ -66,6 +75,22 @@ function ItemDetailForm({
   );
   const [quantity, setQuantity] = useState(safeInitialQty);
   const [notes, setNotes] = useState(initialNotes);
+  const [comboSelections, setComboSelections] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    for (const group of item.promo?.comboChoiceGroups ?? []) {
+      const requested = initialComboSelections?.[group.id];
+      const matchRequested = requested
+        ? group.options.find((opt) => opt.menuItemId === requested && opt.available)
+        : undefined;
+      const fallback = group.options.find((opt) => opt.available) ?? group.options[0];
+      if (matchRequested) {
+        initial[group.id] = matchRequested.menuItemId;
+      } else if (fallback) {
+        initial[group.id] = fallback.menuItemId;
+      }
+    }
+    return initial;
+  });
   const [addonCounts, setAddonCounts] = useState<Record<string, number>>(() => {
     if (!initialAddonCounts) return {};
     const clean: Record<string, number> = {};
@@ -132,16 +157,65 @@ function ItemDetailForm({
     });
   };
 
+  const promo = item.promo;
+  const isOrderable = item.available && (promo?.orderable ?? true);
+  const baseRegularPaise = promo?.basePricePaise ?? item.pricePaise;
+  const effectiveBasePaise = promo?.promoApplied
+    ? promo.effectiveUnitPricePaise
+    : item.pricePaise;
+  const promoUnits =
+    promo?.promoApplied && promo.maxPromoQtyPerOrder != null
+      ? Math.min(quantity, Math.max(1, promo.maxPromoQtyPerOrder))
+      : quantity;
+  const regularUnits = Math.max(0, quantity - promoUnits);
+
+  let comboUpgradePerUnitPaise = 0;
+  const resolvedComboSummaryLabels: string[] = [];
+  if (promo?.isCombo) {
+    for (const comp of promo.comboComponents ?? []) {
+      resolvedComboSummaryLabels.push(comp.name);
+    }
+    for (const group of promo.comboChoiceGroups ?? []) {
+      const chosenId = comboSelections[group.id];
+      const chosenOpt =
+        group.options.find((opt) => opt.menuItemId === chosenId) ??
+        group.options.find((opt) => opt.available) ??
+        group.options[0];
+      if (chosenOpt) {
+        comboUpgradePerUnitPaise += Math.max(0, chosenOpt.priceDeltaPaise);
+        resolvedComboSummaryLabels.push(
+          chosenOpt.priceDeltaPaise > 0
+            ? `${group.label}: ${chosenOpt.label} (+₹${(chosenOpt.priceDeltaPaise / 100).toFixed(0)})`
+            : `${group.label}: ${chosenOpt.label}`,
+        );
+      }
+    }
+  }
+
   const totalRate = item.cgstRate + item.sgstRate;
   const addonsTotalPaise = availableAddons.reduce((sum, entry) => {
     const count = Math.min(quantity, Math.max(0, addonCounts[entry.label] ?? 0));
     return sum + entry.pricePaise * count;
   }, 0);
-  const grandTotalPaise = item.pricePaise * quantity + addonsTotalPaise;
+  const grandTotalPaise =
+    effectiveBasePaise * promoUnits +
+    baseRegularPaise * regularUnits +
+    comboUpgradePerUnitPaise * quantity +
+    addonsTotalPaise;
+  const batchEtaExtraMinutes =
+    quantity > 1 && item.etaMinMinutes != null && item.etaMaxMinutes != null
+      ? Math.max(
+          0,
+          Math.round(
+            (item.prepTimeMinutes ?? item.etaMinMinutes) *
+              (Math.min(2, 1 + 0.22 * Math.sqrt(quantity - 1)) - 1),
+          ),
+        )
+      : 0;
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!item.available) return;
+    if (!isOrderable) return;
     const cleanNote = notes.trim() || undefined;
     const activeAddons = availableAddons
       .map((entry) => ({
@@ -151,11 +225,26 @@ function ItemDetailForm({
       }))
       .filter((entry) => entry.count > 0);
 
+    const comboPayload = promo?.isCombo
+      ? {
+          comboSelections:
+            Object.keys(comboSelections).length > 0 ? comboSelections : undefined,
+          comboUpgradePaise: comboUpgradePerUnitPaise,
+          comboSummaryLabels:
+            resolvedComboSummaryLabels.length > 0
+              ? resolvedComboSummaryLabels
+              : undefined,
+        }
+      : {};
+
     const entries: Array<{
       quantity: number;
       notes?: string;
       addons?: string[];
       addonPricePaise?: number;
+      comboSelections?: Record<string, string>;
+      comboUpgradePaise?: number;
+      comboSummaryLabels?: string[];
     }> = [];
 
     if (activeAddons.length === 0) {
@@ -164,6 +253,7 @@ function ItemDetailForm({
         notes: cleanNote,
         addons: undefined,
         addonPricePaise: 0,
+        ...comboPayload,
       });
     } else {
       const grouped = new Map<
@@ -192,6 +282,7 @@ function ItemDetailForm({
           notes: cleanNote,
           addons: group.labels.length > 0 ? group.labels : undefined,
           addonPricePaise: group.addonPricePaise,
+          ...comboPayload,
         });
       }
     }
@@ -269,6 +360,18 @@ function ItemDetailForm({
             <span className="text-[12px] font-medium text-[#514337]">
               GST {totalRate}%
             </span>
+            {item.etaMinMinutes != null && item.etaMaxMinutes != null ? (
+              <span
+                data-testid="detail-eta-badge"
+                className="inline-flex items-center gap-1 rounded-full border border-[#E4D6C2] bg-white/85 px-2 py-0.5 text-[11px] font-medium text-[#5C3D26]"
+              >
+                <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>
+                  ~{item.etaMinMinutes + batchEtaExtraMinutes}–
+                  {item.etaMaxMinutes + batchEtaExtraMinutes}m
+                </span>
+              </span>
+            ) : null}
           </div>
 
           <h1
@@ -278,9 +381,39 @@ function ItemDetailForm({
             {item.name}
           </h1>
 
-          <p className="mt-2 font-[var(--urqr-font-mono)] text-[18px] font-bold text-[#92501F]">
-            {formatINR(item.pricePaise)}
-          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="font-[var(--urqr-font-mono)] text-[18px] font-bold text-[#92501F]">
+              {formatINR(effectiveBasePaise)}
+            </span>
+            {promo?.promoApplied && promo.promoSavingsPaise > 0 ? (
+              <span className="font-[var(--urqr-font-mono)] text-[13px] text-[#8E7B6A] line-through">
+                {formatINR(baseRegularPaise)}
+              </span>
+            ) : null}
+            {promo?.promoApplied && promo.promoBadge ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#87451F] px-2 py-0.5 text-[10.5px] font-bold text-white">
+                <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                <span>{promo.promoBadge}</span>
+              </span>
+            ) : null}
+          </div>
+          {promo?.promoApplied &&
+          (promo.happyHourEndsAt || promo.maxPromoQtyPerOrder || promo.promoSavingsPaise > 0) ? (
+            <p className="mt-1 text-[11px] font-medium text-[#7A5B40]">
+              Base dish offer only · Add-ons &amp; upgrades charged normally
+              {promo.happyHourEndsAt ? ` · Ends ${promo.happyHourEndsAt}` : ""}
+              {promo.maxPromoQtyPerOrder
+                ? ` · Up to ${promo.maxPromoQtyPerOrder} per order`
+                : ""}
+            </p>
+          ) : null}
+          {!isOrderable ? (
+            <p className="mt-1.5 rounded-lg border border-[#E6B8AF] bg-[#FDF1EF] px-2.5 py-1 text-[11.5px] font-semibold text-[#9B2C2C]">
+              {promo?.unavailableReason ??
+                promo?.scheduleLabel ??
+                "This item is currently unavailable."}
+            </p>
+          ) : null}
         </div>
 
         {item.description ? (
@@ -290,6 +423,78 @@ function ItemDetailForm({
         ) : null}
       </div>
       <div className="flex max-h-[48dvh] flex-col gap-3.5 overflow-y-auto px-6 py-2.5 pb-4">
+        {promo?.isCombo && promo.comboComponents.length > 0 ? (
+          <div className="flex flex-col gap-1.5 rounded-xl border border-[#E6D6C1] bg-[#FBF4E9]/90 p-3">
+            <span className="text-[11px] font-bold uppercase tracking-[0.02em] text-[#5C3D26]">
+              Included in this Combo
+            </span>
+            <ul className="flex flex-col gap-1 text-[12.5px] text-[#30251D]">
+              {promo.comboComponents.map((comp) => (
+                <li key={comp.menuItemId} className="flex items-center justify-between gap-2">
+                  <span className="truncate font-medium">• {comp.name}</span>
+                  <span
+                    className={`shrink-0 text-[10.5px] font-semibold ${
+                      comp.available ? "text-[#47733B]" : "text-[#9B2C2C]"
+                    }`}
+                  >
+                    {comp.available ? "Included" : "Sold Out"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {promo?.isCombo && promo.comboChoiceGroups.length > 0
+          ? promo.comboChoiceGroups.map((group) => (
+              <fieldset key={group.id} className="flex flex-col gap-2 border-0 p-0">
+                <legend className="mb-1 text-[12px] font-bold uppercase tracking-[0.02em] text-[#30251D]">
+                  {group.label} {group.required ? "(Required)" : "(Optional)"}
+                </legend>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {group.options.map((opt) => {
+                    const selected = comboSelections[group.id] === opt.menuItemId;
+                    return (
+                      <label
+                        key={opt.menuItemId}
+                        className={`flex min-h-[42px] items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition-all ${
+                          !opt.available
+                            ? "cursor-not-allowed bg-[#F3ECE3] text-[#9A8C80] opacity-65"
+                            : selected
+                              ? "cursor-pointer bg-[#F4DFC4] text-[#80451F] ring-1 ring-[#C58B55]"
+                              : "cursor-pointer bg-[#FBF4E9]/90 text-[#302820] hover:bg-[#F5E8D5]"
+                        }`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <input
+                            type="radio"
+                            name={`combo-group-${group.id}`}
+                            disabled={!opt.available}
+                            checked={selected}
+                            onChange={() =>
+                              setComboSelections((prev) => ({
+                                ...prev,
+                                [group.id]: opt.menuItemId,
+                              }))
+                            }
+                            className="h-4 w-4 shrink-0 accent-[var(--urqr-primary)]"
+                          />
+                          <span className="truncate font-semibold">{opt.label}</span>
+                        </span>
+                        <span className="shrink-0 font-[var(--urqr-font-mono)] text-[11.5px] font-semibold">
+                          {!opt.available
+                            ? "Sold Out"
+                            : opt.priceDeltaPaise > 0
+                              ? `+${formatINR(opt.priceDeltaPaise)}`
+                              : "Included"}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            ))
+          : null}
         <fieldset className="flex flex-col gap-2 border-0 p-0">
           <legend className="mb-1 text-[12px] font-bold uppercase tracking-[0.02em] text-[#30251D]">
             Preferences &amp; Add-ons {quantity > 1 ? `(max ${quantity} per option)` : ""}
@@ -412,10 +617,10 @@ function ItemDetailForm({
 
         <button
           type="submit"
-          disabled={!item.available}
+          disabled={!isOrderable}
           className="urqr-focus h-[44px] sm:h-[46px] min-h-[44px] sm:min-h-[46px] min-w-0 flex-1 inline-flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-[#A45E2B] to-[#87451F] px-3 sm:px-4 py-2.5 text-[13px] sm:text-sm font-bold text-white shadow-[0_5px_12px_rgba(132,69,31,0.22)] transition hover:brightness-105 disabled:bg-[var(--urqr-disabled-bg)] disabled:text-[var(--urqr-disabled-text)] cursor-pointer"
         >
-          {item.available ? (
+          {isOrderable ? (
             <>
               <span className="truncate">{submitLabel}</span>
               <span className="shrink-0 whitespace-nowrap font-[var(--urqr-font-mono)] tabular-nums">
@@ -423,7 +628,11 @@ function ItemDetailForm({
               </span>
             </>
           ) : (
-            "Sold Out"
+            promo?.scheduleStatus === "UPCOMING"
+              ? "Upcoming"
+              : promo?.scheduleStatus === "ENDED"
+                ? "Schedule Ended"
+                : "Sold Out"
           )}
         </button>
       </div>
@@ -435,6 +644,7 @@ export function ItemDetailSheet({
   item,
   initialQuantity = 1,
   initialAddonCounts,
+  initialComboSelections,
   initialNotes = "",
   submitLabel = "Add",
   onClose,
@@ -521,10 +731,11 @@ export function ItemDetailSheet({
     >
       {item ? (
         <ItemDetailForm
-          key={`${item.id}:${initialQuantity}:${JSON.stringify(initialAddonCounts ?? {})}:${initialNotes}:${submitLabel}`}
+          key={`${item.id}:${initialQuantity}:${JSON.stringify(initialAddonCounts ?? {})}:${JSON.stringify(initialComboSelections ?? {})}:${initialNotes}:${submitLabel}`}
           item={item}
           initialQuantity={initialQuantity}
           initialAddonCounts={initialAddonCounts}
+          initialComboSelections={initialComboSelections}
           initialNotes={initialNotes}
           submitLabel={submitLabel}
           titleId={titleId}
