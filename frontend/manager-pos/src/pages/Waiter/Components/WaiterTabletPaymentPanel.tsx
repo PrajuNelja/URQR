@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowLeft,
@@ -6,9 +7,14 @@ import {
   CreditCard,
   Keyboard,
   Smartphone,
+  Users,
 } from "lucide-react";
 
 import { Button } from "../../../components/Buttons/Button";
+import {
+  ChairSplitOnlineWarningBanner,
+  StaffChairSplitStatusCard,
+} from "../../../components/Dashboard/StaffChairSplitStatusCard";
 import { formatInr, type OrderView } from "../../Table_Management/Types/Orders";
 import { formatWaiterFloorChairLabel } from "../Config/WaiterTabletFloorStatusConfig";
 import {
@@ -31,6 +37,9 @@ import { useWaiterTabletKeyboardField } from "../Hooks/useWaiterTabletKeyboard";
 
 export interface WaiterTabletPaymentPanelProps {
   tableCode: string;
+  chairCodeForSplit?: string;
+  allowWriteOff?: boolean;
+  onWriteOffSuccess?: () => void;
   paymentOrders: OrderView[];
   paymentTotal: number;
   paymentSubtotal: number;
@@ -60,6 +69,9 @@ export interface WaiterTabletPaymentPanelProps {
 
 export function WaiterTabletPaymentPanel({
   tableCode,
+  chairCodeForSplit,
+  allowWriteOff = false,
+  onWriteOffSuccess,
   paymentOrders,
   paymentTotal,
   paymentSubtotal,
@@ -88,6 +100,10 @@ export function WaiterTabletPaymentPanel({
 }: WaiterTabletPaymentPanelProps) {
   const resolvedRequestedMode: CustomerBillSettlementMode | null =
     customerRequestedMode ?? null;
+  const [activeTab, setActiveTab] = useState<"collect" | "split">("collect");
+  const effectiveChairCode =
+    chairCodeForSplit?.trim() ||
+    (!/^#?ORD-/i.test(tableCode.trim()) ? tableCode.trim() : "");
 
   const upiRefKeyboard = useWaiterTabletKeyboardField(
     paymentMode === "UPI"
@@ -140,23 +156,24 @@ export function WaiterTabletPaymentPanel({
       role="region"
       aria-label="Payment settlement"
       data-testid="waiter-payment-modal"
-      className={`flex flex-col overflow-hidden rounded-2xl shadow-xs ${WAITER_THEME.surfaceCard}`}
+      className={`h-full min-h-0 flex-1 flex flex-col overflow-hidden rounded-2xl shadow-xs ${WAITER_THEME.surfaceCard}`}
     >
       <header className="shrink-0 px-5 py-4 bg-[#FAF3E6] dark:bg-[#2E241C] border-b border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-2 min-w-0">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <button
             type="button"
             onClick={onBack}
-            className="px-3 py-1.5 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] text-xs font-bold inline-flex items-center gap-1.5 transition shrink-0 cursor-pointer"
+            aria-label="Back to order"
+            data-testid="waiter-payment-back-btn"
+            className="w-9 h-9 rounded-xl bg-[#FFFDF9] dark:bg-[#251D17] hover:bg-[#F5ECE4] text-[#2B1F17] dark:text-[#F5EEE0] border border-[#E6DEC8] dark:border-[#43352A] inline-flex items-center justify-center transition shrink-0 cursor-pointer"
           >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Add Items</span>
+            <ArrowLeft size={16} aria-hidden="true" />
           </button>
           <div className="min-w-0">
             <h3 className={WAITER_TYPOGRAPHY.pageTitle}>
               Payment
             </h3>
-            <p className={`${WAITER_TYPOGRAPHY.monoLabel} truncate`}>
+            <p className={`${WAITER_TYPOGRAPHY.monoLabel} break-words`}>
               {formatWaiterFloorChairLabel(tableCode)} •{" "}
               {paymentOrders.length > 1
                 ? `Single Chair Bill (${paymentOrders.length} orders)`
@@ -170,7 +187,44 @@ export function WaiterTabletPaymentPanel({
         />
       </header>
 
-      <div className="space-y-[16px] p-5 min-w-0">
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden space-y-[16px] p-5 min-w-0">
+        {effectiveChairCode && (
+          <div
+            role="tablist"
+            aria-label="Payment and chair split view"
+            className="grid grid-cols-2 gap-1 rounded-xl border border-[#E6DEC8] bg-[#FAF3E6] p-1 dark:border-[#43352A] dark:bg-[#2E241C]"
+          >
+            <button
+              type="button"
+              role="tab"
+              data-testid="waiter-payment-tab-collect"
+              aria-selected={activeTab === "collect"}
+              onClick={() => setActiveTab("collect")}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                activeTab === "collect"
+                  ? "bg-[#FFFDF9] text-[#2B1F17] shadow-2xs dark:bg-[#251D17] dark:text-[#F5EEE0]"
+                  : "text-[#78695B] hover:text-[#2B1F17] dark:text-[#BFAEA0]"
+              }`}
+            >
+              Collect Payment
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="waiter-payment-tab-split"
+              aria-selected={activeTab === "split"}
+              onClick={() => setActiveTab("split")}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                activeTab === "split"
+                  ? "bg-[#FFFDF9] text-[#8A5634] shadow-2xs dark:bg-[#251D17] dark:text-[#F5EEE0]"
+                  : "text-[#78695B] hover:text-[#2B1F17] dark:text-[#BFAEA0]"
+              }`}
+            >
+              <Users size={13} aria-hidden="true" />
+              <span>Split Status</span>
+            </button>
+          </div>
+        )}
         <div className={`p-[16px] flex flex-wrap items-center justify-between gap-3 ${WAITER_THEME.summaryDarkBox}`}>
           <div>
             <span className="text-xs text-[#D7CBB5]">Total Payable</span>
@@ -195,13 +249,46 @@ export function WaiterTabletPaymentPanel({
         {paymentOrders.length > 1 && (
           <div
             data-testid="waiter-single-chair-bill-banner"
-            className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-xl border border-[#DFCBB3] bg-[#FAF3E6] dark:border-[#43352A] dark:bg-[#2E241C] px-3.5 py-2 text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
+            className="flex flex-col gap-1.5 rounded-xl border border-[#DFCBB3] bg-[#FAF3E6] dark:border-[#43352A] dark:bg-[#2E241C] px-3.5 py-2.5 text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
           >
             <span>Single Chair Bill ({paymentOrders.length} orders combined)</span>
-            <span className="min-w-0 font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] truncate">
-              {paymentOrders.map((o) => `#${o.orderNumber}`).join(", ")}
+            <div className="flex flex-wrap gap-1.5">
+              {paymentOrders.map((o) => (
+                <span
+                  key={o.id}
+                  className="rounded-md border border-[#E6DEC8] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] px-2 py-0.5 font-mono text-[11px] font-bold text-[#5C3D26] dark:text-[#E6D8C8] break-all"
+                >
+                  #{o.orderNumber}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === "split" && effectiveChairCode ? (
+          <StaffChairSplitStatusCard
+            chairCode={effectiveChairCode}
+            allowWriteOff={allowWriteOff}
+            onWriteOffSuccess={onWriteOffSuccess}
+            variant="tablet"
+          />
+        ) : (
+        <>
+
+        {paymentPaidTotal > 0 && (
+          <div
+            data-testid="waiter-split-partial-banner"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F3D9A4] bg-[#FEF6E7] px-3.5 py-2 text-xs font-bold text-[#92400E]"
+          >
+            <span>Split Bill Partially Paid ({formatInr(paymentPaidTotal)} paid)</span>
+            <span className="font-mono font-extrabold tabular-nums">
+              Remaining: {formatInr(paymentTotal)}
             </span>
           </div>
+        )}
+
+        {effectiveChairCode && (
+          <ChairSplitOnlineWarningBanner chairCode={effectiveChairCode} />
         )}
 
         <WaiterPaymentBreakdownCard
@@ -420,8 +507,11 @@ export function WaiterTabletPaymentPanel({
             onChange={(next) => onCardDetailsChange?.(next)}
           />
         )}
+        </>
+        )}
       </div>
 
+      {activeTab === "collect" && (
       <footer className="shrink-0 space-y-3 border-t border-[#E6DEC8] bg-[#FAF3E6] px-4 lg:px-5 py-3.5 lg:py-4 dark:border-[#43352A] dark:bg-[#2E241C]">
         {paymentError && (
           <p
@@ -459,6 +549,7 @@ export function WaiterTabletPaymentPanel({
                   : `Confirm Cash Payment (${formatInr(paymentTotal)})`}
         </Button>
       </footer>
+      )}
     </div>
   );
 }

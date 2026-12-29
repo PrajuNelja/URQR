@@ -417,7 +417,7 @@ export function WaiterOrderSheet({
         {/* RIGHT COLUMN — 50% Menu Items Screen, KOT Cart Screen, OR Payment Screen */}
         <div className="min-[761px]:col-span-6 min-w-0 min-[761px]:h-full min-[761px]:min-h-0 flex flex-col">
           {state.showPaymentModal && state.paymentOrders.length > 0 ? (
-            <div className="min-[761px]:flex-1 min-[761px]:min-h-0 min-[761px]:overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+            <div className="min-[761px]:flex-1 min-[761px]:min-h-0 flex flex-col overflow-hidden">
               <WaiterTabletPaymentPanel
                 tableCode={table.tableCode}
                 paymentOrders={state.paymentOrders}
