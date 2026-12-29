@@ -48,6 +48,8 @@ export const adminQueryKeys = {
   devices: (scope: string) => ["admin", "devices", scope] as const,
   dailySales: (hotelId: string, from: string, to = from) =>
     ["admin", "daily-sales", hotelId, from, to] as const,
+  chainAnalytics: (hotelGroupId: string, from: string, to: string) =>
+    ["admin", "chain-analytics", hotelGroupId, from, to] as const,
   orders: (hotelId: string, from = "", to = "") =>
     ["admin", "orders", hotelId, from, to] as const,
   kitchenOrders: (hotelId: string) =>

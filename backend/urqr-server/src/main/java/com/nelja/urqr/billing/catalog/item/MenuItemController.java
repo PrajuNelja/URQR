@@ -97,7 +97,7 @@ public class MenuItemController {
         imageStorage.deleteAfterRollback(stored.imageUrl());
         ItemRequest requestWithImage = new ItemRequest(request.categoryId(), request.name(), request.price(),
                 request.discountPercent(), request.cgstRate(), request.sgstRate(), request.vatRate(),
-                request.kitchenStation(), stored.imageUrl(), request.dietaryType());
+                request.kitchenStation(), stored.imageUrl(), request.dietaryType(), request.canonicalSku());
         return createItem(jwt, requestWithImage);
     }
 
@@ -116,6 +116,7 @@ public class MenuItemController {
         }
         MenuItem item=new MenuItem(ids.nextMenuItemId(hotel,category.getName()),hotel,request.categoryId(),name,request.price());
         item.update(request.categoryId(),name,request.price(),cgstRate,sgstRate,vatRate,request.discountPercent());
+        if (request.canonicalSku() != null) item.setCanonicalSku(request.canonicalSku());
         applyDietaryType(item, category.getName(), name, request.dietaryType());
         applyStation(hotel, item, request.kitchenStation());
         applyImageUrl(item, request.imageUrl());
@@ -188,7 +189,7 @@ public class MenuItemController {
                         item.getName(), item.getPrice(), item.isAvailable(), item.getDiscountPercent(),
                         item.getCgstRate(), item.getSgstRate(), item.getVatRate(), item.getKitchenStation(),
                         item.getImageUrl(), addonsByItem.getOrDefault(item.getId(), List.of()),
-                        item.isVegetarian(), item.getDietaryType()))
+                        item.isVegetarian(), item.getDietaryType(), item.getCanonicalSku()))
                 .toList();
     }
 
@@ -211,7 +212,7 @@ public class MenuItemController {
         imageStorage.deleteAfterRollback(stored.imageUrl());
         ItemRequest requestWithImage = new ItemRequest(request.categoryId(), request.name(), request.price(),
                 request.discountPercent(), request.cgstRate(), request.sgstRate(), request.vatRate(),
-                request.kitchenStation(), stored.imageUrl(), request.dietaryType());
+                request.kitchenStation(), stored.imageUrl(), request.dietaryType(), request.canonicalSku());
         return updateItem(jwt, id, requestWithImage);
     }
 
@@ -226,6 +227,7 @@ public class MenuItemController {
         BigDecimal vat = request.vatRate() != null ? request.vatRate() : item.getVatRate();
         BigDecimal discount = request.discountPercent() != null ? request.discountPercent() : item.getDiscountPercent();
         item.update(request.categoryId(),name,request.price(),cgst,sgst,vat,discount);
+        if (request.canonicalSku() != null) item.setCanonicalSku(request.canonicalSku());
         applyDietaryType(item, category.getName(), name, request.dietaryType());
         applyStation(hotel, item, request.kitchenStation());
         if (request.imageUrl() != null) applyImageUrl(item, request.imageUrl());
@@ -244,6 +246,29 @@ public class MenuItemController {
     public ItemDto availability(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,@Valid @RequestBody AvailabilityRequest request) {
         String hotel=tenant.hotelId(jwt); MenuItem item=find(id,hotel); item.setAvailable(request.available()); items.save(item);
         audit.record(hotel,tenant.userId(jwt),"MENU_ITEM_AVAILABILITY_CHANGED","MenuItem",id.toString(),null,Boolean.toString(request.available())); enqueueCatalogUpdated(item, request.available() ? "MENU_ITEM_ENABLED" : "MENU_ITEM_DISABLED"); catalog.evictAfterCommit(hotel); return dto(item);
+    }
+
+    @PatchMapping("/{id}/canonical-sku")
+    @PreAuthorize("hasAnyRole('MANAGER','PROPERTY_ADMIN','PLATFORM_ADMIN')")
+    @Operation(summary = "Set or clear a menu item's chain analytics SKU")
+    public CanonicalSkuDto canonicalSku(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
+            @Valid @RequestBody CanonicalSkuRequest request) {
+        String hotel = tenant.hotelId(jwt);
+        MenuItem item = find(id, hotel);
+        String previous = item.getCanonicalSku();
+        try {
+            item.setCanonicalSku(request.canonicalSku());
+            items.save(item);
+        } catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage(), invalid);
+        } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This canonical SKU is already assigned to another menu item in this hotel", duplicate);
+        }
+        audit.record(hotel, tenant.userId(jwt), "MENU_ITEM_CANONICAL_SKU_CHANGED", "MenuItem", id,
+                previous, item.getCanonicalSku());
+        catalog.evictAfterCommit(hotel);
+        return new CanonicalSkuDto(item.getId(), item.getCanonicalSku());
     }
 
     @PostMapping(value = "/import-csv", consumes = { "text/csv", "text/plain" })
@@ -385,25 +410,33 @@ public class MenuItemController {
             @DecimalMin("0.00") @jakarta.validation.constraints.DecimalMax("100.00") @Digits(integer=3,fraction=2) BigDecimal vatRate,
             @Pattern(regexp = "^[A-Za-z0-9_ -]{2,32}$") String kitchenStation,
             @Size(max = 2048) String imageUrl,
-            @Pattern(regexp = "ALL|VEG|NON_VEG") String dietaryType) {
-        public ItemRequest(String categoryId,String name,BigDecimal price){this(categoryId,name,price,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,null,null,null);}
+            @Pattern(regexp = "ALL|VEG|NON_VEG") String dietaryType,
+            @Size(max = 64) @Pattern(regexp = "^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,63})?$") String canonicalSku) {
+        public ItemRequest(String categoryId,String name,BigDecimal price){this(categoryId,name,price,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,null,null,null,null);}
         public ItemRequest(String categoryId,String name,BigDecimal price,BigDecimal discountPercent,
                 BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate){
-            this(categoryId,name,price,discountPercent,cgstRate,sgstRate,vatRate,null,null,null);
+            this(categoryId,name,price,discountPercent,cgstRate,sgstRate,vatRate,null,null,null,null);
         }
         public ItemRequest(String categoryId,String name,BigDecimal price,BigDecimal discountPercent,
                 BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate,String kitchenStation){
-            this(categoryId,name,price,discountPercent,cgstRate,sgstRate,vatRate,kitchenStation,null,null);
+            this(categoryId,name,price,discountPercent,cgstRate,sgstRate,vatRate,kitchenStation,null,null,null);
         }
         public ItemRequest(String categoryId,String name,BigDecimal price,BigDecimal discountPercent,
                 BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate,String kitchenStation,String imageUrl){
-            this(categoryId,name,price,discountPercent,cgstRate,sgstRate,vatRate,kitchenStation,imageUrl,null);
+            this(categoryId,name,price,discountPercent,cgstRate,sgstRate,vatRate,kitchenStation,imageUrl,null,null);
+        }
+        public ItemRequest(String categoryId,String name,BigDecimal price,BigDecimal discountPercent,
+                BigDecimal cgstRate,BigDecimal sgstRate,BigDecimal vatRate,String kitchenStation,String imageUrl,
+                String dietaryType) {
+            this(categoryId,name,price,discountPercent,cgstRate,sgstRate,vatRate,kitchenStation,imageUrl,dietaryType,null);
         }
     }
     public record AddonOptionsRequest(
             @NotNull @jakarta.validation.constraints.Size(max = 40)
             List<@Valid AddonOptionRequest> addons) { }
     public record AvailabilityRequest(@NotNull Boolean available){}
+    public record CanonicalSkuRequest(@Size(max=64) @Pattern(regexp="^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,63})?$") String canonicalSku) { }
+    public record CanonicalSkuDto(String itemId, String canonicalSku) { }
     public record BatchAvailabilityRequest(
             @jakarta.validation.constraints.NotEmpty
             @jakarta.validation.constraints.Size(max = 1000)
@@ -419,18 +452,25 @@ public class MenuItemController {
     public record AllItemDto(String id, String categoryId, String categoryName, String name, BigDecimal price,
             boolean available, BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate,
             BigDecimal vatRate, String kitchenStation, String imageUrl, List<MenuItemAddonService.AddonOptionDto> addons,
-            boolean vegetarian, String dietaryType) {
+            boolean vegetarian, String dietaryType, String canonicalSku) {
+        public AllItemDto(String id, String categoryId, String categoryName, String name, BigDecimal price,
+                boolean available, BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate,
+                BigDecimal vatRate, String kitchenStation, String imageUrl,
+                List<MenuItemAddonService.AddonOptionDto> addons, boolean vegetarian, String dietaryType) {
+            this(id, categoryId, categoryName, name, price, available, discountPercent, cgstRate, sgstRate,
+                    vatRate, kitchenStation, imageUrl, addons, vegetarian, dietaryType, null);
+        }
         public AllItemDto(String id, String categoryId, String categoryName, String name, BigDecimal price,
                 boolean available, BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate,
                 BigDecimal vatRate, String kitchenStation, String imageUrl) {
             this(id, categoryId, categoryName, name, price, available, discountPercent, cgstRate, sgstRate, vatRate,
-                    kitchenStation, imageUrl, List.of(), true, "ALL");
+                    kitchenStation, imageUrl, List.of(), true, "ALL", null);
         }
         public AllItemDto(String id, String categoryId, String categoryName, String name, BigDecimal price,
                 boolean available, BigDecimal discountPercent, BigDecimal cgstRate, BigDecimal sgstRate,
                 BigDecimal vatRate, String kitchenStation, String imageUrl, List<MenuItemAddonService.AddonOptionDto> addons) {
             this(id, categoryId, categoryName, name, price, available, discountPercent, cgstRate, sgstRate, vatRate,
-                    kitchenStation, imageUrl, addons, true, "ALL");
+                    kitchenStation, imageUrl, addons, true, "ALL", null);
         }
     }
 }

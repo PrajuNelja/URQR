@@ -47,6 +47,7 @@ export interface MenuItemDto {
   sgstRate?: number;
   vatRate?: number;
   imageUrl?: string | null;
+  canonicalSku?: string | null;
   vegetarian?: boolean;
   dietaryType?: "ALL" | "VEG" | "NON_VEG";
   kitchenStation?: string;
@@ -64,6 +65,7 @@ export interface MenuItemInput {
   imageUrl?: string;
   dietaryType?: "ALL" | "VEG" | "NON_VEG";
   kitchenStation?: string;
+  canonicalSku?: string;
 }
 
 export class CatalogApiError extends Error {

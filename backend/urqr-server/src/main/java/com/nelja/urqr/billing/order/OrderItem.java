@@ -30,6 +30,8 @@ public class OrderItem {
     private String menuItemId;
     @Column(name = "name_snapshot", nullable = false, length = 160)
     private String nameSnapshot;
+    @Column(name = "canonical_sku_snapshot", length = 64)
+    private String canonicalSkuSnapshot;
     @Column(name = "price_snapshot", nullable = false, precision = 12, scale = 2)
     private BigDecimal priceSnapshot;
     @Column(nullable = false)
@@ -74,17 +76,26 @@ public class OrderItem {
 
     public OrderItem(String id, String hotelId, String orderId, String menuItemId, String name, BigDecimal price, int quantity,
             BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal total) {
-        this(id, hotelId, orderId, menuItemId, name, price, quantity, discount, cgst, sgst, vat, total, null, List.of());
+        this(id, hotelId, orderId, menuItemId, name, null, price, quantity, discount, cgst, sgst, vat, total, null, List.of());
     }
 
     public OrderItem(String id, String hotelId, String orderId, String menuItemId, String name, BigDecimal price, int quantity,
             BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat, BigDecimal total,
             String customerNote, List<String> addons) {
+        this(id, hotelId, orderId, menuItemId, name, null, price, quantity, discount, cgst, sgst, vat, total,
+                customerNote, addons);
+    }
+
+    public OrderItem(String id, String hotelId, String orderId, String menuItemId, String name, String canonicalSku,
+            BigDecimal price, int quantity, BigDecimal discount, BigDecimal cgst, BigDecimal sgst, BigDecimal vat,
+            BigDecimal total, String customerNote, List<String> addons) {
         this.id = id;
         this.hotelId = hotelId;
         this.orderId = orderId;
         this.menuItemId = menuItemId;
         nameSnapshot = name;
+        canonicalSkuSnapshot = canonicalSku == null || canonicalSku.isBlank()
+                ? null : canonicalSku.trim().toUpperCase(java.util.Locale.ROOT);
         priceSnapshot = price;
         setQuantity(quantity);
         discountAmount = discount;
@@ -103,6 +114,7 @@ public class OrderItem {
     public String getOrderId() { return orderId; }
     public String getMenuItemId() { return menuItemId; }
     public String getNameSnapshot() { return nameSnapshot; }
+    public String getCanonicalSkuSnapshot() { return canonicalSkuSnapshot; }
     public BigDecimal getPriceSnapshot() { return priceSnapshot; }
     public int getQuantity() { return quantity; }
     public BigDecimal getDiscountAmount() { return discountAmount; }

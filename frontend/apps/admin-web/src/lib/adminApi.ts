@@ -15,7 +15,7 @@ import {
   type PlatformHotel,
 } from "@urqr/types";
 import { apiClient } from "./apiClient";
-import type { QrBatchSticker } from "./qrSvg";
+import { triggerFileDownload, type QrBatchSticker } from "./qrSvg";
 import { ADMIN_COPY } from "./adminCopy";
 import { useAdminAuthStore } from "../stores/adminAuthStore";
 
@@ -318,6 +318,87 @@ export const SaasPlanSchema = z.object({
   manualPlanActivationEnabled: z.boolean(),
 });
 export type SaasPlan = z.infer<typeof SaasPlanSchema>;
+
+export const ChainAnalyticsTenderSchema = z.object({
+  method: z.string(),
+  amount: z.number(),
+  orderCount: z.number().int().nonnegative(),
+});
+export const ChainAnalyticsTopItemSchema = z.object({
+  key: z.string(),
+  itemName: z.string(),
+  quantity: z.number().int().nonnegative(),
+  salesExTax: z.number(),
+  taxTotal: z.number(),
+});
+export const ChainAnalyticsOutletSchema = z.object({
+  hotelId: z.string(),
+  hotelName: z.string(),
+  currencyCode: z.string().length(3),
+  timezone: z.string(),
+  paidOrderCount: z.number().int().nonnegative(),
+  cancelledOrderCount: z.number().int().nonnegative(),
+  grossSales: z.number(),
+  netSales: z.number(),
+  netSalesExTax: z.number().optional(),
+  refundedAmount: z.number(),
+  taxTotal: z.number(),
+  discountTotal: z.number(),
+  chairTurns: z.number().int().nonnegative(),
+  averageChairTurnSeconds: z.number().nonnegative(),
+  expectedCash: z.number().optional().default(0),
+  countedCash: z.number().nullable().optional(),
+  cashVariance: z.number().nullable().optional(),
+  hasCashCount: z.boolean().optional().default(false),
+  tenders: z.array(ChainAnalyticsTenderSchema),
+  topItems: z.array(ChainAnalyticsTopItemSchema),
+});
+export const ChainAnalyticsReportSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  generatedAt: z.string(),
+  outlets: z.array(ChainAnalyticsOutletSchema),
+  pendingRollupDays: z.number().int().nonnegative().optional().default(0),
+  chainTopItems: z.array(z.object({
+    key: z.string(),
+    itemName: z.string(),
+    currencyCode: z.string().length(3),
+    quantity: z.number().int().nonnegative(),
+    salesExTax: z.number(),
+    taxTotal: z.number(),
+    outletCount: z.number().int().nonnegative(),
+  })).default([]),
+});
+export type ChainAnalyticsReport = z.infer<typeof ChainAnalyticsReportSchema>;
+
+export async function fetchPropertyGroupChainAnalytics(
+  from: string,
+  to: string,
+): Promise<ChainAnalyticsReport> {
+  const res = await apiClient.get<unknown>("/property-admin/analytics/chain", {
+    params: { from, to },
+  });
+  return ChainAnalyticsReportSchema.parse(res.data);
+}
+
+export async function downloadPropertyGroupChainAnalyticsCsv(
+  from: string,
+  to: string,
+): Promise<void> {
+  const res = await apiClient.get<string>("/property-admin/analytics/chain/export", {
+    params: { from, to },
+    responseType: "text",
+  });
+  triggerFileDownload(`chain-analytics-${from}-to-${to}.csv`, res.data, "text/csv;charset=utf-8");
+}
+
+export async function recordPropertyGroupCashClose(input: {
+  hotelId: string;
+  businessDate: string;
+  countedCash: number;
+}): Promise<void> {
+  await apiClient.put<void>("/property-admin/analytics/chain/cash-close", input);
+}
 
 export const SaasBillingProfileSchema = z.object({
   legalName: z.string(),

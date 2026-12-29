@@ -25,6 +25,7 @@ export interface MenuItemListItem extends Dish {
   pricePaise?: number;
   dietaryType?: ItemDietaryType;
   kitchenStation?: string;
+  canonicalSku?: string | null;
 }
 
 export interface MenuItemListProps {

@@ -42,6 +42,7 @@ export function SaasBillingPage() {
   const plans = plansQuery.data ?? [];
   const current = billingQuery.data?.subscription ?? null;
   const manualActivationEnabled = plans.some((plan) => plan.manualPlanActivationEnabled);
+  const hasAnnualPlans = plans.some((plan) => plan.annualPricePaise != null);
   const activePlan = useMemo(
     () => plans.find((plan) => plan.planCode === (selectedPlan || current?.planCode)) ?? plans[0],
     [plans, selectedPlan, current?.planCode],
@@ -120,13 +121,15 @@ export function SaasBillingPage() {
             <h2 className="text-lg font-bold">Available plans</h2>
             <p className="mt-1 text-sm text-(--urqr-text-secondary)">Chair quota is per hotel outlet. Existing chairs and open sessions are preserved when a plan changes.</p>
           </div>
-          <div className="inline-flex rounded-lg bg-(--urqr-surface-alt) p-1">
-            {(["MONTHLY", "ANNUAL"] as const).map((value) => (
-              <button key={value} type="button" onClick={() => setInterval(value)} className={`rounded-md px-3 py-2 text-xs font-bold ${interval === value ? "bg-(--urqr-primary) text-white" : "text-(--urqr-text-secondary)"}`}>
-                {value === "MONTHLY" ? "Monthly" : "Annual"}
-              </button>
-            ))}
-          </div>
+          {hasAnnualPlans && (
+            <div aria-label="Billing interval" className="inline-flex rounded-lg bg-(--urqr-surface-alt) p-1">
+              {(["MONTHLY", "ANNUAL"] as const).map((value) => (
+                <button key={value} type="button" aria-pressed={interval === value} onClick={() => setInterval(value)} className={`rounded-md px-3 py-2 text-xs font-bold ${interval === value ? "bg-(--urqr-primary) text-white" : "text-(--urqr-text-secondary)"}`}>
+                  {value === "MONTHLY" ? "Monthly" : "Annual"}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {plans.length === 0 ? (
@@ -140,6 +143,7 @@ export function SaasBillingPage() {
                 <button key={plan.planCode} type="button" onClick={() => setSelectedPlan(plan.planCode)} className={`rounded-xl border p-4 text-left transition ${selected ? "border-(--urqr-primary) bg-(--urqr-surface-alt) ring-1 ring-(--urqr-primary)" : "border-(--urqr-border) hover:border-(--urqr-primary)"}`}>
                   <div className="flex items-center justify-between"><span className="font-bold">{plan.displayName}</span>{selected && <BadgeCheck className="h-5 w-5 text-(--urqr-primary)" />}</div>
                   <div className="mt-3 text-lg font-bold">{money(price)} <span className="text-xs font-medium text-(--urqr-text-muted)">/{interval === "MONTHLY" ? "month" : "year"}</span></div>
+                  <p className="mt-2 text-xs leading-5 text-(--urqr-text-secondary)">{plan.description}</p>
                   <div className="mt-3 space-y-1 text-xs text-(--urqr-text-secondary)">
                     <p>{plan.maxHotels == null ? "Unlimited hotels" : `${plan.maxHotels} hotel${plan.maxHotels === 1 ? "" : "s"}`}</p>
                     <p>{plan.maxActiveChairsPerHotel == null ? "Unlimited chairs per hotel" : `${plan.maxActiveChairsPerHotel} chairs per hotel base quota`}</p>

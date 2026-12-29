@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
+  BarChart3,
   Building2,
   Check,
   ChevronDown,
@@ -263,6 +264,13 @@ function getUserInitials(value: string): string {
               "Subscription billing",
               "/admin-web/billing",
               "nav-property-billing"
+            )}
+
+            {isPropertyAdmin && NavItemComponent(
+              <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />,
+              "Chain analytics",
+              "/admin-web/analytics",
+              "nav-property-chain-analytics"
             )}
 
             {/* Property Owner & Platform Admin: L2 (Manager starts at L3) */}

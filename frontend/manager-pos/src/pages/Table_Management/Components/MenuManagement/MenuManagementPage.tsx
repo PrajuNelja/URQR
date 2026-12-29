@@ -244,6 +244,7 @@ export default function MenuManagementPage() {
           available: item.available,
           dietaryType: item.dietaryType,
           kitchenStation: item.kitchenStation ?? "ALL",
+          canonicalSku: item.canonicalSku,
           discountPercent: item.discountPercent,
           cgstRate: item.cgstRate,
           sgstRate: item.sgstRate,
@@ -441,6 +442,7 @@ export default function MenuManagementPage() {
         available: editingItem.available,
         discountPercent: editingItem.discountPercent,
         imageUrl: editingItem.imageUrl,
+        canonicalSku: editingItem.canonicalSku ?? "",
         addons: editingItem.addons,
       };
     }
@@ -601,6 +603,7 @@ export default function MenuManagementPage() {
                   vatRate: resolvedVatRate,
                   discountPercent: payload.discountPercent,
                   imageUrl: payload.imageUrl,
+                  canonicalSku: payload.canonicalSku,
                 }
               : i,
           ),
@@ -622,6 +625,7 @@ export default function MenuManagementPage() {
             vatRate: resolvedVatRate,
             discountPercent: payload.discountPercent,
             imageUrl: payload.imageUrl,
+            canonicalSku: payload.canonicalSku,
           },
           ...prev,
         ]);
@@ -646,6 +650,7 @@ export default function MenuManagementPage() {
       vatRate: resolvedVatRate,
       dietaryType: payload.dietaryType,
       kitchenStation: payload.kitchenStation ?? "ALL",
+      canonicalSku: payload.canonicalSku,
     };
 
     try {

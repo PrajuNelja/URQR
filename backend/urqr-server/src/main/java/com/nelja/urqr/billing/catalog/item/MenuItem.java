@@ -19,6 +19,7 @@ public class MenuItem {
  @Column(name="discount_percent",nullable=false,precision=5,scale=2) private BigDecimal discountPercent=BigDecimal.ZERO;
  @Column(name="kitchen_station",nullable=false,length=32) private String kitchenStation="ALL";
  @Column(name="image_url",length=2048) private String imageUrl;
+ @Column(name="canonical_sku",length=64) private String canonicalSku;
  @Column(name="is_vegetarian",nullable=false) private boolean vegetarian;
  @Column(name="dietary_type",length=16) private String dietaryType;
  @ManyToOne(fetch=FetchType.LAZY) @JoinColumns({@JoinColumn(name="hotel_id",referencedColumnName="hotel_id",insertable=false,updatable=false),@JoinColumn(name="category_id",referencedColumnName="id",insertable=false,updatable=false)}) private MenuCategory category;
@@ -27,6 +28,13 @@ public class MenuItem {
  public BigDecimal getCgstRate(){return cgstRate;} public BigDecimal getSgstRate(){return sgstRate;} public BigDecimal getVatRate(){return vatRate;} public BigDecimal getDiscountPercent(){return discountPercent;}
  public String getKitchenStation(){return kitchenStation;}
  public String getImageUrl(){return imageUrl;}
+ public String getCanonicalSku(){return canonicalSku;}
+ public void setCanonicalSku(String value){
+  if(value==null||value.isBlank()){canonicalSku=null;return;}
+  String normalized=value.trim().toUpperCase(java.util.Locale.ROOT);
+  if(normalized.length()>64||!normalized.matches("[A-Z0-9][A-Z0-9._-]{0,63}"))throw new IllegalArgumentException("Canonical SKU must use letters, numbers, dots, underscores, or hyphens");
+  canonicalSku=normalized;
+ }
  public void setImageUrl(String value){
   if(value==null){imageUrl=null;return;}
   String normalized=value.trim();

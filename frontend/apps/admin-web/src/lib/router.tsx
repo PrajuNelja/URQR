@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { AdminShell } from "../components/AdminShell";
 import { FinanceAuditPage } from "../pages/FinanceAuditPage";
+import { ChainAnalyticsPage } from "../pages/ChainAnalyticsPage";
 import { LoginPage } from "../pages/LoginPage";
 import { OperationsPage } from "../pages/OperationsPage";
 import { PlatformPage } from "../pages/PlatformPage";
@@ -137,6 +138,17 @@ function buildRouteTree() {
     },
   });
 
+  const chainAnalyticsRoute = createRoute({
+    getParentRoute: () => protectedLayoutRoute,
+    path: "/admin-web/analytics",
+    component: ChainAnalyticsPage,
+    beforeLoad: () => {
+      if (!useAdminAuthStore.getState().isPropertyAdmin()) {
+        throw redirect({ to: signedInLandingPath() ?? "/login" });
+      }
+    },
+  });
+
   const requireAdminWebRole = () => {
     const auth = useAdminAuthStore.getState();
     if (
@@ -178,6 +190,7 @@ function buildRouteTree() {
       adminWebIndexRoute,
       configRoute,
       billingRoute,
+      chainAnalyticsRoute,
       staffRoute,
       operationsRoute,
       financeRoute,

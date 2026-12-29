@@ -964,7 +964,7 @@ public class PosOrderService {
             OrderCalculationEngine.LineCalculation line = calculation.calculate(item, input.quantity(), addonUnitDelta);
             String orderItemId = ids.nextOrderItemId(order.getId());
             OrderItem orderItem = new OrderItem(orderItemId, hotelId, order.getId(), item.getId(),
-                    item.getName(), item.getPrice().add(addonUnitDelta), input.quantity(), line.discount(), line.cgst(),
+                    item.getName(), item.getCanonicalSku(), item.getPrice().add(addonUnitDelta), input.quantity(), line.discount(), line.cgst(),
                     line.sgst(), line.vat(), line.total(), cleanItemNote(input.notes()), addonNames);
             OrderItem previous = previousLinesByMenuId.get(item.getId());
             if (previous != null) {

@@ -113,6 +113,8 @@ function createItemFormSchema(validCategoryIds: string[]) {
         "Item name contains unsupported characters."
       )
       .max(160, "Item name must be 160 characters or fewer."),
+    canonicalSku: z.string().trim().max(64, "Canonical SKU must be 64 characters or fewer.")
+      .regex(/^$|^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, "Use letters, numbers, dots, underscores, or hyphens."),
     priceInr: z
       .string()
       .trim()
@@ -182,6 +184,7 @@ function createItemFormSchema(validCategoryIds: string[]) {
 type FieldErrors = Partial<
   Record<
     | "name"
+    | "canonicalSku"
     | "priceInr"
     | "gstPercent"
     | "cgstRate"
@@ -220,6 +223,7 @@ export function ItemForm({
 
   const [prevInitialValues, setPrevInitialValues] = useState(initialValues);
   const [name, setName] = useState(initialValues?.name ?? "");
+  const [canonicalSku, setCanonicalSku] = useState(initialValues?.canonicalSku ?? "");
   const [priceInr, setPriceInr] = useState(
     initialPricePaise !== undefined ? paiseToINRInput(initialPricePaise) : ""
   );
@@ -276,6 +280,7 @@ export function ItemForm({
     const nextPaise = initialValues?.pricePaise ?? initialValues?.price;
     const nextGst = resolveInitialGst(initialValues);
     setName(initialValues?.name ?? "");
+    setCanonicalSku(initialValues?.canonicalSku ?? "");
     setPriceInr(nextPaise !== undefined ? paiseToINRInput(nextPaise) : "");
     setGstPercent(nextGst);
     setCgstRate(resolveInitialTaxRate(initialValues?.cgstRate, nextGst));
@@ -442,6 +447,7 @@ export function ItemForm({
       await Promise.resolve(
         onSubmit({
           name: result.data.name,
+          canonicalSku: result.data.canonicalSku.trim(),
           pricePaise,
           gstPercent: Number(result.data.gstPercent) as AllowedGstRate,
           ...(isReference
@@ -920,6 +926,20 @@ export function ItemForm({
         </div>
       </div>
 
+      <InputField
+        label="Chain analytics SKU (optional)"
+        name="canonicalSku"
+        value={canonicalSku}
+        onChange={(event) => {
+          setCanonicalSku(event.target.value);
+          if (fieldErrors.canonicalSku) setFieldErrors((previous) => ({ ...previous, canonicalSku: undefined }));
+        }}
+        placeholder="e.g. BUTTER-CHICKEN"
+        maxLength={64}
+        error={fieldErrors.canonicalSku}
+        disabled={isPending}
+      />
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6 items-start">
         <div className="min-w-0">
           {renderSelectField({
@@ -1180,6 +1200,20 @@ export function ItemForm({
           })}
         </div>
       </div>
+
+      <InputField
+        label="Chain analytics SKU (optional)"
+        name="canonicalSku"
+        value={canonicalSku}
+        onChange={(event) => {
+          setCanonicalSku(event.target.value);
+          if (fieldErrors.canonicalSku) setFieldErrors((previous) => ({ ...previous, canonicalSku: undefined }));
+        }}
+        placeholder="e.g. BUTTER-CHICKEN"
+        maxLength={64}
+        error={fieldErrors.canonicalSku}
+        disabled={isPending}
+      />
 
       {/* Category & Price (₹) — matching specification order */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 sm:gap-6 items-start">

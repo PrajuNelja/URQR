@@ -157,4 +157,42 @@ describe("SaaS owner plan activation flow", () => {
     expect(button).toBeDisabled();
     expect(screen.getByText("Plan activation is not enabled in this environment.")).toBeTruthy();
   });
+
+  it("shows the published hotel package catalog without an unavailable annual interval", async () => {
+    const packageNames = [
+      "Customer QR, Menu Display, Rating",
+      "Custom",
+      "Waiter",
+      "Manager",
+      "Customer and Kitchen",
+      "Kitchen and Manager",
+      "Customer + Manager",
+      "Waiter Mobile and Tablet, Kitchen",
+      "Waiter Mobile and Tablet, Manager",
+      "Kitchen, Waiter Tablet & Mobile, Manager",
+      "Customer, Waiter Mobile & Tablet, Manager",
+      "All-In-One Flagship Suite",
+    ];
+    server.use(
+      http.get("*/api/v1/property-admin/billing", () => HttpResponse.json(emptyBilling)),
+      http.get("*/api/v1/property-admin/billing/plans", () => HttpResponse.json(
+        packageNames.map((displayName, index) => ({
+          ...publishedPlan,
+          planCode: `PACKAGE_${index + 1}`,
+          displayName,
+          description: `${displayName} package`,
+          monthlyPricePaise: (index + 1) * 100_00,
+          annualPricePaise: null,
+        })),
+      )),
+    );
+
+    renderPage();
+    for (const name of packageNames) {
+      expect(await screen.findByText(name)).toBeTruthy();
+    }
+    expect(screen.queryByRole("button", { name: "Annual" })).toBeNull();
+    expect(screen.getByText(/no payment is collected/i)).toBeTruthy();
+    expect(screen.queryByText(/razorpay/i)).toBeNull();
+  });
 });
