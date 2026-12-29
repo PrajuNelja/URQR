@@ -48,10 +48,10 @@ export function StitchCheckoutShell({
             ) : null}
 
             <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[20px] text-[var(--urqr-text)]">
+              <span className="font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[20px] text-[var(--urqr-text)] break-words">
                 {title}
               </span>
-              <span className="truncate text-[12px] font-medium leading-[16px] text-[var(--urqr-text-muted)]">
+              <span className="text-[11.5px] font-medium leading-[15px] text-[var(--urqr-text-muted)] break-words whitespace-normal">
                 {subtitle}
               </span>
             </div>

@@ -257,6 +257,7 @@ export const ChairSplitRoundOrderSchema = z.object({
   grandTotalPaise: z.number().int().nonnegative(),
   paidPaise: z.number().int().nonnegative(),
   writeOffPaise: z.number().int().nonnegative(),
+  trackingToken: z.string().nullable().optional(),
 });
 export type ChairSplitRoundOrder = z.infer<typeof ChairSplitRoundOrderSchema>;
 
@@ -320,6 +321,7 @@ export const ChairSplitBillStateSchema = z.object({
   orders: z.array(ChairSplitRoundOrderSchema),
   units: z.array(ChairSplitUnitItemSchema),
   shares: z.array(ChairSplitShareSummarySchema),
+  settledTrackingToken: z.string().nullable().optional(),
 });
 export type ChairSplitBillStateResponse = z.infer<typeof ChairSplitBillStateSchema>;
 

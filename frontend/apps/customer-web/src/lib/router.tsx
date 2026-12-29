@@ -55,19 +55,22 @@ const chairSearchSchema = z
     st: z.string().trim().min(1).max(2048).optional().catch(undefined),
     split: z.union([z.string(), z.number(), z.boolean()]).optional().catch(undefined),
     share: z.string().trim().min(1).max(120).optional().catch(undefined),
+    paid: z.string().trim().min(1).max(16).optional().catch(undefined),
   })
   .passthrough();
 
 function sanitizeChairSearch(
   search: Record<string, unknown>,
-): { t?: string; qr_token?: string; st?: string } {
+): { t?: string; qr_token?: string; st?: string; paid?: string } {
   const parsed = chairSearchSchema.safeParse(search);
   if (!parsed.success) return {};
   const t = parsed.data.t ?? parsed.data.qr_token;
   const st = parsed.data.st;
+  const paid = parsed.data.paid;
   return {
     ...(t ? { t } : {}),
     ...(st ? { st } : {}),
+    ...(paid ? { paid } : {}),
   };
 }
 
@@ -249,6 +252,7 @@ const chairSplitRoute = createRoute({
         chairCode={chairCode.trim().toUpperCase()}
         qrToken={search.t}
         splitJoinToken={search.st}
+        paid={search.paid}
       />
     );
   },
