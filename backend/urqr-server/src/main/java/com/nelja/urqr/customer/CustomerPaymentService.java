@@ -181,7 +181,17 @@ public class CustomerPaymentService {
                              ORDER BY p2.created_at DESC, ar.created_at DESC
                              LIMIT 1),
                            NULLIF(BTRIM(r.snapshot->>'settledBy'), '')
-                       ) AS settled_by
+                       ) AS settled_by,
+                       COALESCE((
+                           SELECT SUM(p3.amount)
+                             FROM payment p3
+                            WHERE p3.hotel_id = o.hotel_id AND p3.order_id = o.id AND p3.refund_status = 'NONE'
+                       ), 0) AS paid_amount,
+                       GREATEST(0, o.grand_total - COALESCE((
+                           SELECT SUM(p3.amount)
+                             FROM payment p3
+                            WHERE p3.hotel_id = o.hotel_id AND p3.order_id = o.id AND p3.refund_status = 'NONE'
+                       ), 0) - COALESCE(o.write_off_amount, 0)) AS balance_due
                   FROM pos_order o
                   LEFT JOIN receipt r ON r.hotel_id = o.hotel_id AND r.order_id = o.id
                  WHERE o.hotel_id = ? AND o.id = ?
@@ -190,9 +200,11 @@ public class CustomerPaymentService {
             var receiptTimestamp = rs.getTimestamp("receipt_created_at");
             String settledBy = rs.getString("settled_by");
             String cleanSettledBy = settledBy == null || settledBy.isBlank() ? null : settledBy.trim();
+            long paidPaise = toPaise(rs.getBigDecimal("paid_amount"));
+            long balanceDuePaise = toPaise(rs.getBigDecimal("balance_due"));
             return new OrderPaymentDetails(rs.getString("payment_status"), rs.getString("payment_method"),
                     rs.getString("receipt_number"), receiptTimestamp == null ? null : receiptTimestamp.toInstant(),
-                    cleanSettledBy);
+                    cleanSettledBy, paidPaise, balanceDuePaise);
         }, hotelId, orderId);
         return details.stream().findFirst().orElseThrow(CustomerPaymentService::notFound);
     }
@@ -204,6 +216,14 @@ public class CustomerPaymentService {
             throw badRequest("Valid payment intent id is required");
         }
         String hotelId = tokens.verifyOrderTrackingToken(orderId, trackingToken);
+        return applyDevOutcomeAuthorized(hotelId, orderId, intentId, requestedOutcome, failureReason);
+    }
+
+    public DevOutcomeResult applyDevOutcomeAuthorized(String hotelId, String orderId, String intentId,
+            String requestedOutcome, String failureReason) {
+        if (!validIdentifier(intentId, 96)) {
+            throw badRequest("Valid payment intent id is required");
+        }
         rls.bindHotel(hotelId);
 
         String normalizedOutcome = requestedOutcome == null ? "" : requestedOutcome.trim().toUpperCase(Locale.ROOT);
@@ -593,10 +613,15 @@ public class CustomerPaymentService {
             String currency, String method, String status, String upiUrl, String paymentUrl,
             String providerTransactionId) { }
     public record OrderPaymentDetails(String paymentStatus, String paymentMethod,
-            String receiptNumber, Instant receiptCreatedAt, String settledBy) {
+            String receiptNumber, Instant receiptCreatedAt, String settledBy,
+            Long paidPaise, Long balanceDuePaise) {
+        public OrderPaymentDetails(String paymentStatus, String paymentMethod,
+                String receiptNumber, Instant receiptCreatedAt, String settledBy) {
+            this(paymentStatus, paymentMethod, receiptNumber, receiptCreatedAt, settledBy, null, null);
+        }
         public OrderPaymentDetails(String paymentStatus, String paymentMethod,
                 String receiptNumber, Instant receiptCreatedAt) {
-            this(paymentStatus, paymentMethod, receiptNumber, receiptCreatedAt, null);
+            this(paymentStatus, paymentMethod, receiptNumber, receiptCreatedAt, null, null, null);
         }
     }
     public record WebhookResult(String status, boolean duplicate) { }

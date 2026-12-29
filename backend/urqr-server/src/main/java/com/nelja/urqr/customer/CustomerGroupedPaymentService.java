@@ -42,6 +42,8 @@ public class CustomerGroupedPaymentService {
     private final GuestPaymentSettlement settlement;
     private final WaiterChairAssignmentGuard waiterAssignments;
     private final Duration intentTtl;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ChairSplitBillService splitBills;
 
     @org.springframework.beans.factory.annotation.Autowired
     public CustomerGroupedPaymentService(PublicTableTokenService tokens, HotelRlsContext rls,
@@ -219,6 +221,9 @@ public class CustomerGroupedPaymentService {
         group = loadGroup(hotelId, groupId, true);
         if (PENDING_STATUSES.contains(group.status())) {
             expireGroup(group);
+            if (splitBills != null && isSplitGroup(hotelId, groupId)) {
+                splitBills.releaseOnSplitPaymentFailure(hotelId, groupId);
+            }
         } else {
             clearReservations(hotelId, groupId);
         }
@@ -238,6 +243,11 @@ public class CustomerGroupedPaymentService {
             }
         }
         GroupPayment group = loadGroup(hotelId, groupId, true);
+        if (splitBills != null && isSplitGroup(hotelId, groupId)) {
+            splitBills.settleSplitShareFromCapture(hotelId, groupId, null, "CASH",
+                    group.amountPaise(), true, userId, callerRole);
+            return response(loadGroup(hotelId, groupId, false));
+        }
         if (!"CASH".equals(group.method())) throw conflict("Only a grouped cash payment can be confirmed here");
         if ("CASH_CONFIRMED".equals(group.status())) return response(group);
         if (!"AWAITING_CASH".equals(group.status())) {
@@ -275,6 +285,14 @@ public class CustomerGroupedPaymentService {
         rls.bindHotel(observed.hotelId());
         List<String> orderIds = memberOrderIds(observed.hotelId(), observed.id());
         lockOrders(observed.hotelId(), orderIds);
+        if (splitBills != null && isSplitGroup(observed.hotelId(), observed.id())) {
+            String captureMethod = event.method() == null || event.method().isBlank()
+                    ? observed.method() : event.method().trim().toUpperCase(Locale.ROOT);
+            CustomerPaymentService.WebhookResult splitResult = splitBills.settleSplitShareFromCapture(
+                    observed.hotelId(), observed.id(), event.providerPaymentId(),
+                    captureMethod, event.amountPaise(), false, null, null);
+            if (splitResult != null) return splitResult;
+        }
         GroupPayment group = loadGroup(observed.hotelId(), observed.id(), true);
         if ("CAPTURED".equals(group.status())) {
             if (!event.providerPaymentId().equals(group.providerPaymentId())) {
@@ -331,6 +349,9 @@ public class CustomerGroupedPaymentService {
                    SET status = 'PAYMENT_FAILED', updated_at = clock_timestamp()
                  WHERE hotel_id = ? AND id = ? AND status = 'PENDING'
                 """, group.hotelId(), group.id());
+        if (splitBills != null && isSplitGroup(group.hotelId(), group.id())) {
+            splitBills.releaseOnSplitPaymentFailure(group.hotelId(), group.id());
+        }
         return new CustomerPaymentService.WebhookResult("PAYMENT_FAILED", false);
     }
 
@@ -359,17 +380,18 @@ public class CustomerGroupedPaymentService {
             throw conflict("Only a full refund matching the grouped payment can be recorded");
         }
         List<GroupPaymentRow> rows = jdbc.query("""
-                SELECT member.order_id, member.payment_reference_no, payment.method, payment.amount,
+                SELECT member.order_id, payment.reference_no AS payment_reference_no, payment.method, payment.amount,
                        payment.refund_status
                   FROM customer_payment_group_order member
                   JOIN payment ON payment.hotel_id = member.hotel_id
                               AND payment.order_id = member.order_id
-                              AND payment.reference_no = member.payment_reference_no
+                              AND (payment.reference_no = member.payment_reference_no
+                                   OR payment.reference_no = ?)
                  WHERE member.hotel_id = ? AND member.payment_group_id = ?
                  ORDER BY member.order_id
                 """, (rs, row) -> new GroupPaymentRow(rs.getString("order_id"),
                 rs.getString("payment_reference_no"), rs.getString("method"), rs.getBigDecimal("amount"),
-                rs.getString("refund_status")), group.hotelId(), group.id());
+                rs.getString("refund_status")), event.providerPaymentId(), group.hotelId(), group.id());
         List<GroupOrder> members = loadGroupOrders(group.hotelId(), group.id(), false);
         if (rows.size() != members.size() || rows.stream().anyMatch(row -> !"NONE".equals(row.refundStatus()))) {
             throw conflict("Grouped payment records are incomplete or already refunded");
@@ -397,7 +419,7 @@ public class CustomerGroupedPaymentService {
         }
         jdbc.update("""
                 UPDATE customer_payment_group
-                   SET status = 'REFUNDED', updated_at = clock_timestamp()
+                   SET status = 'REFUNDED', refund_status = 'REFUNDED', refunded_at = clock_timestamp(), updated_at = clock_timestamp()
                  WHERE hotel_id = ? AND id = ? AND status = 'CAPTURED'
                 """, group.hotelId(), group.id());
         return new CustomerPaymentService.WebhookResult("REFUNDED", false);
@@ -605,6 +627,14 @@ public class CustomerGroupedPaymentService {
         if (total != group.amountPaise()) throw conflict("Grouped payment member amounts do not match the intent");
     }
 
+    private boolean isSplitGroup(String hotelId, String groupId) {
+        List<String> sessionIds = jdbc.queryForList("""
+                SELECT split_session_id FROM customer_payment_group
+                 WHERE hotel_id = ? AND id = ? AND split_session_id IS NOT NULL
+                """, String.class, hotelId, groupId);
+        return !sessionIds.isEmpty();
+    }
+
     private GroupPayment findWebhookGroup(CustomerPaymentService.PaymentEvent event) {
         rls.allowPlatformAdministration();
         List<GroupPayment> groups = jdbc.query("""
@@ -714,9 +744,12 @@ public class CustomerGroupedPaymentService {
 
     private void validateGroupEvent(CustomerPaymentService.PaymentEvent event, GroupPayment group,
             String expectedEvent) {
+        boolean orderMatchesGroupOrMember = event != null && (event.orderId() == null
+                || group.id().equals(event.orderId())
+                || isOrderInGroup(group.hotelId(), group.id(), event.orderId()));
         if (event == null || !expectedEvent.equals(event.event()) || !validIdentifier(event.intentId(), 120)
                 || !validIdentifier(event.providerPaymentId(), 120) || event.amountPaise() <= 0
-                || (event.orderId() != null && !group.id().equals(event.orderId()))) {
+                || !orderMatchesGroupOrMember) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid grouped " + expectedEvent + " event");
         }
         if (event.amountPaise() != group.amountPaise()) {
@@ -812,6 +845,16 @@ public class CustomerGroupedPaymentService {
 
     private static ResponseStatusException notFound() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "Customer QR payment group not found");
+    }
+
+    private boolean isOrderInGroup(String hotelId, String groupId, String orderId) {
+        if (orderId == null || orderId.isBlank()) return false;
+        List<Integer> matches = jdbc.query("""
+                SELECT 1 FROM customer_payment_group_order
+                 WHERE hotel_id = ? AND payment_group_id = ? AND order_id = ?
+                 LIMIT 1
+                """, (rs, rowNum) -> rs.getInt(1), hotelId, groupId, orderId);
+        return matches != null && !matches.isEmpty();
     }
 
     private record GroupPayment(String id, String hotelId, String diningTableId, String chairId,
