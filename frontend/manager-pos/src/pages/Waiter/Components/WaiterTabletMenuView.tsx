@@ -101,6 +101,9 @@ export function WaiterMenuView({
     Record<string, Record<string, number>>
   >({});
   const [notesByItemId, setNotesByItemId] = useState<Record<string, string>>({});
+  const [comboSelectionsByItemId, setComboSelectionsByItemId] = useState<
+    Record<string, Record<string, string>>
+  >({});
   const [addonModalItem, setAddonModalItem] = useState<WaiterMenuItem | null>(null);
   const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
 
@@ -191,14 +194,39 @@ export function WaiterMenuView({
     for (const [itemId, qty] of selectedEntries) {
       const item = menuById.get(itemId);
       if (!item) continue;
+      const promo = item.promo;
       const addonTotalDelta = calculateAddonTotalDelta(
         item.addons ?? [],
         qty,
         addonCountsByItemId[itemId],
       );
-      const discountRate =
-        1 - Math.min(100, Math.max(0, item.discountPercent ?? 0)) / 100;
-      const net = (item.price * qty + addonTotalDelta) * discountRate;
+      const comboUpgradePerUnit = promo?.isCombo
+        ? (promo.comboChoiceGroups ?? []).reduce((sum, grp) => {
+            const picked = comboSelectionsByItemId[itemId]?.[grp.id];
+            const opt =
+              grp.options.find((o) => o.menuItemId === picked) ??
+              grp.options.find((o) => o.available) ??
+              grp.options[0];
+            return sum + Math.max(0, (opt?.priceDeltaPaise ?? 0) / 100);
+          }, 0)
+        : 0;
+      let net = item.price * qty + addonTotalDelta + comboUpgradePerUnit * qty;
+      if (promo?.promoApplied) {
+        const promoUnits =
+          promo.maxPromoQtyPerOrder != null
+            ? Math.min(qty, Math.max(1, promo.maxPromoQtyPerOrder))
+            : qty;
+        const baseRupees = promo.basePricePaise / 100;
+        const promoSavingsRupees = Math.max(0, promo.promoSavingsPaise / 100);
+        net =
+          Math.max(0, baseRupees * qty - promoSavingsRupees * promoUnits) +
+          addonTotalDelta +
+          comboUpgradePerUnit * qty;
+      } else if (!promo) {
+        const discountRate =
+          1 - Math.min(100, Math.max(0, item.discountPercent ?? 0)) / 100;
+        net = net * discountRate;
+      }
       const rate =
         (item.cgstRate ?? 0) + (item.sgstRate ?? 0) + (item.vatRate ?? 0);
       sub += net;
@@ -209,7 +237,7 @@ export function WaiterMenuView({
       basketTax: Number(tax.toFixed(2)),
       basketTotal: Number((sub + tax).toFixed(2)),
     };
-  }, [menuById, selectedEntries, addonCountsByItemId]);
+  }, [menuById, selectedEntries, addonCountsByItemId, comboSelectionsByItemId]);
 
   const submitMutation = useMutation({
     mutationFn: async () => {
@@ -217,14 +245,23 @@ export function WaiterMenuView({
         throw new Error("Offline — orders cannot be placed until back online.");
       }
       if (!selectedTable) throw new Error("Select a chair first.");
-      const addedItems = selectedEntries.flatMap(([menuItemId, quantity]) =>
-        expandOrderItemsWithAddonCounts(
+      const addedItems = selectedEntries.flatMap(([menuItemId, quantity]) => {
+        const menuItem = menuById.get(menuItemId);
+        const comboSelections = comboSelectionsByItemId[menuItemId];
+        const expectedUnitPricePaise = menuItem?.promo?.effectiveUnitPricePaise;
+        return expandOrderItemsWithAddonCounts(
           menuItemId,
           quantity,
           addonCountsByItemId[menuItemId],
           notesByItemId[menuItemId],
-        ),
-      );
+        ).map((line) => ({
+          ...line,
+          ...(comboSelections && Object.keys(comboSelections).length > 0
+            ? { comboSelections }
+            : {}),
+          ...(expectedUnitPricePaise !== undefined ? { expectedUnitPricePaise } : {}),
+        }));
+      });
 
       const signature = `menu-create:${selectedTable.tableCode}:${JSON.stringify(addedItems)}`;
       if (
@@ -251,6 +288,7 @@ export function WaiterMenuView({
       idempotencyRef.current = null;
       setDraftQtyByItemId({});
       setAddonCountsByItemId({});
+      setComboSelectionsByItemId({});
       setNotesByItemId({});
       setViewMode("menu");
       await Promise.all([
@@ -314,11 +352,12 @@ export function WaiterMenuView({
   };
 
   const updateQty = (item: WaiterMenuItem, delta: number) => {
-    if (!item.available && delta > 0) return;
+    if ((!item.available || item.promo?.orderable === false) && delta > 0) return;
     const hasAvailableAddons = (item.addons ?? []).some(
       (addon) => addon.available !== false,
     );
-    if (delta > 0 && hasAvailableAddons) {
+    const isCombo = Boolean(item.promo?.isCombo);
+    if (delta > 0 && (hasAvailableAddons || isCombo)) {
       setAddonModalItem(item);
       return;
     }
@@ -425,6 +464,7 @@ export function WaiterMenuView({
         isOpen={addonModalItem !== null}
         itemName={addonModalItem?.name ?? ""}
         basePrice={addonModalItem?.price ?? 0}
+        promo={addonModalItem?.promo}
         imageUrl={addonModalItem?.imageUrl}
         isVeg={addonModalItem ? isMenuItemVeg(addonModalItem) : undefined}
         categoryName={addonModalItem?.categoryName}
@@ -434,6 +474,9 @@ export function WaiterMenuView({
         }
         initialAddonCounts={
           addonModalItem ? addonCountsByItemId[addonModalItem.id] ?? {} : {}
+        }
+        initialComboSelections={
+          addonModalItem ? comboSelectionsByItemId[addonModalItem.id] : undefined
         }
         initialNote={addonModalItem ? notesByItemId[addonModalItem.id] ?? "" : ""}
         confirmLabel={
@@ -457,7 +500,7 @@ export function WaiterMenuView({
           }));
           setAddonModalItem(null);
         }}
-        onConfirmSelection={({ quantity, addonCounts, note }) => {
+        onConfirmSelection={({ quantity, addonCounts, comboSelections, note }) => {
           if (!addonModalItem) return;
           setDraftQtyByItemId((prev) => ({
             ...prev,
@@ -468,6 +511,15 @@ export function WaiterMenuView({
             const clean = normalizeAddonCounts(addonCounts, quantity);
             if (Object.keys(clean).length > 0) {
               next[addonModalItem.id] = clean;
+            } else {
+              delete next[addonModalItem.id];
+            }
+            return next;
+          });
+          setComboSelectionsByItemId((prev) => {
+            const next = { ...prev };
+            if (comboSelections && Object.keys(comboSelections).length > 0) {
+              next[addonModalItem.id] = comboSelections;
             } else {
               delete next[addonModalItem.id];
             }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   KitchenOrderItemSchema,
   KitchenStatusSchema,
+  PublicItemPromoEvaluationSchema,
   type KitchenStatus,
 } from "@urqr/types";
 
@@ -247,6 +248,7 @@ export const WaiterMenuItemSchema = z.object({
   veg: z.boolean().nullable().optional(),
   isVeg: z.boolean().nullable().optional(),
   addons: z.array(WaiterMenuItemAddonSchema).optional(),
+  promo: PublicItemPromoEvaluationSchema.nullable().optional(),
 });
 
 export type WaiterMenuItem = z.infer<typeof WaiterMenuItemSchema>;
@@ -264,6 +266,8 @@ export const WaiterOrderLineInputSchema = z.object({
   quantity: z.number().int().min(1).max(999),
   addonIds: z.array(z.string().trim().min(1)).max(40).optional(),
   notes: z.string().trim().max(500).optional(),
+  comboSelections: z.record(z.string(), z.string()).optional(),
+  expectedUnitPricePaise: z.number().int().nonnegative().optional(),
 });
 
 export type WaiterOrderLineInput = z.infer<typeof WaiterOrderLineInputSchema>;
