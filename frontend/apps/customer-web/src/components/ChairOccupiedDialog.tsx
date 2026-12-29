@@ -1,21 +1,31 @@
-import { AlertCircle, MapPin, ShieldAlert } from "lucide-react";
+import type { ChairSplitAccessResponse } from "@urqr/types";
+import { AlertCircle, MapPin, ShieldAlert, Users } from "lucide-react";
+import { formatINR } from "../lib/money";
 
 export interface ChairOccupiedDialogProps {
   chairCode?: string | null;
   message?: string | null;
+  splitAccess?: ChairSplitAccessResponse | null;
+  onJoinSplitPay?: () => void;
 }
 
 /**
  * Responsive, warm-toned dialog shown when a guest scans a QR code for a chair
  * that is already locked by an active dining session or waiting to be vacated.
+ * When Split Bill is active on the occupied chair, offers a Pay-Only pass (Scenario 1.4).
  */
 export function ChairOccupiedDialog({
   chairCode,
   message,
+  splitAccess,
+  onJoinSplitPay,
 }: ChairOccupiedDialogProps) {
   const cleanChairCode = chairCode?.trim();
   const displayMessage =
     message?.trim() || "Chair is occupied, please move to another chair.";
+  const canJoinSplit = Boolean(
+    splitAccess?.splitAvailable && splitAccess.splitJoinToken && onJoinSplitPay,
+  );
 
   return (
     <div
@@ -67,6 +77,32 @@ export function ChairOccupiedDialog({
               <li>Ask your waiter to assist or relocate your seat.</li>
             </ul>
           </div>
+
+          {canJoinSplit && splitAccess ? (
+            <div className="rounded-2xl border border-[#FED7AA] bg-[#FFF7ED] px-3.5 py-3 text-left">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#9A3412]">
+                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Splitting this chair bill?</span>
+                </span>
+                <span className="font-[var(--urqr-font-mono)] text-xs font-bold text-[#7C2D12] tabular-nums">
+                  {formatINR(splitAccess.remainingDuePaise)} due
+                </span>
+              </div>
+              <p className="mt-1 text-[11.5px] leading-snug text-[#7C2D12]">
+                Join your friend&apos;s bill as a pay-only guest to pay your equal share or pick your dishes without editing their order.
+              </p>
+              <button
+                type="button"
+                data-testid="join-split-pay-btn"
+                onClick={onJoinSplitPay}
+                className="mt-2.5 inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[var(--urqr-primary-active)]"
+              >
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Join &amp; Pay Split Share</span>
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

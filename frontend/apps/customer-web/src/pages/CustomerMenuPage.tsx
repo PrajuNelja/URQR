@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, Navigate } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import type { PublicMenuItem } from "@urqr/types";
 import { Bell, Leaf, ShoppingCart, X } from "lucide-react";
 import {
@@ -17,7 +17,11 @@ import { ItemDetailSheet } from "../components/ItemDetailSheet";
 import { ChairOccupiedDialog } from "../components/ChairOccupiedDialog";
 import { StitchMenuCard } from "../components/stitch/StitchMenuCard";
 import { StitchStickyCartFooter } from "../components/stitch/StitchStickyCartFooter";
-import { fetchPublicMenu, isCustomerApiError } from "../lib/customerApi";
+import {
+  fetchChairSplitAccess,
+  fetchPublicMenu,
+  isCustomerApiError,
+} from "../lib/customerApi";
 import { isOrderSettledPaid } from "../lib/money";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
@@ -38,6 +42,7 @@ export function CustomerMenuPage({
   hotelCode,
   tableCode,
 }: CustomerMenuPageProps) {
+  const navigate = useNavigate();
   const isOnline = useOnlineStatus();
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategoryId, setActiveCategoryId] = useState<string>("all");
@@ -261,6 +266,18 @@ export function CustomerMenuPage({
       (isActiveOrdersChairOccupied ||
         (Boolean(menu?.vacatePending) && activeOrders.length === 0)));
 
+  const { data: splitAccess } = useQuery({
+    queryKey: customerQueryKeys.splitAccess(tableCode, qrToken),
+    queryFn: ({ signal }) => fetchChairSplitAccess(tableCode, qrToken, signal),
+    enabled: Boolean(
+      isChairOccupiedError &&
+        hotelCode === CHAIR_ROUTE_SENTINEL &&
+        tableCode.trim().length > 0,
+    ),
+    retry: false,
+    staleTime: 10_000,
+  });
+
   useEffect(() => {
     if (isExpiredOrInvalidQr) {
       clearCart();
@@ -301,6 +318,21 @@ export function CustomerMenuPage({
           error instanceof Error
             ? error.message
             : "Chair is occupied, please move to another chair."
+        }
+        splitAccess={splitAccess}
+        onJoinSplitPay={
+          splitAccess?.splitAvailable && splitAccess.splitJoinToken
+            ? () => {
+                void navigate({
+                  to: "/c/$chairCode/split",
+                  params: { chairCode: tableCode },
+                  search: {
+                    ...(qrToken ? { t: qrToken } : {}),
+                    st: splitAccess.splitJoinToken!,
+                  },
+                });
+              }
+            : undefined
         }
       />
     );
@@ -518,6 +550,21 @@ export function CustomerMenuPage({
                 <ChairOccupiedDialog
                   chairCode={hotelCode === CHAIR_ROUTE_SENTINEL ? tableCode : null}
                   message="Chair is occupied, please move to another chair."
+                  splitAccess={splitAccess}
+                  onJoinSplitPay={
+                    splitAccess?.splitAvailable && splitAccess.splitJoinToken
+                      ? () => {
+                          void navigate({
+                            to: "/c/$chairCode/split",
+                            params: { chairCode: tableCode },
+                            search: {
+                              ...(qrToken ? { t: qrToken } : {}),
+                              st: splitAccess.splitJoinToken!,
+                            },
+                          });
+                        }
+                      : undefined
+                  }
                 />
               ) : null}
               {/* Search & Filter Bar */}
