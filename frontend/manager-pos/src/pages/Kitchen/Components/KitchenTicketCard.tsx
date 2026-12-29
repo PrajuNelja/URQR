@@ -116,16 +116,21 @@ export function KitchenTicketCard({
   const isReadyOrServed =
     (ticket.kitchenStatus === "READY" || ticket.kitchenStatus === "SERVED") &&
     !isCancelledMidPrep;
+  const serverOverdue = !isCancelledMidPrep && !isReadyOrServed && Boolean(ticket.overdue);
   const effectiveTimerSeverity: KitchenTimerSeverity = isCancelledMidPrep
     ? "red"
     : isReadyOrServed
       ? "green"
-      : timer.severity;
+      : serverOverdue
+        ? "red"
+        : timer.severity;
   const effectiveTimerLabel = isCancelledMidPrep
     ? "Cancelled"
     : isReadyOrServed
       ? "Completed"
-      : timer.statusLabel;
+      : serverOverdue
+        ? `Overdue${ticket.overdueMinutes ? ` +${ticket.overdueMinutes}m` : ""} · ${timer.statusLabel}`
+        : timer.statusLabel;
   const parcelReadyRemainingMs = ticket.parcelReadySince === undefined
     ? null
     : Math.max(0, 180000 - Math.max(0, nowMs - ticket.parcelReadySince));
@@ -281,7 +286,13 @@ export function KitchenTicketCard({
           } border text-[13px] ${TIMER_BADGE_CLASSES[displayTimerSeverity]}`}
         >
           <ClockIcon className="w-[14px] h-[14px]" />
-          <span>{displayTimer}</span>
+          <span>
+            {serverOverdue && parcelReadyRemainingMs === null
+              ? `LATE${ticket.overdueMinutes ? ` +${ticket.overdueMinutes}m` : ""} · ${displayTimer}`
+              : !isCancelledMidPrep && !isReadyOrServed && ticket.etaMinMinutes != null && ticket.etaMaxMinutes != null && parcelReadyRemainingMs === null
+                ? `~${ticket.etaMinMinutes}–${ticket.etaMaxMinutes}m · ${displayTimer}`
+                : displayTimer}
+          </span>
         </span>
       </header>
 
@@ -296,6 +307,11 @@ export function KitchenTicketCard({
             notes?: string | null;
             imageUrl?: string | null;
             addonCounts: Map<string, number>;
+            stationLabel?: string | null;
+            etaMinMinutes?: number | null;
+            etaMaxMinutes?: number | null;
+            overdue?: boolean | null;
+            overdueMinutes?: number | null;
           }> = [];
           const byGroup = new Map<string, number>();
           ticket.items.forEach((item, idx) => {
@@ -318,11 +334,27 @@ export function KitchenTicketCard({
                 notes: item.notes,
                 imageUrl: item.imageUrl,
                 addonCounts,
+                stationLabel: item.stationLabel ?? null,
+                etaMinMinutes: item.etaMinMinutes ?? null,
+                etaMaxMinutes: item.etaMaxMinutes ?? null,
+                overdue: item.overdue ?? null,
+                overdueMinutes: item.overdueMinutes ?? null,
               });
             } else {
               const target = grouped[existingIdx];
               target.quantity += item.quantity;
               target.itemKeys.push(itemKey);
+              if (!target.stationLabel && item.stationLabel) {
+                target.stationLabel = item.stationLabel;
+              }
+              if (item.overdue) {
+                target.overdue = true;
+                target.overdueMinutes = Math.max(target.overdueMinutes ?? 0, item.overdueMinutes ?? 0) || null;
+              }
+              if (item.etaMaxMinutes != null && (target.etaMaxMinutes == null || item.etaMaxMinutes > target.etaMaxMinutes)) {
+                target.etaMinMinutes = item.etaMinMinutes ?? target.etaMinMinutes;
+                target.etaMaxMinutes = item.etaMaxMinutes;
+              }
               for (const addon of item.addons ?? []) {
                 const label = addon.trim();
                 if (label) target.addonCounts.set(label, (target.addonCounts.get(label) ?? 0) + item.quantity);
@@ -368,19 +400,63 @@ export function KitchenTicketCard({
                       {group.name}
                     </h3>
 
-                    {/* Add-ons placed below each item */}
-                    {formattedAddons.length > 0 && (
-                      <ul
-                        data-testid={`kitchen-item-addons-${group.itemKey}`}
-                        className="item-addons list-none m-0 p-0 flex flex-col gap-[2px]"
+                    {!isCancelledMidPrep && (group.stationLabel || (group.etaMinMinutes != null && group.etaMaxMinutes != null) || group.overdue) && (
+                      <span
+                        className={`inline-flex w-fit max-w-full flex-wrap items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
+                          group.overdue && !isReadyOrServed
+                            ? "border-[#F3D9A4] bg-[#FEF6E7] text-[#B56E18]"
+                            : isReadyOrServed
+                              ? "border-[#CBE3D1] bg-[#EEF7F0] text-[#2A7B46]"
+                              : "border-[var(--color-border)] bg-[var(--color-surface-alt)] text-[var(--color-text-secondary)]"
+                        }`}
                       >
-                        {formattedAddons.map((addon, addonIndex) => (
-                          <li key={`${group.itemKey}-addon-${addonIndex}`} className="list-none">
-                            + {addon}
-                          </li>
-                        ))}
-                      </ul>
+                        {group.stationLabel ? <span>{group.stationLabel}</span> : null}
+                        {group.overdue && !isReadyOrServed ? (
+                          <span>
+                            {group.stationLabel ? "· " : ""}LATE{group.overdueMinutes ? ` +${group.overdueMinutes}m` : ""}
+                          </span>
+                        ) : group.etaMinMinutes != null && group.etaMaxMinutes != null && !isReadyOrServed ? (
+                          <span>
+                            {group.stationLabel ? "· " : ""}~{group.etaMinMinutes}–{group.etaMaxMinutes}m
+                          </span>
+                        ) : null}
+                      </span>
                     )}
+
+                    {/* Combo children & regular Add-ons placed below each item (Scenario 3.8) */}
+                    {formattedAddons.length > 0 && (() => {
+                      const comboLines = formattedAddons.filter((a) =>
+                        /(?:^\d+×\s*)?Combo:/i.test(a),
+                      );
+                      const addonLines = formattedAddons.filter(
+                        (a) => !/(?:^\d+×\s*)?Combo:/i.test(a),
+                      );
+                      return (
+                        <>
+                          {comboLines.length > 0 && (
+                            <div className="mt-0.5 flex flex-col gap-[2px] rounded-[6px] border border-[#E7C9A5] bg-[#FDF5E8] px-2 py-1 text-[11.5px] font-semibold text-[#7A3D17]">
+                              {comboLines.map((line, comboIdx) => (
+                                <span key={`${group.itemKey}-combo-${comboIdx}`}>
+                                  {line.replace(/\s*\[[A-Z_]+\]/g, "")}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {addonLines.length > 0 && (
+                            <ul
+                              data-testid={`kitchen-item-addons-${group.itemKey}`}
+                              className="item-addons list-none m-0 p-0 flex flex-col gap-[2px]"
+                            >
+                              {addonLines.map((addon, addonIndex) => (
+                                <li key={`${group.itemKey}-addon-${addonIndex}`} className="list-none">
+                                  + {addon}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </>
+                      );
+                    })()}
 
                     {group.notes && (
                       <p className="item-note text-balance">

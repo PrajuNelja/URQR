@@ -244,6 +244,7 @@ export default function MenuManagementPage() {
           available: item.available,
           dietaryType: item.dietaryType,
           kitchenStation: item.kitchenStation ?? "ALL",
+          prepTimeMinutes: item.prepTimeMinutes ?? null,
           discountPercent: item.discountPercent,
           cgstRate: item.cgstRate,
           sgstRate: item.sgstRate,
@@ -438,6 +439,7 @@ export default function MenuManagementPage() {
         category: editingItem.category,
         dietaryType: editingItem.dietaryType,
         kitchenStation: editingItem.kitchenStation ?? "ALL",
+        prepTimeMinutes: editingItem.prepTimeMinutes ?? null,
         available: editingItem.available,
         discountPercent: editingItem.discountPercent,
         imageUrl: editingItem.imageUrl,
@@ -646,6 +648,9 @@ export default function MenuManagementPage() {
       vatRate: resolvedVatRate,
       dietaryType: payload.dietaryType,
       kitchenStation: payload.kitchenStation ?? "ALL",
+      ...(payload.prepTimeMinutes !== undefined
+        ? { prepTimeMinutes: payload.prepTimeMinutes }
+        : {}),
     };
 
     try {
@@ -733,10 +738,24 @@ export default function MenuManagementPage() {
     }
 
     try {
+      const comboRuleAlert = (hotelSettingsQuery.data?.promoRules?.combos ?? []).find(
+        (c) =>
+          c.active &&
+          (c.requiredItemIds.includes(String(itemId)) ||
+            c.choiceGroups.some((g) =>
+              g.options.some((o) => o.menuItemId === String(itemId)),
+            )),
+      );
       await mutations.toggleItemAvailability.mutateAsync({
         id: String(itemId),
         available: nextAvailable,
       });
+      if (!nextAvailable && comboRuleAlert) {
+        const parentItem = items.find((i) => String(i.id) === comboRuleAlert.comboItemId);
+        notification.warning(
+          `Dish marked unavailable — combo "${parentItem?.name ?? comboRuleAlert.comboItemId}" has been auto-disabled where required items are sold out.`,
+        );
+      }
     } catch (error) {
       const msg = extractErrorMessage(
         error,
@@ -763,8 +782,23 @@ export default function MenuManagementPage() {
 
     setDeletingItemIds((prev) => new Set(prev).add(id));
     try {
+      const comboRuleAlert = (hotelSettingsQuery.data?.promoRules?.combos ?? []).find(
+        (c) =>
+          c.active &&
+          (c.requiredItemIds.includes(String(id)) ||
+            c.choiceGroups.some((g) =>
+              g.options.some((o) => o.menuItemId === String(id)),
+            )),
+      );
       await mutations.deleteItem.mutateAsync(String(id));
-      notification.success(`"${itemToDelete.name}" deleted.`);
+      if (comboRuleAlert) {
+        const parentItem = items.find((i) => String(i.id) === comboRuleAlert.comboItemId);
+        notification.warning(
+          `"${itemToDelete.name}" deleted. Review combo "${parentItem?.name ?? comboRuleAlert.comboItemId}" in Settings.`,
+        );
+      } else {
+        notification.success(`"${itemToDelete.name}" deleted.`);
+      }
       setItemToDelete(null);
     } catch (error) {
       const msg = extractErrorMessage(error, "Unable to delete menu item.");

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Percent, ReceiptText, Save } from "lucide-react";
+import { CheckCircle2, Clock3, Percent, ReceiptText, Save } from "lucide-react";
 
 import { useAuthStore } from "../../../../lib/authStore";
 import {
@@ -8,8 +8,29 @@ import {
   getHotelSettings,
   updateHotelSettings,
   type HotelSettings,
+  type PromoScheduleConfig,
+  type StationEtaSetting,
 } from "../../../../lib/hotelSettingsApi";
+import { POS_CATALOG_QUERY_KEY } from "../../../../queryClient";
 import { POS_MENU_ITEMS_KEY } from "../../Hooks/useCatalogSync";
+import { fetchAllItems, fetchCategories } from "../Billing/catalogApi";
+import { PromoSettingsSection } from "./PromoSettingsSection";
+
+const DEFAULT_STATION_ETA_CONFIG: Record<string, StationEtaSetting> = {
+  HOT_KITCHEN: { defaultPrepMinutes: 15, concurrency: 2 },
+  GRILL: { defaultPrepMinutes: 14, concurrency: 2 },
+  BEVERAGES: { defaultPrepMinutes: 5, concurrency: 2 },
+  DESSERTS: { defaultPrepMinutes: 8, concurrency: 2 },
+  ALL: { defaultPrepMinutes: 15, concurrency: 2 },
+};
+
+const STATION_LABELS: Record<string, string> = {
+  HOT_KITCHEN: "Hot Kitchen",
+  GRILL: "Grill",
+  BEVERAGES: "Beverages",
+  DESSERTS: "Desserts",
+  ALL: "General Kitchen",
+};
 
 type TaxRegime = "GST" | "VAT";
 
@@ -139,6 +160,46 @@ function HotelSettingsForm({
   const [splitBillEnabled, setSplitBillEnabled] = useState(
     initialData?.splitBillEnabled ?? true,
   );
+  const [liveEtaEnabled, setLiveEtaEnabled] = useState(
+    initialData?.liveEtaEnabled ?? true,
+  );
+  const [combosHappyHourEnabled, setCombosHappyHourEnabled] = useState(
+    initialData?.combosHappyHourEnabled ?? true,
+  );
+  const [promoRules, setPromoRules] = useState<PromoScheduleConfig>(() => ({
+    happyHours: initialData?.promoRules?.happyHours ?? [],
+    scheduledMenus: initialData?.promoRules?.scheduledMenus ?? [],
+    combos: initialData?.promoRules?.combos ?? [],
+    coupons: initialData?.promoRules?.coupons ?? [],
+  }));
+  const categoriesQuery = useQuery({
+    queryKey: ["pos", "settings-categories", hotelId],
+    queryFn: () => fetchCategories(true),
+    enabled: Boolean(hotelId),
+    staleTime: 60_000,
+  });
+  const itemsQuery = useQuery({
+    queryKey: ["pos", "settings-items", hotelId],
+    queryFn: () => fetchAllItems(),
+    enabled: Boolean(hotelId),
+    staleTime: 60_000,
+  });
+  const [stationEtaDraft, setStationEtaDraft] = useState<
+    Record<string, { defaultPrepMinutes: string; concurrency: string }>
+  >(() => {
+    const merged: Record<string, StationEtaSetting> = {
+      ...DEFAULT_STATION_ETA_CONFIG,
+      ...(initialData?.etaStationDefaults ?? {}),
+    };
+    const next: Record<string, { defaultPrepMinutes: string; concurrency: string }> = {};
+    for (const [code, val] of Object.entries(merged)) {
+      next[code] = {
+        defaultPrepMinutes: String(val.defaultPrepMinutes ?? 15),
+        concurrency: String(val.concurrency ?? 2),
+      };
+    }
+    return next;
+  });
   const [applyToAllItems, setApplyToAllItems] = useState(true);
 
   const saveMutation = useMutation({
@@ -164,6 +225,22 @@ function HotelSettingsForm({
         throw new Error("Each tax rate must be between 0% and 28%.");
       }
 
+      const normalizedStations: Record<string, StationEtaSetting> = {};
+      for (const [code, draft] of Object.entries(stationEtaDraft)) {
+        const prep = Number(draft.defaultPrepMinutes || 0);
+        const cooks = Number(draft.concurrency || 0);
+        if (!Number.isInteger(prep) || prep < 1 || prep > 180) {
+          throw new Error(`Station ${STATION_LABELS[code] ?? code}: Prep time must be 1–180 minutes.`);
+        }
+        if (!Number.isInteger(cooks) || cooks < 1 || cooks > 32) {
+          throw new Error(`Station ${STATION_LABELS[code] ?? code}: Parallel capacity must be 1–32.`);
+        }
+        normalizedStations[code] = {
+          defaultPrepMinutes: prep,
+          concurrency: cooks,
+        };
+      }
+
       return updateHotelSettings(hotelId, {
         cgstRate: parsedCgst,
         sgstRate: parsedSgst,
@@ -173,13 +250,19 @@ function HotelSettingsForm({
         selfCheckoutEnabled,
         payAtCounterEnabled,
         splitBillEnabled,
+        liveEtaEnabled,
+        etaStationDefaults: normalizedStations,
+        combosHappyHourEnabled,
+        promoRules,
         applyToAllItems,
       });
     },
     onSuccess: (updated) => {
       queryClient.setQueryData([...HOTEL_SETTINGS_KEY, hotelId], updated);
+      void queryClient.invalidateQueries({ queryKey: POS_CATALOG_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: POS_MENU_ITEMS_KEY });
       void queryClient.invalidateQueries({ queryKey: ["pos", "dishes"] });
+      void queryClient.invalidateQueries({ queryKey: ["pos", "waiter-menu-items"] });
       onSaved(
         applyToAllItems
           ? "Hotel tax & receipt settings saved and applied to all menu items."
@@ -434,6 +517,121 @@ function HotelSettingsForm({
               </label>
             </div>
           </section>
+
+          {/* Live Order ETA & Station Capacity Section */}
+          <section className="p-[24px] rounded-[18px] border border-[#E4D8C3] bg-[#FFFDF8] shadow-xs flex flex-col gap-[16px]">
+            <div className="flex flex-wrap items-center justify-between gap-[12px]">
+              <div className="flex items-center gap-[10px]">
+                <span className="inline-flex h-[32px] w-[32px] items-center justify-center rounded-[10px] bg-[#FAF3E6] border border-[#E4D8C3] text-[#8B5E3C]">
+                  <Clock3 size={16} />
+                </span>
+                <div>
+                  <h2 className="text-[16px] font-bold text-[#3B2A1E]">
+                    Live Order ETA &amp; Kitchen Stations
+                  </h2>
+                  <p className="text-[12px] text-[#7A6A5A]">
+                    Configure default prep times and parallel cooks per station for live guest wait estimates.
+                  </p>
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-[8px] text-[13px] font-semibold text-[#3B2A1E] cursor-pointer">
+                <input
+                  type="checkbox"
+                  data-testid="live-eta-enabled-checkbox"
+                  checked={liveEtaEnabled}
+                  onChange={(e) => setLiveEtaEnabled(e.target.checked)}
+                  className="h-[16px] w-[16px] shrink-0 accent-[#5C3D26] cursor-pointer"
+                />
+                <span>Enable Live Guest ETA</span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[12px]">
+              {Object.entries(stationEtaDraft).map(([code, values]) => (
+                <div
+                  key={code}
+                  className="rounded-[12px] border border-[#E4D8C3] bg-white p-[12px] flex flex-col gap-[10px]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-bold text-[#3B2A1E]">
+                      {STATION_LABELS[code] ?? code.replace(/_/g, " ")}
+                    </span>
+                    <span className="rounded px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-[#FAF3E6] text-[#7A6A5A]">
+                      {code}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-[8px]">
+                    <label className="flex flex-col gap-[4px] text-[11px] font-semibold text-[#5C3D26]">
+                      <span>Default Prep (min)</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={3}
+                        data-testid={`station-prep-${code}`}
+                        value={values.defaultPrepMinutes}
+                        placeholder="15"
+                        onFocus={() => {
+                          if (values.defaultPrepMinutes === "0") {
+                            setStationEtaDraft((prev) => ({
+                              ...prev,
+                              [code]: { ...prev[code], defaultPrepMinutes: "" },
+                            }));
+                          }
+                        }}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v !== "" && !/^\d{0,3}$/.test(v)) return;
+                          setStationEtaDraft((prev) => ({
+                            ...prev,
+                            [code]: { ...prev[code], defaultPrepMinutes: v },
+                          }));
+                        }}
+                        className="h-[36px] px-[10px] rounded-[8px] border border-[#E4D8C3] bg-[#FFFDF8] text-[13px] font-mono text-[#3B2A1E] outline-none focus:border-[#8B5E3C]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-[4px] text-[11px] font-semibold text-[#5C3D26]">
+                      <span>Parallel Capacity</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={2}
+                        data-testid={`station-concurrency-${code}`}
+                        value={values.concurrency}
+                        placeholder="2"
+                        onFocus={() => {
+                          if (values.concurrency === "0") {
+                            setStationEtaDraft((prev) => ({
+                              ...prev,
+                              [code]: { ...prev[code], concurrency: "" },
+                            }));
+                          }
+                        }}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v !== "" && !/^\d{0,2}$/.test(v)) return;
+                          setStationEtaDraft((prev) => ({
+                            ...prev,
+                            [code]: { ...prev[code], concurrency: v },
+                          }));
+                        }}
+                        className="h-[36px] px-[10px] rounded-[8px] border border-[#E4D8C3] bg-[#FFFDF8] text-[13px] font-mono text-[#3B2A1E] outline-none focus:border-[#8B5E3C]"
+                      />
+                    </label>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <PromoSettingsSection
+            combosHappyHourEnabled={combosHappyHourEnabled}
+            onToggleEnabled={setCombosHappyHourEnabled}
+            promoRules={promoRules}
+            onChangePromoRules={setPromoRules}
+            categories={categoriesQuery.data ?? []}
+            items={itemsQuery.data ?? []}
+          />
 
           <div className="flex justify-end pt-[4px]">
             <button
