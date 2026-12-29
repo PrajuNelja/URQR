@@ -106,7 +106,15 @@
 .item-quantity small { color:var(--faint); font-size:9px; }
 .item-description { min-width:0; flex:1; }
 .item-name { color:var(--text); font-size:12px; font-weight:750; line-height:1.45; overflow-wrap:anywhere; }
+.item-eta-chip { display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:3px; padding:2px 7px; border-radius:999px; border:1px solid var(--border); background:var(--deep); color:var(--muted); font-size:9.5px; font-weight:750; letter-spacing:.02em; }
+.kds-root.theme-light .item-eta-chip { background:#f5efe4; color:#6d5843; border-color:#e5d8c2; }
+.item-eta-chip.is-overdue { border-color:#d9770688; background:#3a2b19; color:#ffd36c; }
+.kds-root.theme-light .item-eta-chip.is-overdue { border-color:#f3c87a; background:#fff0d8; color:#9a5b13; }
+.item-eta-chip.is-ready { border-color:#2e7256; background:#173c2f; color:#73e6b0; }
+.kds-root.theme-light .item-eta-chip.is-ready { border-color:#bfe7d0; background:#e7f8ef; color:#1d8056; }
+.menu-item-meta { margin:4px 0 0; color:var(--muted); font-size:11px; font-weight:650; }
 .item-addons { margin-top:3px; color:#e9b869; font-size:10px; font-weight:600; } .kds-root.theme-light .item-addons { color:#96621b; }
+.item-combo-lines { margin-top:4px; padding:3px 7px; border-radius:6px; border:1px solid #d99b4d55; background:#3a2815; color:#f6ce8b; font-size:10.5px; font-weight:700; line-height:1.35; overflow-wrap:break-word; } .kds-root.theme-light .item-combo-lines { border-color:#e5c8a2; background:#fdf5e8; color:#7a3d17; }
 .item-note { display:flex; align-items:flex-start; gap:4px; margin-top:4px; color:#efa69e; font-size:10px; line-height:1.35; } .kds-root.theme-light .item-note { color:#a2493e; }
 .item-status { flex:none; padding:4px 6px; border-radius:5px; background:var(--deep); color:var(--faint); font-size:8px; font-weight:850; letter-spacing:.04em; }
 .item-action { display:inline-flex; min-height:29px; align-items:center; justify-content:center; gap:6px; margin:8px 0 0 36px; padding:0 9px; border:1px solid color-mix(in srgb,var(--lane) 40%,transparent); border-radius:7px; background:color-mix(in srgb,var(--lane) 13%,transparent); color:color-mix(in srgb,var(--lane) 70%,white); font-size:10px; font-weight:800; cursor:pointer; }
@@ -1174,6 +1182,7 @@
   }
   .kds-root .item-quantity small { font-size:calc(14 * var(--s)); }
   .kds-root .item-name { font-size:calc(18 * var(--s)); }
+  .kds-root .item-eta-chip { margin-top:calc(4 * var(--s)); padding:calc(2 * var(--s)) calc(8 * var(--s)); font-size:calc(12 * var(--s)); }
   .kds-root .item-addons { margin-top:calc(4 * var(--s)); font-size:calc(15 * var(--s)); }
   .kds-root .item-note { margin-top:calc(5 * var(--s)); font-size:calc(14 * var(--s)); }
   .kds-root .item-action {

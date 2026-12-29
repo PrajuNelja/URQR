@@ -13,6 +13,7 @@ interface Props {
   ticket: KitchenTicket;
   laneStatus: KitchenLaneStatus;
   now: number;
+  serverNow?: number;
   role: string;
   isUpdating: boolean;
   isOffline?: boolean;
@@ -60,6 +61,12 @@ interface GroupedKitchenDisplayItem {
   hasAnyActionableId: boolean;
   isCancelled: boolean;
   cancelReason?: string | null;
+  stationLabel?: string | null;
+  etaStatus?: string | null;
+  etaMinMinutes?: number | null;
+  etaMaxMinutes?: number | null;
+  overdue?: boolean | null;
+  overdueMinutes?: number | null;
 }
 
 function groupKitchenDisplayItems(items: KitchenTicket["items"]): GroupedKitchenDisplayItem[] {
@@ -73,6 +80,12 @@ function groupKitchenDisplayItems(items: KitchenTicket["items"]): GroupedKitchen
     itemIds: string[];
     isCancelled: boolean;
     cancelReason?: string | null;
+    stationLabel?: string | null;
+    etaStatus?: string | null;
+    etaMinMinutes?: number | null;
+    etaMaxMinutes?: number | null;
+    overdue?: boolean | null;
+    overdueMinutes?: number | null;
   }> = [];
   const byKey = new Map<string, number>();
 
@@ -96,18 +109,33 @@ function groupKitchenDisplayItems(items: KitchenTicket["items"]): GroupedKitchen
         imageUrl: typeof item.imageUrl === "string" ? item.imageUrl : null,
         quantity: item.quantity,
         notes: item.notes,
-        imageUrl: item.imageUrl,
-        cancelReason: item.cancelReason,
         addonCounts,
         itemIds: item.id ? [item.id] : [],
         isCancelled: item.kitchenStatus === "CANCELLED",
         cancelReason: item.cancelReason,
+        stationLabel: item.stationLabel ?? null,
+        etaStatus: item.etaStatus ?? null,
+        etaMinMinutes: item.etaMinMinutes ?? null,
+        etaMaxMinutes: item.etaMaxMinutes ?? null,
+        overdue: item.overdue ?? null,
+        overdueMinutes: item.overdueMinutes ?? null,
       });
     } else {
       const target = groups[existingIdx];
       target.quantity += item.quantity;
       if (!target.imageUrl && typeof item.imageUrl === "string") {
         target.imageUrl = item.imageUrl;
+      }
+      if (!target.stationLabel && item.stationLabel) {
+        target.stationLabel = item.stationLabel;
+      }
+      if (item.overdue) {
+        target.overdue = true;
+        target.overdueMinutes = Math.max(target.overdueMinutes ?? 0, item.overdueMinutes ?? 0) || null;
+      }
+      if (item.etaMaxMinutes != null && (target.etaMaxMinutes == null || item.etaMaxMinutes > target.etaMaxMinutes)) {
+        target.etaMinMinutes = item.etaMinMinutes ?? target.etaMinMinutes;
+        target.etaMaxMinutes = item.etaMaxMinutes;
       }
       if (item.id) target.itemIds.push(item.id);
       for (const addon of item.addons ?? []) {
@@ -123,16 +151,19 @@ function groupKitchenDisplayItems(items: KitchenTicket["items"]): GroupedKitchen
     imageUrl: g.imageUrl,
     quantity: g.quantity,
     notes: g.notes,
-    imageUrl: g.imageUrl,
-    isCancelled: g.itemIds.length > 0 && items.some((item) => item.id === g.itemIds[0] && item.kitchenStatus === "CANCELLED"),
-    cancelReason: g.cancelReason,
     addons: Array.from(g.addonCounts.entries()).map(([label, count]) =>
       g.quantity > 1 && count < g.quantity ? `${count}× ${label}` : label,
     ),
     itemIds: g.itemIds,
     hasAnyActionableId: g.itemIds.length > 0,
-    isCancelled: g.isCancelled,
+    isCancelled: g.isCancelled || (g.itemIds.length > 0 && items.some((item) => item.id === g.itemIds[0] && item.kitchenStatus === "CANCELLED")),
     cancelReason: g.cancelReason,
+    stationLabel: g.stationLabel,
+    etaStatus: g.etaStatus,
+    etaMinMinutes: g.etaMinMinutes,
+    etaMaxMinutes: g.etaMaxMinutes,
+    overdue: g.overdue,
+    overdueMinutes: g.overdueMinutes,
   }));
 }
 
@@ -172,11 +203,30 @@ export function KitchenTicketCard(props: Props) {
     props.laneStatus === "READY" &&
     getServicePoint(ticket) === "PARCEL" &&
     ticket.parcelReadySince !== undefined;
+  const serverOverdue =
+    !ticket.cancelledMidPrep &&
+    props.laneStatus !== "READY" &&
+    Boolean(ticket.overdue);
   const age = ticket.cancelledMidPrep
     ? { label: "Cancelled", level: "urgent" }
     : isParcelReady
       ? parcelReadyCountdown(ticket.parcelReadySince!, props.now)
-      : elapsed(ticket, props.now);
+      : (() => {
+          const base = elapsed(ticket, props.serverNow ?? props.now);
+          if (serverOverdue) {
+            return {
+              label: `LATE${ticket.overdueMinutes ? ` +${ticket.overdueMinutes}m` : ""} · ${base.label}`,
+              level: "urgent",
+            };
+          }
+          if (ticket.etaMinMinutes != null && ticket.etaMaxMinutes != null && props.laneStatus !== "READY") {
+            return {
+              label: `~${ticket.etaMinMinutes}–${ticket.etaMaxMinutes}m · ${base.label}`,
+              level: base.level,
+            };
+          }
+          return base;
+        })();
   const role = props.role.trim().toUpperCase().replace(/^ROLE_/, "");
   const canCook = role === "COOK";
   const canServe = role === "WAITER";
@@ -245,9 +295,45 @@ export function KitchenTicketCard(props: Props) {
                 <span className="item-quantity">{item.quantity}<small>x</small></span>
                 <div className="item-description">
                   <div className="item-name">{item.name}</div>
-                  {item.addons.length > 0 && (
-                    <div className="item-addons">+ {item.addons.join(", ")}</div>
+                  {!item.isCancelled && (item.stationLabel || (item.etaMinMinutes != null && item.etaMaxMinutes != null) || item.overdue) && (
+                    <div
+                      className={
+                        "item-eta-chip" +
+                        (item.overdue && props.laneStatus !== "READY"
+                          ? " is-overdue"
+                          : props.laneStatus === "READY"
+                            ? " is-ready"
+                            : "")
+                      }
+                    >
+                      {item.stationLabel ? <span>{item.stationLabel}</span> : null}
+                      {item.overdue && props.laneStatus !== "READY" ? (
+                        <span>
+                          {item.stationLabel ? "· " : ""}LATE{item.overdueMinutes ? ` +${item.overdueMinutes}m` : ""}
+                        </span>
+                      ) : item.etaMinMinutes != null && item.etaMaxMinutes != null && props.laneStatus !== "READY" ? (
+                        <span>
+                          {item.stationLabel ? "· " : ""}~{item.etaMinMinutes}–{item.etaMaxMinutes}m
+                        </span>
+                      ) : null}
+                    </div>
                   )}
+                  {item.addons.length > 0 && (() => {
+                    const comboLines = item.addons.filter((a) => /^Combo:/i.test(a.trim()));
+                    const addonLines = item.addons.filter((a) => !/^Combo:/i.test(a.trim()));
+                    return (
+                      <>
+                        {comboLines.length > 0 && (
+                          <div className="item-combo-lines">
+                            {comboLines.map((line) => line.replace(/\s*\[[A-Z_]+\]/g, "")).join(" · ")}
+                          </div>
+                        )}
+                        {addonLines.length > 0 && (
+                          <div className="item-addons">+ {addonLines.join(", ")}</div>
+                        )}
+                      </>
+                    );
+                  })()}
                   {item.notes?.trim() && <div className="item-note"><MessageSquareText size={12} /><span>Note: {item.notes}</span></div>}
                   {item.isCancelled && (
                     <div className="item-cancel-reason">Reason: {item.cancelReason ?? ticket.cancelReason ?? "Cancelled by manager"}</div>
