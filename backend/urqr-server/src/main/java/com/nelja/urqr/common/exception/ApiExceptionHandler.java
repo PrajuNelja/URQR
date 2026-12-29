@@ -1,10 +1,13 @@
 package com.nelja.urqr.common.exception;
 
+import com.nelja.urqr.common.access.PromoSchedulePricingService;
 import com.nelja.urqr.common.response.ApiError;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 import java.time.DateTimeException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -29,6 +32,23 @@ public class ApiExceptionHandler {
                 .map(error -> new ApiError.FieldViolation(error.getField(), error.getDefaultMessage()))
                 .toList();
         return response(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Request validation failed", violations, request);
+    }
+
+    @ExceptionHandler(PromoSchedulePricingService.PriceChangedConflictException.class)
+    ResponseEntity<Map<String, Object>> priceChanged(
+            PromoSchedulePricingService.PriceChangedConflictException exception,
+            HttpServletRequest request) {
+        String requestId = (String) request.getAttribute(RequestIdFilter.ATTRIBUTE);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("timestamp", Instant.now());
+        body.put("status", HttpStatus.CONFLICT.value());
+        body.put("code", "PRICE_CHANGED");
+        body.put("message", exception.getReason());
+        body.put("path", request.getRequestURI());
+        body.put("correlationId", requestId);
+        body.put("fieldErrors", List.of());
+        body.put("priceChanges", exception.priceChanges());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
     }
 
     @ExceptionHandler(ResponseStatusException.class)

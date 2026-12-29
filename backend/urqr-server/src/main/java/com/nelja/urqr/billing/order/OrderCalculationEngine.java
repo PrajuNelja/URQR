@@ -25,6 +25,21 @@ public class OrderCalculationEngine {
         return new LineCalculation(gross, discount, cgst, sgst, vat, total);
     }
 
+    /** Computes BASE_ITEM_ONLY discount (promo applies strictly to base item, never add-ons). */
+    public LineCalculation calculateBaseOnly(MenuItem item, int quantity, BigDecimal addonUnitDelta) {
+        BigDecimal baseGross = money(item.getPrice().multiply(BigDecimal.valueOf(quantity)));
+        BigDecimal addonGross = money((addonUnitDelta == null ? BigDecimal.ZERO : addonUnitDelta)
+                .multiply(BigDecimal.valueOf(quantity)));
+        BigDecimal gross = baseGross.add(addonGross);
+        BigDecimal discount = percent(baseGross, item.getDiscountPercent());
+        BigDecimal taxable = gross.subtract(discount).max(BigDecimal.ZERO.setScale(2));
+        BigDecimal cgst = percent(taxable, item.getCgstRate());
+        BigDecimal sgst = percent(taxable, item.getSgstRate());
+        BigDecimal vat = percent(taxable, item.getVatRate());
+        BigDecimal total = money(taxable.add(cgst).add(sgst).add(vat));
+        return new LineCalculation(gross, discount, cgst, sgst, vat, total);
+    }
+
     private static BigDecimal percent(BigDecimal amount, BigDecimal rate) {
         return amount.multiply(rate).divide(ONE_HUNDRED, 2, RoundingMode.HALF_UP);
     }
