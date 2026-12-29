@@ -457,6 +457,23 @@ export function OrderTrackingPage({
     (sum, ord) => sum + ord.totalPaise,
     0,
   );
+  const combinedPaidPaise = Math.min(
+    combinedTableTotalPaise,
+    billOrders.reduce(
+      (sum, ord) =>
+        sum +
+        (isOrderSettledPaid(ord)
+          ? ord.totalPaise
+          : Math.max(0, ord.paidPaise ?? 0)),
+      0,
+    ),
+  );
+  const combinedRemainingPaise = Math.max(
+    0,
+    combinedTableTotalPaise - combinedPaidPaise,
+  );
+  const isPartialChairPayment =
+    combinedPaidPaise > 0 && combinedRemainingPaise > 0;
 
   const liveBadge = (
     <span
@@ -801,13 +818,35 @@ export function OrderTrackingPage({
                       </>
                     );
                   })()}
+                  {isPartialChairPayment ? (
+                    <>
+                      <div className="flex items-center justify-between text-[var(--urqr-text-secondary)]">
+                        <span>Full Chair Bill</span>
+                        <span className="font-[var(--urqr-font-mono)] font-semibold tabular-nums text-[var(--urqr-text)]">
+                          {formatINR(combinedTableTotalPaise)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[#15803D]">
+                        <span className="font-medium">Paid So Far</span>
+                        <span className="font-[var(--urqr-font-mono)] font-bold tabular-nums">
+                          −{formatINR(combinedPaidPaise)}
+                        </span>
+                      </div>
+                    </>
+                  ) : null}
                   <div className="mt-1 flex items-center justify-between rounded-[10px] border border-[var(--urqr-success-border)]/80 bg-[var(--urqr-success-bg)]/65 px-3 py-2 text-[14px] font-bold text-[var(--urqr-text)]">
-                    <span>Total Payable</span>
+                    <span>
+                      {isPartialChairPayment ? "Remaining Payable" : "Total Payable"}
+                    </span>
                     <span
                       data-testid="tracked-order-total"
                       className="font-[var(--urqr-font-mono)] text-[16px] tabular-nums text-[var(--urqr-primary-active)]"
                     >
-                      {formatINR(combinedTableTotalPaise)}
+                      {formatINR(
+                        isPartialChairPayment
+                          ? combinedRemainingPaise
+                          : combinedTableTotalPaise,
+                      )}
                     </span>
                   </div>
                 </div>
@@ -843,8 +882,11 @@ export function OrderTrackingPage({
             ) : null}
             {activeNonCancelledOrders.length > 0 &&
             unpaidBillOrders.length === 0 &&
+            combinedRemainingPaise <= 0 &&
             combinedOrders.every(
-              (ord) => ord.kitchenStatus === "CANCELLED" || isOrderSettledPaid(ord),
+              (ord) =>
+                ord.kitchenStatus === "CANCELLED" ||
+                (isOrderSettledPaid(ord) && (ord.balanceDuePaise ?? 0) <= 0),
             ) ? (
               <Link
                 to="/order/$orderId/receipt"
@@ -870,16 +912,30 @@ export function OrderTrackingPage({
                     (item.kitchenStatus ?? trackedOrder.kitchenStatus) === "SERVED",
                 );
               }) ? (
-                <Link
-                  to="/order/$orderId/payment"
-                  params={{ orderId: order.orderId }}
-                  search={trackingToken ? { token: trackingToken } : {}}
-                  className="urqr-focus inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--urqr-primary)] px-4 py-3 text-[14px] font-semibold text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
-                >
-                  <CardPaymentIcon size={16} className="shrink-0" />
-                  <span>Proceed to Pay</span>
-                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                </Link>
+                <div className="flex w-full flex-col gap-2">
+                  <Link
+                    to="/order/$orderId/payment"
+                    params={{ orderId: order.orderId }}
+                    search={
+                      trackingToken
+                        ? isPartialChairPayment
+                          ? { token: trackingToken, split: "1" }
+                          : { token: trackingToken }
+                        : isPartialChairPayment
+                          ? { split: "1" }
+                          : {}
+                    }
+                    className="urqr-focus inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--urqr-primary)] px-4 py-3 text-[14px] font-semibold text-[var(--urqr-on-primary)] transition-colors hover:bg-[var(--urqr-primary-active)]"
+                  >
+                    <CardPaymentIcon size={16} className="shrink-0" />
+                    <span>
+                      {isPartialChairPayment
+                        ? `Pay Remaining ${formatINR(combinedRemainingPaise)}`
+                        : "Proceed to Pay"}
+                    </span>
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  </Link>
+                </div>
               ) : (
                 <button
                   type="button"

@@ -250,6 +250,29 @@ export function PaymentConfirmedPage({
     combinedSettledOrders.length > 0
       ? combinedSettledOrders.reduce((sum, entry) => sum + entry.totalPaise, 0)
       : (order?.totalPaise ?? 0);
+  const combinedPaidPaise =
+    combinedSettledOrders.length > 0
+      ? combinedSettledOrders.reduce(
+          (sum, entry) =>
+            sum +
+            (isOrderSettledPaid(entry) || settledOrderIds.includes(entry.orderId)
+              ? entry.totalPaise
+              : (entry.paidPaise ?? 0)),
+          0,
+        )
+      : isPaid
+        ? (order?.totalPaise ?? 0)
+        : (order?.paidPaise ?? 0);
+  const combinedBalanceDuePaise = Math.max(0, combinedTotalPaise - combinedPaidPaise);
+  const isAllOrdersCompletelyPaid =
+    isPaid &&
+    combinedBalanceDuePaise <= 0 &&
+    !order?.paymentStatus?.toUpperCase().includes("PARTIAL") &&
+    combinedSettledOrders.every(
+      (entry) =>
+        (isOrderSettledPaid(entry) || settledOrderIds.includes(entry.orderId)) &&
+        (entry.balanceDuePaise ?? 0) <= 0,
+    );
   const totalFormatted = order ? formatINR(combinedTotalPaise) : "₹0.00";
   const subtitleOrders =
     combinedSettledOrders.length > 1
@@ -363,16 +386,39 @@ export function PaymentConfirmedPage({
       }
       footer={
         <div className="flex items-center gap-2">
-          <Link
-            to="/order/$orderId/receipt"
-            params={{ orderId }}
-            search={trackingToken ? { token: trackingToken } : {}}
-            data-testid="view-receipt-btn"
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold leading-[20px] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
-          >
-            <ReceiptText className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
-            <span>View Receipt</span>
-          </Link>
+          {isAllOrdersCompletelyPaid ? (
+            <Link
+              to="/order/$orderId/receipt"
+              params={{ orderId }}
+              search={trackingToken ? { token: trackingToken } : {}}
+              data-testid="view-receipt-btn"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold leading-[20px] text-[var(--urqr-text)] transition-colors hover:bg-[var(--urqr-surface-container)]"
+            >
+              <ReceiptText className="h-4 w-4 text-[var(--urqr-primary)]" aria-hidden="true" />
+              <span>View Receipt</span>
+            </Link>
+          ) : combinedBalanceDuePaise > 0 ? (
+            <Link
+              to="/order/$orderId/payment"
+              params={{ orderId }}
+              search={trackingToken ? { token: trackingToken, split: "1" } : { split: "1" }}
+              data-testid="confirmed-pay-remaining-btn"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-[#F59E0B] bg-[#FEF3C7] px-4 py-2.5 text-[13px] font-bold leading-[20px] text-[#78350F] transition-colors hover:bg-[#FDE68A]"
+            >
+              <span>Pay Remaining {formatINR(combinedBalanceDuePaise)}</span>
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled
+              data-testid="view-receipt-btn"
+              title="Bill unlocks once complete payment is settled"
+              className="inline-flex flex-1 cursor-not-allowed items-center justify-center gap-1.5 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-4 py-2.5 text-[13px] font-semibold leading-[20px] text-[var(--urqr-text-muted)] opacity-55"
+            >
+              <Clock className="h-4 w-4" aria-hidden="true" />
+              <span>Bill Pending Payment</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
