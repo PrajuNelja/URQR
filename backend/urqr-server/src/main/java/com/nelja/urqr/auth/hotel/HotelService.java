@@ -3,6 +3,12 @@ package com.nelja.urqr.auth.hotel;
 import com.nelja.urqr.auth.hotel.dto.HotelResponse;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettings;
 import com.nelja.urqr.auth.hotel.dto.PlatformHotelDtos.HotelSettingsPatch;
+import com.nelja.urqr.common.access.HotelKitchenStationService;
+import com.nelja.urqr.common.access.LiveOrderEtaService;
+import com.nelja.urqr.common.access.LiveOrderEtaService.StationEtaSetting;
+import com.nelja.urqr.common.access.PromoSchedulePricingService;
+import com.nelja.urqr.common.access.PromoSchedulePricingService.PromoScheduleConfig;
+import com.nelja.urqr.common.access.PromoSchedulePricingService.PromoScheduleConfigPatch;
 import com.nelja.urqr.common.realtime.HotelCatalogInvalidatedEvent;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -14,6 +20,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Map;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,24 +30,45 @@ public class HotelService {
     private final String defaultUpiId;
     private final JdbcTemplate jdbc;
     private final ApplicationEventPublisher events;
+    private final LiveOrderEtaService liveOrderEta;
+    private final HotelKitchenStationService stationService;
+    private final PromoSchedulePricingService promoPricing;
 
     public record HotelCatalogUpdatedEvent(String hotelId) { }
 
     public HotelService(HotelRepository hotels) {
-        this(hotels, "", null, null);
+        this(hotels, "", null, null, null, null, null);
     }
 
     public HotelService(HotelRepository hotels, String defaultUpiId) {
-        this(hotels, defaultUpiId, null, null);
+        this(hotels, defaultUpiId, null, null, null, null, null);
+    }
+
+    public HotelService(HotelRepository hotels, String defaultUpiId,
+            JdbcTemplate jdbc, ApplicationEventPublisher events) {
+        this(hotels, defaultUpiId, jdbc, events, null, null, null);
     }
 
     @Autowired
     public HotelService(HotelRepository hotels, @Value("${urqr.hotel.upi-id:}") String defaultUpiId,
-            JdbcTemplate jdbc, ApplicationEventPublisher events) {
+            JdbcTemplate jdbc, ApplicationEventPublisher events,
+            @Autowired(required = false) LiveOrderEtaService liveOrderEta,
+            @Autowired(required = false) HotelKitchenStationService stationService,
+            @Autowired(required = false) PromoSchedulePricingService promoPricing) {
         this.hotels = hotels;
         this.defaultUpiId = defaultUpiId;
         this.jdbc = jdbc;
         this.events = events;
+        this.liveOrderEta = liveOrderEta;
+        this.stationService = stationService;
+        this.promoPricing = promoPricing;
+    }
+
+    public HotelService(HotelRepository hotels, String defaultUpiId,
+            JdbcTemplate jdbc, ApplicationEventPublisher events,
+            LiveOrderEtaService liveOrderEta,
+            HotelKitchenStationService stationService) {
+        this(hotels, defaultUpiId, jdbc, events, liveOrderEta, stationService, null);
     }
 
     public HotelResponse getCurrentHotel(String authenticatedHotelId) {
@@ -58,10 +86,23 @@ public class HotelService {
     public HotelSettings getSettings(String hotelId) {
         Hotel hotel = activeHotel(hotelId);
         Map<String, Object> details = hotel.getReceiptDetails();
+        List<HotelKitchenStationService.StationDto> stations =
+                stationService != null ? stationService.listStations(hotelId, false) : List.of();
+        Map<String, StationEtaSetting> etaStationDefaults = liveOrderEta != null
+                ? liveOrderEta.extractStationSettings(details, stations)
+                : LiveOrderEtaService.builtinStationDefaults();
+        boolean liveEtaEnabled = liveOrderEta != null
+                ? liveOrderEta.isLiveEtaEnabled(details)
+                : bool(details, "liveEtaEnabled", true);
+        PromoScheduleConfig promoRules = promoPricing != null
+                ? promoPricing.extractConfig(details)
+                : PromoScheduleConfig.empty();
+        boolean combosHappyHourEnabled = bool(details, "combosHappyHourEnabled", true);
         return new HotelSettings(hotel.getId(), decimal(details, "cgstRate"), decimal(details, "sgstRate"),
                 decimal(details, "vatRate"), text(details, "receiptHeader"), text(details, "receiptFooter"),
                 bool(details, "selfCheckoutEnabled", false), bool(details, "payAtCounterEnabled", true),
-                bool(details, "splitBillEnabled", true));
+                bool(details, "splitBillEnabled", true), liveEtaEnabled, etaStationDefaults,
+                combosHappyHourEnabled, promoRules);
     }
 
     @Transactional
@@ -76,10 +117,39 @@ public class HotelService {
         putIfPresent(updated, "selfCheckoutEnabled", patch.selfCheckoutEnabled());
         putIfPresent(updated, "payAtCounterEnabled", patch.payAtCounterEnabled());
         putIfPresent(updated, "splitBillEnabled", patch.splitBillEnabled());
+        boolean etaChanged = patch.liveEtaEnabled() != null || patch.etaStationDefaults() != null;
+        putIfPresent(updated, "liveEtaEnabled", patch.liveEtaEnabled());
+        if (patch.etaStationDefaults() != null) {
+            Map<String, Map<String, Integer>> normalizedStations = new java.util.LinkedHashMap<>();
+            for (Map.Entry<String, StationEtaSetting> entry : patch.etaStationDefaults().entrySet()) {
+                if (entry.getKey() == null || entry.getValue() == null) continue;
+                String code = entry.getKey().trim().replace('-', '_').replace(' ', '_')
+                        .toUpperCase(java.util.Locale.ROOT);
+                if (code.isEmpty() || code.length() > 32) continue;
+                StationEtaSetting clean = entry.getValue();
+                normalizedStations.put(code, Map.of(
+                        "defaultPrepMinutes", clean.defaultPrepMinutes(),
+                        "concurrency", clean.concurrency()));
+            }
+            updated.put("etaStationDefaults", normalizedStations);
+        }
+        boolean promoChanged = patch.combosHappyHourEnabled() != null || patch.promoRules() != null;
+        if (promoChanged && promoPricing != null) {
+            promoPricing.writeConfigIntoDetails(updated, patch.combosHappyHourEnabled(), patch.promoRules());
+        } else if (patch.combosHappyHourEnabled() != null) {
+            updated.put("combosHappyHourEnabled", patch.combosHappyHourEnabled());
+        }
         validateReceiptDetails(updated);
         hotel.updateReceiptSettings(updated);
         hotels.save(hotel);
-        if (Boolean.TRUE.equals(patch.applyToAllItems()) && jdbc != null) {
+        if (liveOrderEta != null && etaChanged) {
+            liveOrderEta.evictHotelConfig(hotelId);
+        }
+        if (promoPricing != null && promoChanged) {
+            promoPricing.evictHotelConfig(hotelId);
+        }
+        boolean appliedAll = Boolean.TRUE.equals(patch.applyToAllItems()) && jdbc != null;
+        if (appliedAll) {
             BigDecimal cgst = decimal(updated, "cgstRate");
             BigDecimal sgst = decimal(updated, "sgstRate");
             BigDecimal vat = decimal(updated, "vatRate");
@@ -88,11 +158,51 @@ public class HotelService {
                        SET cgst_rate = ?, sgst_rate = ?, vat_rate = ?
                      WHERE hotel_id = ?
                     """, cgst, sgst, vat, hotelId);
-            if (events != null) {
-                events.publishEvent(new HotelCatalogInvalidatedEvent(hotelId));
-            }
+        }
+        if ((appliedAll || etaChanged || promoChanged) && events != null) {
+            events.publishEvent(new HotelCatalogInvalidatedEvent(hotelId));
         }
         return getSettings(hotelId);
+    }
+
+    @Transactional(readOnly = true)
+    public PromoScheduleConfig getPromoConfig(String hotelId) {
+        Hotel hotel = activeHotel(hotelId);
+        if (promoPricing == null) return PromoScheduleConfig.empty();
+        return promoPricing.extractConfig(hotel.getReceiptDetails());
+    }
+
+    @Transactional
+    public PromoScheduleConfig updatePromoConfig(String hotelId, Boolean enabled, PromoScheduleConfigPatch patch) {
+        Hotel hotel = activeHotel(hotelId);
+        Map<String, Object> updated = new java.util.HashMap<>(hotel.getReceiptDetails());
+        if (promoPricing != null) {
+            promoPricing.writeConfigIntoDetails(updated, enabled, patch);
+        } else if (enabled != null) {
+            updated.put("combosHappyHourEnabled", enabled);
+        }
+        validateReceiptDetails(updated);
+        hotel.updateReceiptSettings(updated);
+        hotels.save(hotel);
+        if (promoPricing != null) {
+            promoPricing.evictHotelConfig(hotelId);
+        }
+        if (events != null) {
+            events.publishEvent(new HotelCatalogInvalidatedEvent(hotelId));
+        }
+        if (jdbc != null) {
+            try {
+                jdbc.update("""
+                        INSERT INTO outbox_events
+                          (event_id, hotel_id, aggregate_type, aggregate_id, event_type, payload,
+                           state, attempts, next_attempt_at, created_at, updated_at)
+                        VALUES (?, ?, 'Menu', ?, 'MENU_UPDATED', ?::jsonb, 'PENDING', 0,
+                                clock_timestamp(), clock_timestamp(), clock_timestamp())
+                        """, UUID.randomUUID(), hotelId, hotelId,
+                        "{\"hotelId\":\"" + hotelId + "\",\"action\":\"PROMO_SCHEDULE_UPDATED\"}");
+            } catch (Exception ignored) { }
+        }
+        return getPromoConfig(hotelId);
     }
 
     private Hotel activeHotel(String hotelId) {

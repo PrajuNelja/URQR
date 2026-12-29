@@ -97,6 +97,25 @@ public class HotelController {
         return hotel;
     }
 
+    @GetMapping("/promos")
+    @PreAuthorize("hasAnyRole('MANAGER', 'CASHIER', 'WAITER', 'PROPERTY_ADMIN', 'PLATFORM_ADMIN')")
+    public com.nelja.urqr.common.access.PromoSchedulePricingService.PromoScheduleConfig getPromos(
+            @AuthenticationPrincipal Jwt jwt) {
+        return hotels.getPromoConfig(tenant.hotelId(jwt));
+    }
+
+    @PatchMapping("/promos")
+    @PreAuthorize("hasAnyRole('MANAGER', 'PROPERTY_ADMIN', 'PLATFORM_ADMIN')")
+    public com.nelja.urqr.common.access.PromoSchedulePricingService.PromoScheduleConfig updatePromos(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestBody PromoConfigUpdateRequest request) {
+        String hotelId = tenant.hotelId(jwt);
+        var updated = hotels.updatePromoConfig(hotelId, request.combosHappyHourEnabled(), request.promoRules());
+        audit.record(hotelId, tenant.userId(jwt), "HOTEL_SETTINGS_CHANGED", "Hotel", hotelId, null,
+                "combos, happy hour, and scheduled menu rules updated");
+        return updated;
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('MANAGER', 'PROPERTY_ADMIN', 'PLATFORM_ADMIN')")
     public HotelSettings getSettings(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
@@ -106,7 +125,7 @@ public class HotelController {
 
     @PatchMapping("/{id}")
     @Transactional
-    @PreAuthorize("hasAnyRole('PROPERTY_ADMIN', 'PLATFORM_ADMIN')")
+    @PreAuthorize("hasAnyRole('MANAGER', 'PROPERTY_ADMIN', 'PLATFORM_ADMIN')")
     public HotelSettings updateSettings(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
             @Valid @RequestBody HotelSettingsPatch request) {
         requireCurrentHotel(id, jwt);
@@ -115,6 +134,10 @@ public class HotelController {
                 "tax, receipt, and checkout settings updated");
         return settings;
     }
+
+    public record PromoConfigUpdateRequest(
+            Boolean combosHappyHourEnabled,
+            com.nelja.urqr.common.access.PromoSchedulePricingService.PromoScheduleConfigPatch promoRules) { }
 
     private void requireCurrentHotel(String id, Jwt jwt) {
         if (!tenant.hotelId(jwt).equals(id)) {

@@ -17,12 +17,32 @@ public final class PlatformHotelDtos {
 
     public record HotelSettings(String hotelId, BigDecimal cgstRate, BigDecimal sgstRate, BigDecimal vatRate,
             String receiptHeader, String receiptFooter, boolean selfCheckoutEnabled,
-            boolean payAtCounterEnabled, boolean splitBillEnabled) {
+            boolean payAtCounterEnabled, boolean splitBillEnabled, boolean liveEtaEnabled,
+            java.util.Map<String, com.nelja.urqr.common.access.LiveOrderEtaService.StationEtaSetting> etaStationDefaults,
+            boolean combosHappyHourEnabled,
+            com.nelja.urqr.common.access.PromoSchedulePricingService.PromoScheduleConfig promoRules) {
+        public HotelSettings(String hotelId, BigDecimal cgstRate, BigDecimal sgstRate, BigDecimal vatRate,
+                String receiptHeader, String receiptFooter, boolean selfCheckoutEnabled,
+                boolean payAtCounterEnabled, boolean splitBillEnabled, boolean liveEtaEnabled,
+                java.util.Map<String, com.nelja.urqr.common.access.LiveOrderEtaService.StationEtaSetting> etaStationDefaults) {
+            this(hotelId, cgstRate, sgstRate, vatRate, receiptHeader, receiptFooter,
+                    selfCheckoutEnabled, payAtCounterEnabled, splitBillEnabled, liveEtaEnabled,
+                    etaStationDefaults, true,
+                    com.nelja.urqr.common.access.PromoSchedulePricingService.PromoScheduleConfig.empty());
+        }
         public HotelSettings(String hotelId, BigDecimal cgstRate, BigDecimal sgstRate, BigDecimal vatRate,
                 String receiptHeader, String receiptFooter, boolean selfCheckoutEnabled,
                 boolean payAtCounterEnabled) {
             this(hotelId, cgstRate, sgstRate, vatRate, receiptHeader, receiptFooter,
-                    selfCheckoutEnabled, payAtCounterEnabled, true);
+                    selfCheckoutEnabled, payAtCounterEnabled, true, true, java.util.Map.of(),
+                    true, com.nelja.urqr.common.access.PromoSchedulePricingService.PromoScheduleConfig.empty());
+        }
+        public HotelSettings(String hotelId, BigDecimal cgstRate, BigDecimal sgstRate, BigDecimal vatRate,
+                String receiptHeader, String receiptFooter, boolean selfCheckoutEnabled,
+                boolean payAtCounterEnabled, boolean splitBillEnabled) {
+            this(hotelId, cgstRate, sgstRate, vatRate, receiptHeader, receiptFooter,
+                    selfCheckoutEnabled, payAtCounterEnabled, splitBillEnabled, true, java.util.Map.of(),
+                    true, com.nelja.urqr.common.access.PromoSchedulePricingService.PromoScheduleConfig.empty());
         }
     }
 
@@ -36,7 +56,27 @@ public final class PlatformHotelDtos {
             Boolean selfCheckoutEnabled,
             Boolean payAtCounterEnabled,
             Boolean applyToAllItems,
-            Boolean splitBillEnabled) {
+            Boolean splitBillEnabled,
+            Boolean liveEtaEnabled,
+            java.util.Map<String, com.nelja.urqr.common.access.LiveOrderEtaService.StationEtaSetting> etaStationDefaults,
+            Boolean combosHappyHourEnabled,
+            com.nelja.urqr.common.access.PromoSchedulePricingService.PromoScheduleConfigPatch promoRules) {
+        public HotelSettingsPatch(
+                BigDecimal cgstRate,
+                BigDecimal sgstRate,
+                BigDecimal vatRate,
+                String receiptHeader,
+                String receiptFooter,
+                Boolean selfCheckoutEnabled,
+                Boolean payAtCounterEnabled,
+                Boolean applyToAllItems,
+                Boolean splitBillEnabled,
+                Boolean liveEtaEnabled,
+                java.util.Map<String, com.nelja.urqr.common.access.LiveOrderEtaService.StationEtaSetting> etaStationDefaults) {
+            this(cgstRate, sgstRate, vatRate, receiptHeader, receiptFooter,
+                    selfCheckoutEnabled, payAtCounterEnabled, applyToAllItems,
+                    splitBillEnabled, liveEtaEnabled, etaStationDefaults, null, null);
+        }
         public HotelSettingsPatch(
                 BigDecimal cgstRate,
                 BigDecimal sgstRate,
@@ -47,7 +87,20 @@ public final class PlatformHotelDtos {
                 Boolean payAtCounterEnabled,
                 Boolean applyToAllItems) {
             this(cgstRate, sgstRate, vatRate, receiptHeader, receiptFooter,
-                    selfCheckoutEnabled, payAtCounterEnabled, applyToAllItems, null);
+                    selfCheckoutEnabled, payAtCounterEnabled, applyToAllItems, null, null, null, null, null);
+        }
+        public HotelSettingsPatch(
+                BigDecimal cgstRate,
+                BigDecimal sgstRate,
+                BigDecimal vatRate,
+                String receiptHeader,
+                String receiptFooter,
+                Boolean selfCheckoutEnabled,
+                Boolean payAtCounterEnabled,
+                Boolean applyToAllItems,
+                Boolean splitBillEnabled) {
+            this(cgstRate, sgstRate, vatRate, receiptHeader, receiptFooter,
+                    selfCheckoutEnabled, payAtCounterEnabled, applyToAllItems, splitBillEnabled, null, null, null, null);
         }
         public HotelSettingsPatch(
                 BigDecimal cgstRate,
@@ -58,7 +111,7 @@ public final class PlatformHotelDtos {
                 Boolean selfCheckoutEnabled,
                 Boolean payAtCounterEnabled) {
             this(cgstRate, sgstRate, vatRate, receiptHeader, receiptFooter,
-                    selfCheckoutEnabled, payAtCounterEnabled, Boolean.FALSE, null);
+                    selfCheckoutEnabled, payAtCounterEnabled, Boolean.FALSE, null, null, null, null, null);
         }
     }
 
