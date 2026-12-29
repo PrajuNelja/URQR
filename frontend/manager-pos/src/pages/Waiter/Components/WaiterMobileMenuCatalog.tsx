@@ -439,6 +439,12 @@ export function WaiterMobileMenuCatalog({
             {filteredItems.map((item) => {
               const qty = draftQtyByItemId[item.id] ?? 0;
               const isVeg = isMenuItemVeg(item);
+              const promo = item.promo;
+              const isOrderable = item.available && promo?.orderable !== false;
+              const effectiveRupees = promo?.promoApplied
+                ? promo.effectiveUnitPricePaise / 100
+                : item.price;
+              const regularRupees = promo ? promo.basePricePaise / 100 : item.price;
               const itemAddonCounts = addonCountsByItemId[item.id];
               const addonSummary =
                 qty > 0
@@ -454,7 +460,7 @@ export function WaiterMobileMenuCatalog({
                     qty > 0
                       ? "bg-[#FFFDF9] dark:bg-[#2E241C] border-[#8A5634] ring-1 ring-[#8A5634]/20"
                       : "bg-[#FFFDF9] dark:bg-[#251D17] border-[#E6DEC8] dark:border-[#43352A]"
-                  } ${!item.available ? "opacity-55" : ""}`}
+                  } ${!isOrderable ? "opacity-55" : ""}`}
                 >
                   <MenuDishVisual
                     name={item.name}
@@ -469,7 +475,19 @@ export function WaiterMobileMenuCatalog({
                       </h3>
                       <p className="text-[11px] font-semibold text-[#78695B] dark:text-[#BFAEA0] truncate mt-0.5">
                         {item.categoryName ?? "Dish"}
+                        {!isOrderable
+                          ? ` • ${promo?.scheduleLabel ?? promo?.unavailableReason ?? "Sold Out"}`
+                          : ""}
                       </p>
+                      {promo?.promoApplied && promo.promoBadge ? (
+                        <span className="mt-1 inline-flex max-w-full truncate rounded-full bg-[#FDF1E4] border border-[#E7C9A5] px-2 py-0.5 text-[10px] font-bold text-[#87451F]">
+                          {promo.promoBadge}
+                        </span>
+                      ) : promo?.scheduleLabel && item.available ? (
+                        <span className="mt-1 inline-flex max-w-full truncate rounded-full bg-[#FAF3E6] border border-[#E4D8C3] px-2 py-0.5 text-[10px] font-semibold text-[#7A5B40]">
+                          {promo.scheduleLabel}
+                        </span>
+                      ) : null}
                       {addonSummary ? (
                         <p className="text-[11px] font-semibold text-[#8A5634] dark:text-[#E6D8C8] mt-0.5 break-words [overflow-wrap:anywhere]">
                           + {addonSummary}
@@ -483,12 +501,19 @@ export function WaiterMobileMenuCatalog({
                     </div>
 
                     <div className="flex items-center justify-between gap-[8px] mt-[10px] pt-[8px] border-t border-[#E6DEC8]/60 dark:border-[#43352A]/60">
-                      <span className="text-sm font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
-                        {formatInr(item.price)}
-                      </span>
+                      <div className="flex items-baseline gap-1.5 min-w-0">
+                        <span className="text-sm font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
+                          {formatInr(effectiveRupees)}
+                        </span>
+                        {promo?.promoApplied && promo.promoSavingsPaise > 0 && (
+                          <span className="text-[11px] font-mono text-[#9A8C80] line-through tabular-nums">
+                            {formatInr(regularRupees)}
+                          </span>
+                        )}
+                      </div>
 
                       <div className="shrink-0">
-                        {item.available && qty > 0 ? (
+                        {isOrderable && qty > 0 ? (
                           <WaiterQuantityStepper
                             itemName={item.name}
                             quantity={qty}
@@ -503,7 +528,7 @@ export function WaiterMobileMenuCatalog({
                           <WaiterMenuAddButton
                             testId={`waiter-mobile-menu-item-${item.id}`}
                             itemName={item.name}
-                            available={item.available}
+                            available={isOrderable}
                             disabled={isSubmitting}
                             onClick={() => onUpdateQty(item, 1)}
                           />
