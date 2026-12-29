@@ -22,9 +22,13 @@ import {
 } from "../lib/cardValidation";
 import {
   applyDevPaymentOutcome,
+  applySplitShareDevOutcome,
+  cancelChairSplitShare,
+  createChairSplitShare,
   createGroupedPublicPaymentIntent,
   createIdempotencyKey,
   createPublicPaymentIntent,
+  fetchChairSplitState,
   fetchPublicOrder,
   isCustomerApiError,
 } from "../lib/customerApi";
@@ -101,6 +105,8 @@ export function SelfPayCardPage({
   );
   const [alertDialogOpen, setAlertDialogOpen] = useState(false);
   const [waiterFallbackPending, setWaiterFallbackPending] = useState(false);
+  const [splitCancelling, setSplitCancelling] = useState(false);
+  const getChairSessionToken = useSessionStore((s) => s.getChairSessionToken);
 
   const autoInitRef = useRef<string | null>(null);
   const draft = localDraft?.orderId === orderId ? localDraft : getSelfPayDraft(orderId);
@@ -208,6 +214,17 @@ export function SelfPayCardPage({
 
   const confirmCardMutation = useMutation({
     mutationFn: async () => {
+      if (draft?.isSplitShare && draft.chairCode) {
+        return await applySplitShareDevOutcome({
+          chairCode: draft.chairCode,
+          intentId: activeIntentId,
+          qrToken: draft.qrToken ?? qrToken,
+          chairSessionToken: getChairSessionToken(draft.chairCode),
+          splitJoinToken: draft.splitJoinToken,
+          orderId,
+          outcome: "CAPTURED",
+        });
+      }
       try {
         return await applyDevPaymentOutcome(
           orderId,
@@ -239,9 +256,33 @@ export function SelfPayCardPage({
         throw err;
       }
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       clearPaymentFailure(orderId);
       setPaymentSelection("CARD", "SELF_PAY");
+      if (draft?.isSplitShare && draft.chairCode) {
+        const chairSessionToken = getChairSessionToken(draft.chairCode);
+        void queryClient.invalidateQueries({
+          queryKey: customerQueryKeys.splitBill(draft.chairCode, orderId, draft.splitJoinToken),
+        });
+        let fullyPaid = false;
+        try {
+          const state = await fetchChairSplitState({
+            chairCode: draft.chairCode,
+            qrToken: draft.qrToken ?? qrToken,
+            chairSessionToken,
+            splitJoinToken: draft.splitJoinToken,
+            orderId,
+            trackingToken,
+          });
+          fullyPaid = state.remainingDuePaise <= 0;
+        } catch {
+          fullyPaid = false;
+        }
+        if (!fullyPaid || !trackingToken || draft.splitJoinToken) {
+          navigateBackToSplit();
+          return;
+        }
+      }
       const batchIds = Array.from(
         new Set([
           orderId,
@@ -302,10 +343,93 @@ export function SelfPayCardPage({
     confirmCardMutation.mutate();
   };
 
+  const navigateBackToSplit = () => {
+    if (trackingToken && !draft?.splitJoinToken) {
+      void navigate({
+        to: "/order/$orderId/payment",
+        params: { orderId },
+        search: { token: trackingToken, split: "1" },
+      });
+      return;
+    }
+    if (draft?.chairCode) {
+      void navigate({
+        to: "/c/$chairCode/split",
+        params: { chairCode: draft.chairCode },
+        search: {
+          ...(draft.qrToken ?? qrToken ? { t: (draft.qrToken ?? qrToken) as string } : {}),
+          ...(draft.splitJoinToken ? { st: draft.splitJoinToken } : {}),
+        },
+      });
+      return;
+    }
+    void navigate({
+      to: "/order/$orderId/payment",
+      params: { orderId },
+      ...(trackingToken ? { search: { token: trackingToken, split: "1" } } : {}),
+    });
+  };
+
+  const cancelCurrentSplitShare = async () => {
+    if (!draft?.isSplitShare || !draft.chairCode || !activeIntentId) return;
+    try {
+      await cancelChairSplitShare({
+        chairCode: draft.chairCode,
+        qrToken: draft.qrToken ?? qrToken,
+        chairSessionToken: draft.chairCode ? getChairSessionToken(draft.chairCode) : null,
+        splitJoinToken: draft.splitJoinToken,
+        orderId,
+        trackingToken,
+        intentId: activeIntentId,
+      });
+    } catch {
+      // Ignore if share already released or expired
+    }
+    if (draft.chairCode) {
+      void queryClient.invalidateQueries({
+        queryKey: customerQueryKeys.splitBill(draft.chairCode, orderId, draft.splitJoinToken),
+      });
+    }
+  };
+
+  const handleBackToSplitAndCancel = async () => {
+    setAlertDialogOpen(false);
+    setActiveFailure(null);
+    await cancelCurrentSplitShare();
+    navigateBackToSplit();
+  };
+
   const handleSwitchToWaiterCash = async () => {
     if (waiterFallbackPending) return;
     setWaiterFallbackPending(true);
     try {
+      if (draft?.isSplitShare && draft.chairCode) {
+        await cancelCurrentSplitShare();
+        await createChairSplitShare({
+          chairCode: draft.chairCode,
+          qrToken: draft.qrToken ?? qrToken,
+          chairSessionToken: getChairSessionToken(draft.chairCode),
+          splitJoinToken: draft.splitJoinToken,
+          orderId,
+          trackingToken,
+          idempotencyKey: createIdempotencyKey(),
+          payload: {
+            splitMode: draft.splitMode ?? "EQUAL",
+            method: "CASH",
+            totalShares: draft.totalShares,
+            customAmountPaise: draft.splitMode === "CUSTOM" ? draft.amountPaise : undefined,
+            loyaltyAppliedPaise: draft.loyaltyAppliedPaise,
+            units: draft.splitUnits,
+            acknowledgeHeldItems: true,
+          },
+        });
+        void queryClient.invalidateQueries({
+          queryKey: customerQueryKeys.splitBill(draft.chairCode, orderId, draft.splitJoinToken),
+        });
+        setAlertDialogOpen(false);
+        navigateBackToSplit();
+        return;
+      }
       await requestWaiterCashFallback({
         orderId,
         trackingToken,
@@ -358,14 +482,18 @@ export function SelfPayCardPage({
     <StitchCheckoutShell
       title="Card Self Pay"
       subtitle={`${displayTable} · ${selectedOrderNumbersText}`}
-      backLabel="Back to Payment Options"
-      onBack={() =>
+      backLabel={draft?.isSplitShare ? "Back to Split Bill" : "Back to Payment Options"}
+      onBack={() => {
+        if (draft?.isSplitShare) {
+          navigateBackToSplit();
+          return;
+        }
         void navigate({
           to: "/order/$orderId/payment",
           params: { orderId },
           ...(trackingToken ? { search: { token: trackingToken } } : {}),
-        })
-      }
+        });
+      }}
       headerRight={
         <span className="inline-flex items-center gap-1 rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface)] px-2.5 py-1">
           <Lock className="h-3 w-3 text-[var(--urqr-primary)]" aria-hidden="true" />
@@ -375,7 +503,7 @@ export function SelfPayCardPage({
         </span>
       }
       footer={
-        order ? (
+        order || draft?.isSplitShare ? (
           <div className="flex flex-col gap-2">
             <button
               type="button"
@@ -415,7 +543,7 @@ export function SelfPayCardPage({
         ) : undefined
       }
     >
-      {!trackingToken ? (
+      {!trackingToken && !draft?.isSplitShare ? (
         <ErrorRecoveryState
           title="Payment session expired"
           message="Your tracking link is missing or expired. Please scan the chair QR again."
@@ -446,7 +574,7 @@ export function SelfPayCardPage({
         />
       ) : null}
 
-      {order ? (
+      {order || draft?.isSplitShare ? (
         <div
           data-testid={
             isGrouped ? "group-payment-intent-panel" : "payment-intent-panel"
@@ -494,7 +622,7 @@ export function SelfPayCardPage({
               <div className="flex items-start justify-between gap-2 text-[11px] text-[var(--urqr-text-muted)]">
                 <span className="shrink-0">Merchant</span>
                 <span className="min-w-0 break-words text-right font-semibold text-[var(--urqr-text)]">
-                  {order.hotelName || "Grand Horizon"}
+                  {order?.hotelName || draft?.hotelName || "Grand Horizon"}
                 </span>
               </div>
               <div className="flex items-start justify-between gap-2 text-[11px] text-[var(--urqr-text-muted)]">
@@ -577,6 +705,28 @@ export function SelfPayCardPage({
                 </a>
               ) : null}
 
+              {draft?.isSplitShare && draft.chairCode ? (
+                <button
+                  type="button"
+                  data-testid="cancel-split-share-card-btn"
+                  disabled={splitCancelling}
+                  onClick={async () => {
+                    setSplitCancelling(true);
+                    try {
+                      await cancelCurrentSplitShare();
+                      navigateBackToSplit();
+                    } finally {
+                      setSplitCancelling(false);
+                    }
+                  }}
+                  className="inline-flex min-h-[36px] w-full cursor-pointer items-center justify-center rounded-full border border-[#FCA5A5] bg-white px-4 py-1.5 text-xs font-semibold text-[#B91C1C]"
+                >
+                  {splitCancelling
+                    ? "Releasing dishes…"
+                    : `Cancel Share ${draft.shareIndex ?? ""}/${draft.totalShares ?? ""} & Release Dishes`}
+                </button>
+              ) : null}
+
               <button
                 type="button"
                 data-testid="check-payment-status-btn"
@@ -598,23 +748,29 @@ export function SelfPayCardPage({
         open={alertDialogOpen}
         failure={activeFailure}
         waiterFallbackPending={waiterFallbackPending}
+        isSplitShare={Boolean(draft?.isSplitShare)}
         onClose={() => setAlertDialogOpen(false)}
         onRetry={() => {
           setAlertDialogOpen(false);
           setActiveFailure(null);
           confirmCardMutation.mutate();
         }}
-        onSwitchMethod={() => {
-          setAlertDialogOpen(false);
-          setPaymentSelection("UPI", "SELF_PAY");
-          void navigate({
-            to: "/order/$orderId/payment",
-            params: { orderId },
-            ...(trackingToken ? { search: { token: trackingToken } } : {}),
-          });
-        }}
+        onBackToSplit={() => void handleBackToSplitAndCancel()}
+        onSwitchMethod={
+          draft?.isSplitShare
+            ? undefined
+            : () => {
+                setAlertDialogOpen(false);
+                setPaymentSelection("UPI", "SELF_PAY");
+                void navigate({
+                  to: "/order/$orderId/payment",
+                  params: { orderId },
+                  ...(trackingToken ? { search: { token: trackingToken } } : {}),
+                });
+              }
+        }
         onSwitchToWaiterCash={() => void handleSwitchToWaiterCash()}
-        onOpenFailedScreen={handleOpenFailedScreen}
+        onOpenFailedScreen={draft?.isSplitShare ? undefined : handleOpenFailedScreen}
       />
     </StitchCheckoutShell>
   );

@@ -17,8 +17,10 @@ export interface PaymentAlertDialogProps {
   open: boolean;
   failure: PaymentFailureDetails | null;
   waiterFallbackPending?: boolean;
+  isSplitShare?: boolean;
   onClose: () => void;
   onRetry: () => void;
+  onBackToSplit?: () => void;
   onSwitchMethod?: (nextMethod: SelfPayMethod) => void;
   onSwitchToWaiterCash?: () => void;
   onOpenFailedScreen?: () => void;
@@ -28,8 +30,10 @@ export function PaymentAlertDialog({
   open,
   failure,
   waiterFallbackPending = false,
+  isSplitShare = false,
   onClose,
   onRetry,
+  onBackToSplit,
   onSwitchMethod,
   onSwitchToWaiterCash,
   onOpenFailedScreen,
@@ -151,62 +155,99 @@ export function PaymentAlertDialog({
         </div>
 
         <div className="mt-4 flex flex-col gap-2">
-          <button
-            type="button"
-            disabled={waiterFallbackPending}
-            data-testid="alert-retry-payment-btn"
-            onClick={onRetry}
-            className="inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-2 text-xs font-semibold text-[var(--urqr-on-primary)] transition hover:bg-[var(--urqr-primary-active)] disabled:opacity-60"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Retry {failure.method === "UPI" ? "UPI" : "Card"} Payment</span>
-          </button>
-
-          {onSwitchToWaiterCash ? (
-            <button
-              type="button"
-              disabled={waiterFallbackPending}
-              data-testid="alert-call-waiter-cash-btn"
-              onClick={onSwitchToWaiterCash}
-              className="inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#B45309] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#92400E] disabled:opacity-60"
-            >
-              {waiterFallbackPending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <CashTenderIcon size={15} strokeWidth={1.8} />
-              )}
-              <span>
-                {waiterFallbackPending
-                  ? "Notifying Waiter..."
-                  : "Call Waiter & Pay Cash Instead"}
-              </span>
-            </button>
-          ) : null}
-
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {onSwitchMethod ? (
+          {isSplitShare ? (
+            <>
               <button
                 type="button"
                 disabled={waiterFallbackPending}
-                data-testid="alert-switch-method-btn"
-                onClick={() => onSwitchMethod(alternateMethod)}
-                className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--urqr-text)] hover:bg-[var(--urqr-surface-container)] disabled:opacity-60"
+                data-testid="alert-back-to-split-btn"
+                onClick={onBackToSplit ?? onClose}
+                className="inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-2 text-xs font-semibold text-[var(--urqr-on-primary)] transition hover:bg-[var(--urqr-primary-active)] disabled:opacity-60"
               >
-                Try {alternateMethod === "UPI" ? "UPI" : "Card"} Instead
+                <span>Back to Split Bill</span>
               </button>
-            ) : null}
-            {onOpenFailedScreen ? (
+
+              {onSwitchToWaiterCash ? (
+                <button
+                  type="button"
+                  disabled={waiterFallbackPending}
+                  data-testid="alert-call-waiter-cash-btn"
+                  onClick={onSwitchToWaiterCash}
+                  className="inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#B45309] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#92400E] disabled:opacity-60"
+                >
+                  {waiterFallbackPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <CashTenderIcon size={15} strokeWidth={1.8} />
+                  )}
+                  <span>
+                    {waiterFallbackPending
+                      ? "Notifying Waiter..."
+                      : "Pay This Share in Cash (Notify Waiter)"}
+                  </span>
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <>
               <button
                 type="button"
                 disabled={waiterFallbackPending}
-                data-testid="alert-open-failed-screen-btn"
-                onClick={onOpenFailedScreen}
-                className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center rounded-full border border-[#FECACA] bg-[#FEF2F2] px-3 py-1.5 text-[11.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-60"
+                data-testid="alert-retry-payment-btn"
+                onClick={onRetry}
+                className="inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--urqr-primary)] px-4 py-2 text-xs font-semibold text-[var(--urqr-on-primary)] transition hover:bg-[var(--urqr-primary-active)] disabled:opacity-60"
               >
-                Full Failure Details
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Retry {failure.method === "UPI" ? "UPI" : "Card"} Payment</span>
               </button>
-            ) : null}
-          </div>
+
+              {onSwitchToWaiterCash ? (
+                <button
+                  type="button"
+                  disabled={waiterFallbackPending}
+                  data-testid="alert-call-waiter-cash-btn"
+                  onClick={onSwitchToWaiterCash}
+                  className="inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#B45309] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#92400E] disabled:opacity-60"
+                >
+                  {waiterFallbackPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <CashTenderIcon size={15} strokeWidth={1.8} />
+                  )}
+                  <span>
+                    {waiterFallbackPending
+                      ? "Notifying Waiter..."
+                      : "Call Waiter & Pay Cash Instead"}
+                  </span>
+                </button>
+              ) : null}
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {onSwitchMethod ? (
+                  <button
+                    type="button"
+                    disabled={waiterFallbackPending}
+                    data-testid="alert-switch-method-btn"
+                    onClick={() => onSwitchMethod(alternateMethod)}
+                    className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center rounded-full border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--urqr-text)] hover:bg-[var(--urqr-surface-container)] disabled:opacity-60"
+                  >
+                    Try {alternateMethod === "UPI" ? "UPI" : "Card"} Instead
+                  </button>
+                ) : null}
+                {onOpenFailedScreen ? (
+                  <button
+                    type="button"
+                    disabled={waiterFallbackPending}
+                    data-testid="alert-open-failed-screen-btn"
+                    onClick={onOpenFailedScreen}
+                    className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center rounded-full border border-[#FECACA] bg-[#FEF2F2] px-3 py-1.5 text-[11.5px] font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-60"
+                  >
+                    Full Failure Details
+                  </button>
+                ) : null}
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>
