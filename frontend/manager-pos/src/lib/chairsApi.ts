@@ -450,10 +450,14 @@ export const CHAIR_SPLIT_SESSION_KEY = ["pos", "chair-split-session"] as const;
 export async function getChairSplitSession(
   chairCode: string,
   signal?: AbortSignal,
+  orderId?: string | null,
 ): Promise<ChairSplitSessionView> {
   const response = await apiClient.get<ChairSplitSessionView>(
     `/chairs/${encodeURIComponent(chairCode)}/split-session`,
-    { signal },
+    {
+      signal,
+      ...(orderId?.trim() ? { params: { orderId: orderId.trim() } } : {}),
+    },
   );
   return response.data;
 }

@@ -264,9 +264,9 @@ export function SelfPayCardPage({
         void queryClient.invalidateQueries({
           queryKey: customerQueryKeys.splitBill(draft.chairCode, orderId, draft.splitJoinToken),
         });
-        let fullyPaid = false;
+        let splitState: Awaited<ReturnType<typeof fetchChairSplitState>> | null = null;
         try {
-          const state = await fetchChairSplitState({
+          splitState = await fetchChairSplitState({
             chairCode: draft.chairCode,
             qrToken: draft.qrToken ?? qrToken,
             chairSessionToken,
@@ -274,14 +274,64 @@ export function SelfPayCardPage({
             orderId,
             trackingToken,
           });
-          fullyPaid = state.remainingDuePaise <= 0;
         } catch {
-          fullyPaid = false;
+          splitState = null;
         }
-        if (!fullyPaid || !trackingToken || draft.splitJoinToken) {
+        const fullyPaid = Boolean(splitState && splitState.remainingDuePaise <= 0);
+        if (!fullyPaid || !splitState) {
           navigateBackToSplit();
           return;
         }
+        const resolvedToken =
+          (!draft.splitJoinToken && trackingToken) ||
+          splitState.settledTrackingToken ||
+          splitState.orders[0]?.trackingToken ||
+          trackingToken ||
+          "";
+        if (!resolvedToken) {
+          navigateBackToSplit();
+          return;
+        }
+        const chairQr = draft.qrToken ?? qrToken;
+        if (chairQr) {
+          useSessionStore.getState().setChairSession({
+            chairCode: draft.chairCode,
+            qrToken: chairQr,
+          });
+        }
+        for (const round of splitState.orders) {
+          const roundToken =
+            round.trackingToken ||
+            (round.orderId === orderId ? resolvedToken : null);
+          if (roundToken) {
+            useSessionStore.getState().setActiveOrder({
+              orderId: round.orderId,
+              orderNumber: round.orderNumber,
+              trackingToken: roundToken,
+              hotelCode: CHAIR_ROUTE_SENTINEL,
+              tableCode: draft.chairCode,
+              createdAt: new Date().toISOString(),
+            });
+          }
+        }
+        const batchIds = Array.from(
+          new Set([
+            orderId,
+            ...splitState.orders.map((o) => o.orderId),
+            ...effectiveOrderIds,
+            ...getPendingBillOrderIds(orderId),
+          ]),
+        );
+        recordSettledBillBatch(batchIds);
+        void queryClient.invalidateQueries({
+          queryKey: customerQueryKeys.order(orderId, resolvedToken),
+        });
+        void navigate({
+          to: "/order/$orderId/confirmed",
+          params: { orderId },
+          search: { token: resolvedToken },
+        });
+        return;
       }
       const batchIds = Array.from(
         new Set([
@@ -633,7 +683,7 @@ export function SelfPayCardPage({
               </div>
               <div className="flex items-start justify-between gap-2 text-[11px] text-[var(--urqr-text-muted)]">
                 <span className="shrink-0">Intent Ref</span>
-                <span className="min-w-0 max-w-[190px] truncate text-right font-mono font-medium text-[var(--urqr-text-secondary)]">
+                <span className="min-w-0 break-all text-right font-mono font-medium text-[var(--urqr-text-secondary)]">
                   {activeIntentId}
                 </span>
               </div>
