@@ -29,6 +29,11 @@ export interface ThermalReceiptImageParams {
   settledBy?: string | null;
   isPaid: boolean;
   receiptNumber: string;
+  paidPaise?: number;
+  balanceDuePaise?: number;
+  shareLabel?: string | null;
+  shareNote?: string | null;
+  paidShares?: Array<{ label: string; method: string; amountPaise: number }>;
 }
 
 const CANVAS_WIDTH = 384;
@@ -305,12 +310,33 @@ function renderThermalReceiptCanvas(
     };
   });
 
+  const showPartialRows =
+    !params.shareLabel &&
+    params.hasOrder &&
+    typeof params.paidPaise === "number" &&
+    params.paidPaise > 0 &&
+    params.paidPaise < params.totalPaise;
+  const resolvedBalanceDuePaise = showPartialRows
+    ? (params.balanceDuePaise ?? Math.max(0, params.totalPaise - (params.paidPaise ?? 0)))
+    : 0;
   const paymentStatusText = params.isPaid
     ? "Paid"
-    : params.paymentMode.toUpperCase() === "CASH"
-      ? "Pay at Counter"
-      : "Pending Confirmation";
+    : showPartialRows
+      ? "Partially Paid"
+      : params.paymentMode.toUpperCase() === "CASH"
+        ? "Pay at Counter"
+        : "Pending Confirmation";
   const footerRows: Array<[string, string]> = [
+    ...(showPartialRows
+      ? ([
+          ["Amount Paid So Far", formatINR(params.paidPaise!)],
+          ["Balance Due", formatINR(resolvedBalanceDuePaise)],
+          ...(params.paidShares ?? []).map((s): [string, string] => [
+            `${s.label} (${s.method})`,
+            formatINR(s.amountPaise),
+          ]),
+        ] as Array<[string, string]>)
+      : []),
     ["Payment Status", paymentStatusText],
     ["Payment Mode", params.paymentMode],
     ["Receipt Ref", params.receiptNumber],
@@ -368,7 +394,16 @@ function renderThermalReceiptCanvas(
     (acc, it) => acc + it.nameLines.length * 16 + 10,
     0,
   ) + 12;
-  height += taxRowsCount * 17 + 10 + 30 + 12; // Totals + double-bordered GRAND TOTAL
+  const shareNoteLines = params.shareNote
+    ? wrapText(ctx, params.shareNote, INNER_W - 8)
+    : [];
+  height +=
+    taxRowsCount * 17 +
+    10 +
+    (params.shareLabel ? 20 : 0) +
+    30 +
+    (shareNoteLines.length > 0 ? shareNoteLines.length * 14 + 4 : 0) +
+    12; // Totals + double-bordered GRAND TOTAL / AMOUNT PAID
   height += measuredFooter.reduce((acc, f) => acc + f.valLines.length * 16 + 3, 0) + 14;
   const barcodeRenderHeight = 176;
   height += Math.max(1, closingLines.length) * 16 + 12 + barcodeRenderHeight + 18; // closing footer + framed QR + bottom padding
@@ -610,10 +645,18 @@ function renderThermalReceiptCanvas(
   ctx.stroke();
   y += 6;
 
+  if (params.shareLabel) {
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#5C3D26";
+    ctx.font = `700 11px ${monoFont}`;
+    ctx.fillText(params.shareLabel, CANVAS_WIDTH / 2, y + 11);
+    y += 18;
+  }
+
   ctx.textAlign = "left";
   ctx.fillStyle = COLORS.text;
   ctx.font = `700 14.5px ${sansFont}`;
-  ctx.fillText("GRAND TOTAL", INNER_X, y + 14);
+  ctx.fillText(params.shareLabel ? "AMOUNT PAID" : "GRAND TOTAL", INNER_X, y + 14);
   ctx.textAlign = "right";
   ctx.font = `700 14.5px ${monoFont}`;
   ctx.fillText(params.hasOrder ? formatINR(params.totalPaise) : "₹0.00", RIGHT_X, y + 14);
@@ -626,6 +669,17 @@ function renderThermalReceiptCanvas(
   ctx.lineTo(RIGHT_X, y);
   ctx.stroke();
   y += 10;
+
+  if (shareNoteLines.length > 0) {
+    ctx.textAlign = "center";
+    ctx.fillStyle = COLORS.muted;
+    ctx.font = `400 10.5px ${monoFont}`;
+    for (const sLine of shareNoteLines) {
+      ctx.fillText(sLine, CANVAS_WIDTH / 2, y + 10);
+      y += 14;
+    }
+    y += 4;
+  }
 
   // Payment Status, Mode, Settled By & Receipt Ref
   for (const row of measuredFooter) {

@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { z } from "zod";
 import { CartPage } from "../pages/CartPage";
+import { ChairSplitPayPage } from "../pages/ChairSplitPayPage";
 import { CustomerAssistancePage } from "../pages/CustomerAssistancePage";
 import { CustomerMenuPage } from "../pages/CustomerMenuPage";
 import { InvalidQrPage } from "../pages/InvalidQrPage";
@@ -33,6 +34,7 @@ export const CUSTOMER_ROUTES = {
   MENU: "/h/$hotelCode/t/$tableCode",
   CHAIR_WELCOME: "/c/$chairCode/welcome",
   CHAIR_MENU: "/c/$chairCode",
+  CHAIR_SPLIT: "/c/$chairCode/split",
   CHAIR_ASSISTANCE: "/c/$chairCode/assistance",
   ASSISTANCE: "/h/$hotelCode/t/$tableCode/assistance",
   CART: "/cart",
@@ -50,16 +52,23 @@ const chairSearchSchema = z
   .object({
     t: z.string().trim().min(1).max(256).optional().catch(undefined),
     qr_token: z.string().trim().min(1).max(256).optional().catch(undefined),
+    st: z.string().trim().min(1).max(2048).optional().catch(undefined),
+    split: z.union([z.string(), z.number(), z.boolean()]).optional().catch(undefined),
+    share: z.string().trim().min(1).max(120).optional().catch(undefined),
   })
   .passthrough();
 
 function sanitizeChairSearch(
   search: Record<string, unknown>,
-): { t?: string; qr_token?: string } {
+): { t?: string; qr_token?: string; st?: string } {
   const parsed = chairSearchSchema.safeParse(search);
   if (!parsed.success) return {};
   const t = parsed.data.t ?? parsed.data.qr_token;
-  return t ? { t } : {};
+  const st = parsed.data.st;
+  return {
+    ...(t ? { t } : {}),
+    ...(st ? { st } : {}),
+  };
 }
 
 const menuSearchSchema = z
@@ -87,6 +96,9 @@ const orderSearchSchema = z
     code: z.string().trim().min(1).max(64).optional().catch(undefined),
     shared: z.union([z.string(), z.number(), z.boolean()]).optional().catch(undefined),
     sib: z.string().max(4000).optional().catch(undefined),
+    st: z.string().trim().min(1).max(2048).optional().catch(undefined),
+    split: z.union([z.string(), z.number(), z.boolean()]).optional().catch(undefined),
+    share: z.string().trim().min(1).max(120).optional().catch(undefined),
   })
   .passthrough();
 
@@ -145,7 +157,7 @@ function syncTableRouteSession(
 
 function validateOrderRouteAccess(
   params: { orderId: string },
-  search: { token?: string },
+  search: { token?: string; st?: string },
 ) {
   if (!isValidQrParam(params.orderId)) {
     throw redirect({ to: "/invalid-qr" });
@@ -153,7 +165,7 @@ function validateOrderRouteAccess(
   const token =
     search.token ??
     useSessionStore.getState().getTrackingTokenForOrder(params.orderId);
-  if (!token) {
+  if (!token && !search.st) {
     throw redirect({ to: "/invalid-qr" });
   }
 }
@@ -223,6 +235,28 @@ const chairMenuRoute = createRoute({
     );
   },
   beforeLoad: ({ params, search }) => syncChairRouteSession(params, search),
+});
+
+const chairSplitRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/c/$chairCode/split",
+  validateSearch: (search) => sanitizeChairSearch(search),
+  component: function ChairSplitRouteComponent() {
+    const { chairCode } = chairSplitRoute.useParams();
+    const search = chairSplitRoute.useSearch();
+    return (
+      <ChairSplitPayPage
+        chairCode={chairCode.trim().toUpperCase()}
+        qrToken={search.t}
+        splitJoinToken={search.st}
+      />
+    );
+  },
+  beforeLoad: ({ params }) => {
+    if (!isValidQrParam(params.chairCode)) {
+      throw redirect({ to: "/invalid-qr" });
+    }
+  },
 });
 
 const chairAssistanceRoute = createRoute({
@@ -325,7 +359,8 @@ const paymentRoute = createRoute({
   component: function PaymentRouteComponent() {
     const { orderId } = paymentRoute.useParams();
     const search = paymentRoute.useSearch();
-    return <PaymentPage orderId={orderId} searchToken={search.token} />;
+    const initialSplit = search.split === "1" || search.split === 1 || search.split === true;
+    return <PaymentPage orderId={orderId} searchToken={search.token} initialSplit={initialSplit} />;
   },
   beforeLoad: ({ params, search }) => validateOrderRouteAccess(params, search),
 });
@@ -412,6 +447,7 @@ const receiptRoute = createRoute({
         searchToken={search.token}
         isShared={search.shared === "1" || search.shared === 1 || search.shared === true}
         sharedSiblings={search.sib}
+        shareIntentId={search.share}
       />
     );
   },
@@ -429,6 +465,7 @@ const routeTree = rootRoute.addChildren([
   welcomeRoute,
   chairWelcomeRoute,
   chairMenuRoute,
+  chairSplitRoute,
   chairAssistanceRoute,
   menuRoute,
   assistanceRoute,
