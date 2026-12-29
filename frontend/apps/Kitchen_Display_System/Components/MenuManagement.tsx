@@ -114,6 +114,14 @@ export function MenuManagement(props: Props) {
                   <div className="menu-item-info">
                     <h2>{item.name}</h2>
                     <p className="menu-item-price">{formatPrice(item.price)}</p>
+                    {(item.stationLabel || item.prepTimeMinutes) && (
+                      <p className="menu-item-meta">
+                        {[
+                          item.stationLabel || (item.kitchenStation && item.kitchenStation !== "ALL" ? item.kitchenStation.replace(/_/g, " ") : null),
+                          item.prepTimeMinutes ? `${item.prepTimeMinutes}m prep` : null,
+                        ].filter(Boolean).join(" · ")}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div className="menu-card-footer">

@@ -213,7 +213,9 @@ export function useKitchenBoard(
   const [error, setError] = useState("");
   const [isRealtimeConnected, setRealtimeConnected] = useState(false);
   const [updatingKeys, setUpdatingKeys] = useState<Set<string>>(() => new Set());
+  const [dismissedCancelledKeys] = useState<Set<string>>(() => new Set());
   const [now, setNow] = useState(Date.now());
+  const [serverClockOffsetMs, setServerClockOffsetMs] = useState(0);
   const [parcelReadySinceByTicket, setParcelReadySinceByTicket] = useState<Record<string, number>>({});
   const [searchQuery, setSearchQuery] = useState("");
   const [cancelledAlert, setCancelledAlert] = useState<KitchenCancelledAlert | null>(() =>
@@ -429,6 +431,13 @@ export function useKitchenBoard(
     try {
       const fetched = await kitchenService.fetchKitchenOrders(signal, requestedStation);
       if (signal?.aborted || requestedStation !== currentStation.current) return;
+      const sampleServerTime = fetched.find((t) => Boolean(t.serverTime))?.serverTime;
+      if (sampleServerTime) {
+        const parsedServerMs = Date.parse(sampleServerTime);
+        if (Number.isFinite(parsedServerMs)) {
+          setServerClockOffsetMs(parsedServerMs - Date.now());
+        }
+      }
       const cancelled = readCancelledTickets(tenantId, requestedStation);
       const next = [...cancelled.map((entry) => entry.ticket), ...fetched]
         .filter((ticket, index, all) => all.findIndex((candidate) => candidate.id === ticket.id) === index);
@@ -727,6 +736,7 @@ export function useKitchenBoard(
       ticket.items.some((item) =>
         item.name.toLowerCase().includes(query) ||
         item.station?.toLowerCase().includes(query) ||
+        item.stationLabel?.toLowerCase().includes(query) ||
         item.notes?.toLowerCase().includes(query) ||
         item.cancelReason?.toLowerCase().includes(query) ||
         item.addons?.some((addon) => addon.toLowerCase().includes(query)),
@@ -749,6 +759,7 @@ export function useKitchenBoard(
     isRealtimeConnected,
     activeCount,
     now,
+    serverNow: now + serverClockOffsetMs,
     updatingKeys,
     refresh: () => void refresh(undefined, true),
     advanceItem,
