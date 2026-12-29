@@ -12,6 +12,10 @@ export const customerQueryKeys = {
     ["customer", "menu", hotelCode, tableCode, qrToken?.trim() ?? ""] as const,
   order: (orderId: string, trackingToken: string) =>
     ["customer", "order", orderId, trackingToken] as const,
+  splitAccess: (chairCode: string, qrToken?: string | null) =>
+    ["customer", "split-access", chairCode.toUpperCase(), qrToken?.trim() ?? ""] as const,
+  splitBill: (chairCode?: string | null, orderId?: string | null, splitJoinToken?: string | null) =>
+    ["customer", "split-bill", chairCode?.toUpperCase() ?? "", orderId ?? "", splitJoinToken ?? ""] as const,
 };
 
 function extractStatusCode(error: unknown): number | undefined {

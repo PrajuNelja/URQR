@@ -1,12 +1,19 @@
 import axios from "axios";
 import { z } from "zod";
 import {
+  ChairSplitAccessSchema,
+  ChairSplitBillStateSchema,
+  ChairSplitSharePaymentSchema,
   CreatePublicOrderRequestSchema,
   CreatePublicOrderResponseSchema,
   PublicMenuResponseSchema,
   PublicOrderTrackingResponseSchema,
   PublicRealtimeTokenRequestSchema,
   PublicRealtimeTokenResponseSchema,
+  type ChairSplitAccessResponse,
+  type ChairSplitBillStateResponse,
+  type ChairSplitMode,
+  type ChairSplitSharePaymentResponse,
   type CreatePublicOrderRequest,
   type CreatePublicOrderResponse,
   type PublicMenuResponse,
@@ -14,7 +21,7 @@ import {
   type PublicOrderTrackingResponse,
   type PublicRealtimeTokenResponse,
 } from "@urqr/types";
-import { computeRatePaise } from "./money";
+import { computeRatePaise, isOrderSettledPaid } from "./money";
 import {
   CHAIR_ROUTE_SENTINEL,
   useSessionStore,
@@ -162,6 +169,8 @@ export const PublicOrderTrackingExtendedSchema =
     waiterPaymentAmountPaise: z.number().int().nonnegative().nullable().optional(),
     receiptCreatedAt: z.string().nullable().optional(),
     paidAt: z.string().nullable().optional(),
+    paidPaise: z.number().int().nonnegative().nullable().optional(),
+    balanceDuePaise: z.number().int().nonnegative().nullable().optional(),
     feedbackRating: z.number().int().min(1).max(5).nullable().optional(),
     feedbackTags: z.array(z.string()).nullable().optional(),
     feedbackCreatedAt: z.string().nullable().optional(),
@@ -646,6 +655,8 @@ export function resetMockCustomerStore(): void {
   mockServiceRequestsById.clear();
   mockServiceRequestsBySeat.clear();
   mockServiceRequestSequence = 1;
+  mockSplitSessions.clear();
+  mockSplitIdempotency.clear();
   publicRealtimeTokenCache.clear();
   publicRealtimeTokenInFlight.clear();
 }
@@ -1888,4 +1899,659 @@ export function seedMockWaiterChairOrderForTests(params: {
   });
 
   return { orderId, orderNumber, trackingToken };
+}
+
+// =============================================================================
+// Chair-Level Split Bill APIs (Scenarios 1.1–1.27)
+// =============================================================================
+
+export interface CreateChairSplitSharePayload {
+  splitMode: ChairSplitMode;
+  method: "UPI" | "CARD" | "CASH";
+  totalShares?: number;
+  customAmountPaise?: number;
+  loyaltyAppliedPaise?: number;
+  payAllRemaining?: boolean;
+  acknowledgeHeldItems?: boolean;
+  units?: Array<{ orderItemId: string; unitIndex: number }>;
+}
+
+interface MockSplitSessionState {
+  splitSessionId: string;
+  chairCode: string;
+  splitEnabled: boolean;
+  splitMode: ChairSplitMode;
+  modeLocked: boolean;
+  totalShares: number;
+  overpaidCreditPaise: number;
+  splitJoinToken: string;
+  claimedUnits: Map<string, { intentId: string; status: "CLAIMED" | "PAID"; expiresAt: string }>;
+  shares: Array<{
+    intentId: string;
+    shareIndex: number;
+    totalShares: number;
+    splitMode: ChairSplitMode;
+    method: string;
+    amountPaise: number;
+    loyaltyAppliedPaise: number;
+    status: string;
+    refundStatus: string | null;
+    expiresAt: string;
+    paymentUrl: string | null;
+    upiUrl: string | null;
+    orderIds: string[];
+  }>;
+}
+
+const mockSplitSessions = new Map<string, MockSplitSessionState>();
+const mockSplitIdempotency = new Map<string, ChairSplitSharePaymentResponse>();
+
+function resolveMockChairOrders(chairCode: string) {
+  const normalized = chairCode.trim().toUpperCase();
+  const list: MockOrderRecord[] = [];
+  for (const stored of mockOrdersById.values()) {
+    if ((stored.tableCode || "").trim().toUpperCase() === normalized && stored.data.kitchenStatus !== "CANCELLED") {
+      list.push(stored);
+    }
+  }
+  return list;
+}
+
+function getOrCreateMockSplitSession(chairCode: string): MockSplitSessionState {
+  const key = chairCode.trim().toUpperCase();
+  let session = mockSplitSessions.get(key);
+  if (!session) {
+    session = {
+      splitSessionId: `css_mock_${key}_${mockSplitSessions.size + 1}`,
+      chairCode: key,
+      splitEnabled: true,
+      splitMode: "FULL",
+      modeLocked: false,
+      totalShares: 2,
+      overpaidCreditPaise: 0,
+      splitJoinToken: `st_mock_${key}`,
+      claimedUnits: new Map(),
+      shares: [],
+    };
+    mockSplitSessions.set(key, session);
+  }
+  return session;
+}
+
+function buildMockSplitState(chairCode: string, payOnly = false): ChairSplitBillStateResponse {
+  const session = getOrCreateMockSplitSession(chairCode);
+  const orders = resolveMockChairOrders(chairCode);
+  const nowMs = Date.now();
+  // Expire elapsed mock pending claims cleanly
+  for (const share of session.shares) {
+    if (share.status === "PENDING" && new Date(share.expiresAt).getTime() <= nowMs) {
+      share.status = "EXPIRED";
+      for (const [unitKey, claim] of session.claimedUnits.entries()) {
+        if (claim.intentId === share.intentId && claim.status === "CLAIMED") {
+          session.claimedUnits.delete(unitKey);
+        }
+      }
+    }
+  }
+
+  const grandTotalPaise = orders.reduce((s, o) => s + o.data.totalPaise, 0);
+  const paidShares = session.shares.filter((sh) => sh.status === "CAPTURED" || sh.status === "CASH_CONFIRMED");
+  const directPaid = orders.reduce((s, o) => (isOrderSettledPaid(o.data) ? s + o.data.totalPaise : s), 0);
+  const splitPaid = paidShares.reduce((s, sh) => s + sh.amountPaise + sh.loyaltyAppliedPaise, 0);
+  const paidPaise = Math.min(grandTotalPaise, Math.max(directPaid, splitPaid));
+  const remainingDuePaise = Math.max(0, grandTotalPaise - paidPaise);
+  const pendingOnlinePaise = session.shares
+    .filter((sh) => sh.status === "PENDING")
+    .reduce((s, sh) => s + sh.amountPaise, 0);
+  const pendingCashPaise = session.shares
+    .filter((sh) => sh.status === "AWAITING_CASH")
+    .reduce((s, sh) => s + sh.amountPaise, 0);
+  const availableToReservePaise = Math.max(0, remainingDuePaise - pendingOnlinePaise - pendingCashPaise);
+  const activePendingCount = session.shares.filter((sh) => sh.status === "PENDING" || sh.status === "AWAITING_CASH").length;
+  const remSlots = Math.max(1, session.totalShares - paidShares.length - activePendingCount);
+  const suggestedEqualSharePaise =
+    availableToReservePaise <= 0
+      ? 0
+      : remSlots <= 1
+        ? availableToReservePaise
+        : Math.max(1, Math.floor(availableToReservePaise / remSlots));
+
+  const units: ChairSplitBillStateResponse["units"] = [];
+  for (const stored of orders) {
+    stored.data.items.forEach((item, idx) => {
+      if (item.kitchenStatus === "CANCELLED") return;
+      const itemId = item.id ?? `${stored.data.orderId}-item-${idx + 1}`;
+      const qty = Math.max(1, item.quantity);
+      const itemGrossTotal = item.lineTotalPaise;
+      const itemPreTax = item.preTaxTotalPaise ?? item.lineTotalPaise;
+      const itemCgst = item.cgstPaise ?? 0;
+      const itemSgst = item.sgstPaise ?? 0;
+      const baseUnit = Math.floor(itemGrossTotal / qty);
+      const remUnit = itemGrossTotal % qty;
+      for (let u = 1; u <= qty; u++) {
+        const unitKey = `${itemId}#${u}`;
+        const claim = session.claimedUnits.get(unitKey);
+        units.push({
+          orderId: stored.data.orderId,
+          orderNumber: stored.data.orderNumber,
+          orderItemId: itemId,
+          menuItemId: item.menuItemId,
+          name: item.name,
+          unitIndex: u,
+          totalQuantity: qty,
+          addons: item.addons ?? [],
+          unitTotalPaise: baseUnit + (u === qty ? remUnit : 0),
+          unitPreTaxPaise: Math.floor(itemPreTax / qty),
+          unitDiscountPaise: Math.floor((item.discountPaise ?? 0) / qty),
+          unitCgstPaise: Math.floor(itemCgst / qty),
+          unitSgstPaise: Math.floor(itemSgst / qty),
+          unitVatPaise: Math.floor((item.vatPaise ?? 0) / qty),
+          claimStatus: claim ? claim.status : "AVAILABLE",
+          claimedByIntentId: claim ? claim.intentId : null,
+          claimExpiresAt: claim ? claim.expiresAt : null,
+        });
+      }
+    });
+  }
+
+  return ChairSplitBillStateSchema.parse({
+    splitSessionId: session.splitSessionId,
+    chairCode: session.chairCode,
+    splitEnabled: session.splitEnabled,
+    payOnly,
+    splitMode: session.splitMode,
+    modeLocked: session.modeLocked,
+    totalShares: session.totalShares,
+    paidSharesCount: paidShares.length,
+    grandTotalPaise,
+    paidPaise,
+    writeOffPaise: 0,
+    remainingDuePaise,
+    availableToReservePaise,
+    pendingOnlinePaise,
+    pendingCashPaise,
+    suggestedEqualSharePaise,
+    overpaidCreditPaise: session.overpaidCreditPaise,
+    heldItemCount: 0,
+    splitJoinToken: session.splitJoinToken,
+    orders: orders.map((o) => ({
+      orderId: o.data.orderId,
+      orderNumber: o.data.orderNumber,
+      kitchenStatus: o.data.kitchenStatus,
+      paymentStatus: isOrderSettledPaid(o.data) ? "PAID" : paidPaise > 0 ? "PARTIAL" : "UNPAID",
+      grandTotalPaise: o.data.totalPaise,
+      paidPaise: isOrderSettledPaid(o.data) ? o.data.totalPaise : 0,
+      writeOffPaise: 0,
+    })),
+    units,
+    shares: session.shares.map((s) => ({
+      intentId: s.intentId,
+      shareIndex: s.shareIndex,
+      totalShares: s.totalShares,
+      splitMode: s.splitMode,
+      method: s.method,
+      amountPaise: s.amountPaise,
+      loyaltyAppliedPaise: s.loyaltyAppliedPaise,
+      status: s.status,
+      refundStatus: s.refundStatus,
+      expiresAt: s.expiresAt,
+      paymentUrl: s.paymentUrl,
+      upiUrl: s.upiUrl,
+    })),
+  });
+}
+
+export async function fetchChairSplitAccess(
+  chairCode: string,
+  qrToken?: string | null,
+  signal?: AbortSignal,
+): Promise<ChairSplitAccessResponse> {
+  const cleanChair = chairCode.trim().toUpperCase();
+  if (isMockApiEnabled()) {
+    const orders = resolveMockChairOrders(cleanChair);
+    const grandTotalPaise = orders.reduce((s, o) => s + o.data.totalPaise, 0);
+    const session = getOrCreateMockSplitSession(cleanChair);
+    return ChairSplitAccessSchema.parse({
+      chairCode: cleanChair,
+      splitAvailable: orders.length > 0 && grandTotalPaise > 0,
+      splitJoinToken: session.splitJoinToken,
+      remainingDuePaise: grandTotalPaise,
+      grandTotalPaise,
+    });
+  }
+  try {
+    const response = await publicApiClient.get<unknown>(
+      `/public/c/${encodeURIComponent(cleanChair)}/split-access`,
+      { signal, params: qrToken ? { t: qrToken } : undefined },
+    );
+    return ChairSplitAccessSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+export async function fetchChairSplitState(
+  params: {
+    chairCode?: string | null;
+    qrToken?: string | null;
+    chairSessionToken?: string | null;
+    splitJoinToken?: string | null;
+    orderId?: string | null;
+    trackingToken?: string | null;
+  },
+  signal?: AbortSignal,
+): Promise<ChairSplitBillStateResponse> {
+  if (isMockApiEnabled()) {
+    const code = params.chairCode || "CH01";
+    return buildMockSplitState(code, Boolean(params.splitJoinToken && !params.chairSessionToken));
+  }
+  try {
+    const cleanOrderId = params.orderId?.trim() ?? "";
+    const cleanTracking = params.trackingToken?.trim() ?? "";
+    if (cleanOrderId && cleanTracking && !params.splitJoinToken) {
+      const response = await publicApiClient.get<unknown>(
+        `/public/orders/${encodeURIComponent(cleanOrderId)}/split-bill`,
+        {
+          signal,
+          params: { token: cleanTracking },
+        },
+      );
+      return ChairSplitBillStateSchema.parse(response.data);
+    }
+    const cleanChair = params.chairCode?.trim();
+    if (cleanChair && (params.qrToken || params.splitJoinToken)) {
+      const response = await publicApiClient.get<unknown>(
+        `/public/c/${encodeURIComponent(cleanChair)}/split-bill`,
+        {
+          signal,
+          params: {
+            ...(params.qrToken ? { t: params.qrToken } : {}),
+            ...(params.splitJoinToken ? { st: params.splitJoinToken } : {}),
+          },
+          headers: params.chairSessionToken
+            ? { "X-Chair-Session": params.chairSessionToken }
+            : undefined,
+        },
+      );
+      return ChairSplitBillStateSchema.parse(response.data);
+    }
+    const response = await publicApiClient.get<unknown>(
+      `/public/orders/${encodeURIComponent(cleanOrderId)}/split-bill`,
+      {
+        signal,
+        params: {
+          token: cleanTracking,
+          ...(params.splitJoinToken ? { st: params.splitJoinToken } : {}),
+        },
+      },
+    );
+    return ChairSplitBillStateSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+export async function updateChairSplitConfig(params: {
+  chairCode: string;
+  qrToken?: string | null;
+  chairSessionToken?: string | null;
+  splitJoinToken?: string | null;
+  orderId?: string | null;
+  trackingToken?: string | null;
+  splitMode: ChairSplitMode;
+  totalShares?: number;
+}): Promise<ChairSplitBillStateResponse> {
+  const cleanChair = params.chairCode.trim();
+  if (isMockApiEnabled()) {
+    const session = getOrCreateMockSplitSession(cleanChair);
+    if (session.modeLocked && session.splitMode !== params.splitMode) {
+      throw new CustomerApiError({
+        code: "CONFLICT",
+        status: 409,
+        message: `Split mode is locked to ${session.splitMode}`,
+      });
+    }
+    session.splitMode = params.splitMode;
+    if (params.totalShares !== undefined) session.totalShares = params.totalShares;
+    return buildMockSplitState(cleanChair, Boolean(params.splitJoinToken && !params.chairSessionToken));
+  }
+  try {
+    const cleanOrderId = params.orderId?.trim() ?? "";
+    const cleanTracking = params.trackingToken?.trim() ?? "";
+    const useOrderEndpoint = Boolean(cleanOrderId && cleanTracking && !params.splitJoinToken && !params.qrToken);
+    const url = useOrderEndpoint
+      ? `/public/orders/${encodeURIComponent(cleanOrderId)}/split-bill/config`
+      : `/public/c/${encodeURIComponent(cleanChair)}/split-bill/config`;
+    const response = await publicApiClient.post<unknown>(
+      url,
+      {
+        splitMode: params.splitMode,
+        ...(params.totalShares !== undefined ? { totalShares: params.totalShares } : {}),
+      },
+      {
+        params: useOrderEndpoint
+          ? { token: cleanTracking }
+          : {
+              ...(params.qrToken ? { t: params.qrToken } : {}),
+              ...(params.splitJoinToken ? { st: params.splitJoinToken } : {}),
+            },
+        headers:
+          !useOrderEndpoint && params.chairSessionToken
+            ? { "X-Chair-Session": params.chairSessionToken }
+            : undefined,
+      },
+    );
+    return ChairSplitBillStateSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+export async function createChairSplitShare(params: {
+  chairCode?: string | null;
+  qrToken?: string | null;
+  chairSessionToken?: string | null;
+  splitJoinToken?: string | null;
+  orderId?: string | null;
+  trackingToken?: string | null;
+  idempotencyKey: string;
+  payload: CreateChairSplitSharePayload;
+}): Promise<ChairSplitSharePaymentResponse> {
+  if (isMockApiEnabled()) {
+    const idemReplay = mockSplitIdempotency.get(params.idempotencyKey);
+    if (idemReplay) return idemReplay;
+    const code = params.chairCode?.trim() || "CH01";
+    const state = buildMockSplitState(code);
+    const session = getOrCreateMockSplitSession(code);
+    if (session.modeLocked && !params.payload.payAllRemaining && session.splitMode !== params.payload.splitMode) {
+      throw new CustomerApiError({ code: "CONFLICT", status: 409, message: `Split mode is locked to ${session.splitMode}` });
+    }
+    let shareGross = state.suggestedEqualSharePaise;
+    if (params.payload.payAllRemaining) {
+      shareGross = state.availableToReservePaise;
+    } else if (params.payload.splitMode === "ITEM_UNIT") {
+      const wanted = params.payload.units ?? [];
+      for (const u of wanted) {
+        const unitKey = `${u.orderItemId}#${u.unitIndex}`;
+        const existingClaim = session.claimedUnits.get(unitKey);
+        if (existingClaim) {
+          throw new CustomerApiError({ code: "CONFLICT", status: 409, message: "Selected dish unit was already claimed or paid" });
+        }
+      }
+      shareGross = wanted.reduce((sum, u) => {
+        const match = state.units.find((x) => x.orderItemId === u.orderItemId && x.unitIndex === u.unitIndex);
+        return sum + (match?.unitTotalPaise ?? 0);
+      }, 0);
+      shareGross = Math.min(shareGross, state.availableToReservePaise);
+    } else if (params.payload.splitMode === "CUSTOM") {
+      const reqCustom = params.payload.customAmountPaise ?? 0;
+      if (reqCustom > state.availableToReservePaise) {
+        throw new CustomerApiError({ code: "CONFLICT", status: 409, message: "Custom amount exceeds available unpaid chair balance" });
+      }
+      shareGross = reqCustom;
+    }
+    const loyalty = params.payload.loyaltyAppliedPaise ?? 0;
+    const net = Math.max(0, shareGross - loyalty);
+    if (net > 0 && net < 100 && params.payload.method !== "CASH") {
+      throw new CustomerApiError({ code: "BAD_REQUEST", status: 400, message: "Online UPI/Card split share must be at least ₹1.00" });
+    }
+    const intentId = `gpi_mock_${session.shares.length + 1}_${Date.now()}`;
+    const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+    const effectiveMode = params.payload.payAllRemaining ? "CUSTOM" : params.payload.splitMode;
+    const effectiveMethod = net === 0 ? "ZERO" : params.payload.method;
+    const shareIndex = session.shares.filter((s) => s.status !== "EXPIRED" && s.status !== "CANCELLED").length + 1;
+    session.splitMode = effectiveMode;
+    if (net === 0) session.modeLocked = true;
+    const orderIds = state.orders.map((o) => o.orderId);
+    const upiUrl = effectiveMethod === "UPI" ? `upi://pay?pa=urqr@upi&am=${(net / 100).toFixed(2)}&cu=INR&tn=${intentId}` : null;
+    session.shares.push({
+      intentId,
+      shareIndex,
+      totalShares: params.payload.totalShares ?? session.totalShares,
+      splitMode: effectiveMode,
+      method: effectiveMethod,
+      amountPaise: net,
+      loyaltyAppliedPaise: loyalty,
+      status: net === 0 ? "CAPTURED" : effectiveMethod === "CASH" ? "AWAITING_CASH" : "PENDING",
+      refundStatus: null,
+      expiresAt,
+      paymentUrl: effectiveMethod === "CARD" ? `https://checkout.mock.invalid/${intentId}` : null,
+      upiUrl,
+      orderIds,
+    });
+    if (net === 0) {
+      const nextState = buildMockSplitState(code);
+      let remainingCaptured = nextState.paidPaise;
+      for (const ordId of orderIds) {
+        const mockOrd = mockOrdersById.get(ordId);
+        if (!mockOrd) continue;
+        const alloc = Math.min(mockOrd.data.totalPaise, Math.max(0, remainingCaptured));
+        remainingCaptured = Math.max(0, remainingCaptured - alloc);
+        const ordDue = Math.max(0, mockOrd.data.totalPaise - alloc);
+        mockOrd.data = {
+          ...mockOrd.data,
+          paidPaise: alloc,
+          balanceDuePaise: ordDue,
+          paymentStatus:
+            nextState.remainingDuePaise <= 0
+              ? "PAID"
+              : alloc > 0
+                ? "PARTIAL"
+                : mockOrd.data.paymentStatus,
+          ...(nextState.remainingDuePaise <= 0 ? { paymentMethod: effectiveMethod } : {}),
+        };
+      }
+    }
+    if (params.payload.splitMode === "ITEM_UNIT") {
+      for (const u of params.payload.units ?? []) {
+        session.claimedUnits.set(`${u.orderItemId}#${u.unitIndex}`, {
+          intentId,
+          status: net === 0 ? "PAID" : "CLAIMED",
+          expiresAt,
+        });
+      }
+    }
+    const result = ChairSplitSharePaymentSchema.parse({
+      intentId,
+      splitSessionId: session.splitSessionId,
+      orderIds,
+      splitMode: effectiveMode,
+      shareIndex,
+      totalShares: params.payload.totalShares ?? session.totalShares,
+      amountPaise: net,
+      loyaltyAppliedPaise: loyalty,
+      currency: "INR",
+      method: effectiveMethod,
+      status: net === 0 ? "CAPTURED" : effectiveMethod === "CASH" ? "AWAITING_CASH" : "PENDING",
+      paymentUrl: effectiveMethod === "CARD" ? `https://checkout.mock.invalid/${intentId}` : null,
+      upiUrl,
+      providerTransactionId: `mock_tx_${intentId}`,
+      expiresAt,
+    });
+    mockSplitIdempotency.set(params.idempotencyKey, result);
+    return result;
+  }
+
+  try {
+    const cleanOrderId = params.orderId?.trim() ?? "";
+    const cleanTracking = params.trackingToken?.trim() ?? "";
+    const useOrderEndpoint = Boolean(
+      cleanOrderId && cleanTracking && !params.splitJoinToken && !params.qrToken,
+    );
+    const cleanChair = params.chairCode?.trim();
+    const useChairEndpoint = Boolean(
+      !useOrderEndpoint && cleanChair && (params.qrToken || params.splitJoinToken),
+    );
+    const url = useChairEndpoint
+      ? `/public/c/${encodeURIComponent(cleanChair!)}/split-bill/shares`
+      : `/public/orders/${encodeURIComponent(cleanOrderId)}/split-bill/shares`;
+    const response = await publicApiClient.post<unknown>(
+      url,
+      params.payload,
+      {
+        params: useChairEndpoint
+          ? {
+              ...(params.qrToken ? { t: params.qrToken } : {}),
+              ...(params.splitJoinToken ? { st: params.splitJoinToken } : {}),
+            }
+          : {
+              token: params.trackingToken ?? "",
+              ...(params.splitJoinToken ? { st: params.splitJoinToken } : {}),
+            },
+        headers: {
+          "Idempotency-Key": params.idempotencyKey,
+          ...(params.chairSessionToken ? { "X-Chair-Session": params.chairSessionToken } : {}),
+        },
+      },
+    );
+    return ChairSplitSharePaymentSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+export async function cancelChairSplitShare(params: {
+  chairCode: string;
+  intentId: string;
+  qrToken?: string | null;
+  chairSessionToken?: string | null;
+  splitJoinToken?: string | null;
+  orderId?: string | null;
+  trackingToken?: string | null;
+}): Promise<ChairSplitBillStateResponse> {
+  const cleanChair = params.chairCode.trim();
+  if (isMockApiEnabled()) {
+    const session = getOrCreateMockSplitSession(cleanChair);
+    const share = session.shares.find((s) => s.intentId === params.intentId);
+    if (share && ["PENDING", "PAYMENT_FAILED", "AWAITING_CASH"].includes(share.status)) {
+      share.status = "CANCELLED";
+      for (const [k, v] of session.claimedUnits.entries()) {
+        if (v.intentId === params.intentId && v.status === "CLAIMED") {
+          session.claimedUnits.delete(k);
+        }
+      }
+    }
+    return buildMockSplitState(cleanChair);
+  }
+  try {
+    const cleanOrderId = params.orderId?.trim() ?? "";
+    const cleanTracking = params.trackingToken?.trim() ?? "";
+    const useOrderEndpoint = Boolean(cleanOrderId && cleanTracking && !params.splitJoinToken && !params.qrToken);
+    const url = useOrderEndpoint
+      ? `/public/orders/${encodeURIComponent(cleanOrderId)}/split-bill/shares/${encodeURIComponent(params.intentId)}/cancel`
+      : `/public/c/${encodeURIComponent(cleanChair)}/split-bill/shares/${encodeURIComponent(params.intentId)}/cancel`;
+    const response = await publicApiClient.post<unknown>(
+      url,
+      {},
+      {
+        params: useOrderEndpoint
+          ? { token: cleanTracking }
+          : {
+              ...(params.qrToken ? { t: params.qrToken } : {}),
+              ...(params.splitJoinToken ? { st: params.splitJoinToken } : {}),
+            },
+        headers:
+          !useOrderEndpoint && params.chairSessionToken
+            ? { "X-Chair-Session": params.chairSessionToken }
+            : undefined,
+      },
+    );
+    return ChairSplitBillStateSchema.parse(response.data);
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+export async function applySplitShareDevOutcome(params: {
+  chairCode: string;
+  intentId: string;
+  qrToken?: string | null;
+  chairSessionToken?: string | null;
+  splitJoinToken?: string | null;
+  orderId: string;
+  outcome: "CAPTURED" | "PAYMENT_FAILED" | "CANCELLED";
+  failureReason?: string;
+}): Promise<DevPaymentOutcomeResponse> {
+  const cleanChair = params.chairCode.trim();
+  if (isMockApiEnabled()) {
+    const session = getOrCreateMockSplitSession(cleanChair);
+    const share = session.shares.find((s) => s.intentId === params.intentId);
+    if (!share) {
+      throw new CustomerApiError({ code: "NOT_FOUND", status: 404, message: "Split share not found" });
+    }
+    if (params.outcome === "CANCELLED") {
+      share.status = "CANCELLED";
+      for (const [k, v] of session.claimedUnits.entries()) {
+        if (v.intentId === share.intentId && v.status === "CLAIMED") session.claimedUnits.delete(k);
+      }
+    } else if (params.outcome === "PAYMENT_FAILED") {
+      share.status = "PAYMENT_FAILED";
+      for (const [k, v] of session.claimedUnits.entries()) {
+        if (v.intentId === share.intentId && v.status === "CLAIMED") session.claimedUnits.delete(k);
+      }
+    } else {
+      share.status = "CAPTURED";
+      session.modeLocked = true;
+      for (const [k, v] of session.claimedUnits.entries()) {
+        if (v.intentId === share.intentId) {
+          session.claimedUnits.set(k, { ...v, status: "PAID" });
+        }
+      }
+      const nextState = buildMockSplitState(cleanChair);
+      let remainingCaptured = nextState.paidPaise;
+      for (const ordId of share.orderIds) {
+        const mockOrd = mockOrdersById.get(ordId);
+        if (!mockOrd) continue;
+        const alloc = Math.min(mockOrd.data.totalPaise, Math.max(0, remainingCaptured));
+        remainingCaptured = Math.max(0, remainingCaptured - alloc);
+        const ordDue = Math.max(0, mockOrd.data.totalPaise - alloc);
+        mockOrd.data = {
+          ...mockOrd.data,
+          paidPaise: alloc,
+          balanceDuePaise: ordDue,
+          paymentStatus:
+            nextState.remainingDuePaise <= 0
+              ? "PAID"
+              : nextState.paidPaise > 0
+                ? "PARTIAL"
+                : mockOrd.data.paymentStatus,
+          ...(nextState.remainingDuePaise <= 0 ? { paymentMethod: share.method } : {}),
+        };
+      }
+    }
+    return {
+      intentId: share.intentId,
+      orderId: params.orderId,
+      method: share.method === "CARD" ? "CARD" : "UPI",
+      amountPaise: share.amountPaise,
+      status: share.status,
+      failureReason: params.failureReason ?? null,
+    };
+  }
+  try {
+    const response = await publicApiClient.post<unknown>(
+      `/public/c/${encodeURIComponent(cleanChair)}/split-bill/shares/${encodeURIComponent(params.intentId)}/dev-outcome`,
+      {
+        outcome: params.outcome,
+        ...(params.failureReason ? { failureReason: params.failureReason } : {}),
+      },
+      {
+        params: {
+          ...(params.qrToken ? { t: params.qrToken } : {}),
+          ...(params.splitJoinToken ? { st: params.splitJoinToken } : {}),
+        },
+        headers: params.chairSessionToken
+          ? { "X-Chair-Session": params.chairSessionToken }
+          : undefined,
+      },
+    );
+    return response.data as DevPaymentOutcomeResponse;
+  } catch (error) {
+    throw mapCustomerApiError(error);
+  }
+}
+
+export function resetMockSplitSessionsForTests(): void {
+  mockSplitSessions.clear();
+  mockSplitIdempotency.clear();
 }
