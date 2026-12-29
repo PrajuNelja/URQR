@@ -92,6 +92,7 @@ export default function Kitchen() {
               isOnline={isOnline}
               isConnected={board.isRealtimeConnected}
               now={board.now}
+              serverNow={board.serverNow}
               role={session.role}
               station={station}
               onStationChange={setStation}
