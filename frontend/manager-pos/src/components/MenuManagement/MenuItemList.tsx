@@ -25,6 +25,7 @@ export interface MenuItemListItem extends Dish {
   pricePaise?: number;
   dietaryType?: ItemDietaryType;
   kitchenStation?: string;
+  prepTimeMinutes?: number | null;
 }
 
 export interface MenuItemListProps {

@@ -188,7 +188,8 @@ type FieldErrors = Partial<
     | "sgstRate"
     | "vatRate"
     | "categoryId"
-    | "discountPercent",
+    | "discountPercent"
+    | "prepTimeMinutes",
     string
   >
 >;
@@ -242,6 +243,9 @@ export function ItemForm({
   const [kitchenStation, setKitchenStation] = useState<string>(
     initialValues?.kitchenStation ?? "ALL"
   );
+  const [prepTimeMinutes, setPrepTimeMinutes] = useState<string>(
+    initialValues?.prepTimeMinutes ? String(initialValues.prepTimeMinutes) : ""
+  );
   const [available, setAvailable] = useState(initialValues?.available ?? true);
   const [discountPercent, setDiscountPercent] = useState(
     initialValues?.discountPercent !== undefined
@@ -286,6 +290,9 @@ export function ItemForm({
     setCategoryId(initialValues?.categoryId ?? initialValues?.category ?? "");
     setDietaryType(initialValues?.dietaryType ?? "");
     setKitchenStation(initialValues?.kitchenStation ?? "ALL");
+    setPrepTimeMinutes(
+      initialValues?.prepTimeMinutes ? String(initialValues.prepTimeMinutes) : ""
+    );
     setAvailable(initialValues?.available ?? true);
     setDiscountPercent(
       initialValues?.discountPercent !== undefined
@@ -437,6 +444,20 @@ export function ItemForm({
 
     const parsedVatRate =
       result.data.vatRate === "" ? 0 : Number(result.data.vatRate);
+    let parsedPrepTime: number | undefined;
+    const trimmedPrep = prepTimeMinutes.trim();
+    if (trimmedPrep !== "") {
+      const n = Number(trimmedPrep);
+      if (!Number.isInteger(n) || n < 1 || n > 180) {
+        setFieldErrors({ prepTimeMinutes: "Prep time must be 1–180 minutes." });
+        submittingRef.current = false;
+        setInternalSubmitting(false);
+        return;
+      }
+      parsedPrepTime = n;
+    } else if (isEditMode && initialValues?.prepTimeMinutes) {
+      parsedPrepTime = 0;
+    }
 
     try {
       await Promise.resolve(
@@ -454,6 +475,7 @@ export function ItemForm({
           categoryId: result.data.categoryId,
           dietaryType: (dietaryType || "ALL") as ItemDietaryType,
           kitchenStation: kitchenStation || "ALL",
+          ...(parsedPrepTime !== undefined ? { prepTimeMinutes: parsedPrepTime } : {}),
           available: result.data.available,
           discountPercent:
             result.data.discountPercent === ""
@@ -1091,16 +1113,44 @@ export function ItemForm({
         />
       </div>
 
-      {renderSelectField({
-        id: kitchenStationSelectId,
-        name: "kitchenStation",
-        label: "Kitchen Station",
-        value: kitchenStation,
-        onChange: setKitchenStation,
-        options: kitchenStationSelectOptions,
-        compact: true,
-        selectClassName: "!rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]",
-      })}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-[16px] items-start">
+        {renderSelectField({
+          id: kitchenStationSelectId,
+          name: "kitchenStation",
+          label: "Kitchen Station",
+          value: kitchenStation,
+          onChange: setKitchenStation,
+          options: kitchenStationSelectOptions,
+          compact: true,
+          selectClassName: "!rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]",
+        })}
+
+        <InputField
+          label="Prep Time (min)"
+          name="prepTimeMinutes"
+          type="text"
+          inputMode="numeric"
+          maxLength={3}
+          fieldSize="sm"
+          value={prepTimeMinutes}
+          onFocus={() => clearZeroOnFocus(prepTimeMinutes, setPrepTimeMinutes)}
+          onChange={(e) => {
+            const val = e.target.value;
+            if (val !== "" && !/^\d{0,3}$/.test(val)) return;
+            setPrepTimeMinutes(val);
+            if (fieldErrors.prepTimeMinutes) {
+              setFieldErrors((prev) => ({
+                ...prev,
+                prepTimeMinutes: undefined,
+              }));
+            }
+          }}
+          placeholder="Station default"
+          className="font-mono !rounded-xl !border-[#E4D8C3] dark:!border-[#8B5E3C]"
+          error={fieldErrors.prepTimeMinutes}
+          disabled={isPending}
+        />
+      </div>
 
       {addonsSection}
 
