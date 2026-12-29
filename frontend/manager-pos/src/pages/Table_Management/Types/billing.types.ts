@@ -1,5 +1,5 @@
 import type { ReceiptView } from "../Components/Billing/orderApi";
-import type { ProductItem } from "@urqr/types";
+import type { ProductItem, PublicItemPromoEvaluation } from "@urqr/types";
 
 export interface DishAddonOption {
   id: string;
@@ -25,6 +25,9 @@ export interface Dish extends ProductItem {
 
   // Optional V39 menu item add-ons
   addons?: DishAddonOption[];
+
+  // Feature 3 live promo/combo/schedule evaluation
+  promo?: PublicItemPromoEvaluation | null;
 }
 
 export interface CartItem {
@@ -32,6 +35,7 @@ export interface CartItem {
   quantity: number;
   notes?: string;
   selectedAddons?: Array<DishAddonOption & { count?: number }>;
+  comboSelections?: Record<string, string>;
 }
 
 export type PaymentMethod = "Cash" | "UPI" | "Card";

@@ -13,6 +13,10 @@ export type StockState =
 interface ProductCardProps {
   name: string;
   pricePaise: number;
+  originalPricePaise?: number;
+  promoBadge?: string | null;
+  scheduleNotice?: string | null;
+  unavailableReason?: string | null;
   imageUrl?: string;
   stockState?: StockState;
   stock?: number;
@@ -28,6 +32,10 @@ interface ProductCardProps {
 export function ProductCard({
   name,
   pricePaise,
+  originalPricePaise,
+  promoBadge,
+  scheduleNotice,
+  unavailableReason,
   imageUrl,
   stockState,
   stock,
@@ -127,10 +135,36 @@ export function ProductCard({
           </h3>
         </div>
 
+        {(promoBadge || scheduleNotice || unavailableReason) && (
+          <div className="flex flex-wrap items-center gap-1 mt-0.5">
+            {promoBadge ? (
+              <span className="inline-flex max-w-full truncate rounded-full bg-[#FDF1E4] border border-[#E7C9A5] px-2 py-0.5 text-[10px] font-bold text-[#87451F]">
+                {promoBadge}
+              </span>
+            ) : null}
+            {unavailableReason ? (
+              <span className="inline-flex max-w-full truncate rounded-full bg-[#FEF2F2] border border-[#FECACA] px-2 py-0.5 text-[10px] font-semibold text-[#B91C1C]">
+                {unavailableReason}
+              </span>
+            ) : scheduleNotice ? (
+              <span className="inline-flex max-w-full truncate rounded-full bg-[#FAF3E6] border border-[#E4D8C3] px-2 py-0.5 text-[10px] font-semibold text-[#7A5B40]">
+                {scheduleNotice}
+              </span>
+            ) : null}
+          </div>
+        )}
+
         <div className="pos-product-card__price-row">
-          <strong className="pos-product-card__price">
-            {formatINR(pricePaise)}
-          </strong>
+          <div className="flex items-baseline gap-1.5 min-w-0">
+            <strong className="pos-product-card__price">
+              {formatINR(pricePaise)}
+            </strong>
+            {originalPricePaise !== undefined && originalPricePaise > pricePaise && (
+              <span className="text-[11px] font-mono text-[#8E7B6A] line-through">
+                {formatINR(originalPricePaise)}
+              </span>
+            )}
+          </div>
 
           {!compact && stockState && (
             <StatusBadge

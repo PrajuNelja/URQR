@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Minus, Plus, X } from "lucide-react";
+import { Check, Minus, Plus, Sparkles, X } from "lucide-react";
+import type { PublicItemPromoEvaluation } from "@urqr/types";
 import { MenuItemImage } from "../MenuItemImage";
 
 export interface AddonOptionItem {
@@ -15,6 +16,7 @@ export interface AddonSelectionConfirmPayload {
   quantity: number;
   addonCounts: Record<string, number>;
   addonIds: string[];
+  comboSelections?: Record<string, string>;
   note?: string;
 }
 
@@ -22,6 +24,7 @@ export interface AddonSelectionModalProps {
   isOpen: boolean;
   itemName: string;
   basePrice: number;
+  promo?: PublicItemPromoEvaluation | null;
   imageUrl?: string | null;
   isVeg?: boolean | null;
   categoryName?: string | null;
@@ -29,6 +32,7 @@ export interface AddonSelectionModalProps {
   initialSelectedIds?: string[];
   initialQuantity?: number;
   initialAddonCounts?: Record<string, number>;
+  initialComboSelections?: Record<string, string>;
   initialNote?: string;
   confirmLabel?: string;
   onConfirm: (selectedIds: string[]) => void;
@@ -68,6 +72,7 @@ export function AddonSelectionModal({
   isOpen,
   itemName,
   basePrice,
+  promo,
   imageUrl,
   isVeg,
   categoryName,
@@ -75,6 +80,7 @@ export function AddonSelectionModal({
   initialSelectedIds = [],
   initialQuantity = 1,
   initialAddonCounts,
+  initialComboSelections,
   initialNote = "",
   confirmLabel = "Add",
   onConfirm,
@@ -86,12 +92,31 @@ export function AddonSelectionModal({
   const [addonCounts, setAddonCounts] = useState<Record<string, number>>(() =>
     buildInitialAddonCounts(initialQty, initialSelectedIds, initialAddonCounts),
   );
+  const buildDefaultComboSelections = () => {
+    const next: Record<string, string> = {};
+    for (const group of promo?.comboChoiceGroups ?? []) {
+      const requested = initialComboSelections?.[group.id];
+      const matchReq = requested
+        ? group.options.find((o) => o.menuItemId === requested && o.available)
+        : undefined;
+      const firstAvail = group.options.find((o) => o.available) ?? group.options[0];
+      if (matchReq) {
+        next[group.id] = matchReq.menuItemId;
+      } else if (firstAvail) {
+        next[group.id] = firstAvail.menuItemId;
+      }
+    }
+    return next;
+  };
+  const [comboSelections, setComboSelections] = useState<Record<string, string>>(
+    buildDefaultComboSelections,
+  );
   const [note, setNote] = useState<string>(initialNote);
 
   const [prevOpen, setPrevOpen] = useState(false);
   const [prevInitKey, setPrevInitKey] = useState("");
 
-  const initKey = `${initialQty}:${initialSelectedIds.join(",")}:${JSON.stringify(initialAddonCounts ?? {})}:${initialNote}:${imageUrl ?? ""}`;
+  const initKey = `${initialQty}:${initialSelectedIds.join(",")}:${JSON.stringify(initialAddonCounts ?? {})}:${JSON.stringify(initialComboSelections ?? {})}:${initialNote}:${imageUrl ?? ""}`;
 
   if (isOpen !== prevOpen || initKey !== prevInitKey) {
     setPrevOpen(isOpen);
@@ -101,6 +126,7 @@ export function AddonSelectionModal({
       setAddonCounts(
         buildInitialAddonCounts(initialQty, initialSelectedIds, initialAddonCounts),
       );
+      setComboSelections(buildDefaultComboSelections());
       setNote(initialNote);
     }
   }
@@ -142,7 +168,29 @@ export function AddonSelectionModal({
     };
   }, [availableAddons, addonCounts, itemQuantity]);
 
-  const grandTotal = basePrice * itemQuantity + addonsTotalDelta;
+  const effectiveUnitPrice = promo?.promoApplied
+    ? promo.effectiveUnitPricePaise / 100
+    : basePrice;
+  const regularUnitPrice = promo ? promo.basePricePaise / 100 : basePrice;
+  const promoUnits =
+    promo?.promoApplied && promo.maxPromoQtyPerOrder != null
+      ? Math.min(itemQuantity, Math.max(1, promo.maxPromoQtyPerOrder))
+      : promo?.promoApplied
+        ? itemQuantity
+        : 0;
+  const comboUpgradeDelta = (promo?.comboChoiceGroups ?? []).reduce((sum, grp) => {
+    const pickedId = comboSelections[grp.id];
+    const opt =
+      grp.options.find((o) => o.menuItemId === pickedId) ??
+      grp.options.find((o) => o.available) ??
+      grp.options[0];
+    return sum + Math.max(0, (opt?.priceDeltaPaise ?? 0) / 100);
+  }, 0);
+  const grandTotal =
+    effectiveUnitPrice * promoUnits +
+    regularUnitPrice * Math.max(0, itemQuantity - promoUnits) +
+    comboUpgradeDelta * itemQuantity +
+    addonsTotalDelta;
 
   const updateItemQty = (delta: number) => {
     setItemQuantity((prev) => {
@@ -195,11 +243,16 @@ export function AddonSelectionModal({
       if (count > 0) cleanCounts[id] = count;
     }
     const cleanNote = note.trim() || undefined;
+    const cleanComboSelections =
+      promo?.isCombo && Object.keys(comboSelections).length > 0
+        ? comboSelections
+        : undefined;
     if (onConfirmSelection) {
       onConfirmSelection({
         quantity: itemQuantity,
         addonCounts: cleanCounts,
         addonIds: Object.keys(cleanCounts),
+        ...(cleanComboSelections ? { comboSelections: cleanComboSelections } : {}),
         note: cleanNote,
       });
     } else {
@@ -289,14 +342,93 @@ export function AddonSelectionModal({
               {itemName}
             </h2>
 
-            <p className="font-[var(--urqr-font-mono)] text-base sm:text-lg font-extrabold tabular-nums text-[#92501F]">
-              {formatRupees(basePrice)}
-            </p>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <p className="font-[var(--urqr-font-mono)] text-base sm:text-lg font-extrabold tabular-nums text-[#92501F]">
+                {formatRupees(effectiveUnitPrice)}
+              </p>
+              {promo?.promoApplied && promo.promoSavingsPaise > 0 && (
+                <span className="font-mono text-xs text-[#8E7B6A] line-through tabular-nums">
+                  {formatRupees(regularUnitPrice)}
+                </span>
+              )}
+              {promo?.promoApplied && promo.promoBadge && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#87451F] px-2 py-0.5 text-[10.5px] font-bold text-white">
+                  <Sparkles size={10} aria-hidden="true" />
+                  <span>{promo.promoBadge}</span>
+                </span>
+              )}
+            </div>
           </div>
         </header>
 
         {/* Spacious Middle Add-ons Selection List & Customization Note */}
         <div className="flex-1 min-h-[168px] overflow-y-auto border-y border-[#E7D6C1]/80 bg-[#FFFCF7]/85 px-5 sm:px-6 py-4 space-y-4 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          {promo?.isCombo && promo.comboComponents.length > 0 && (
+            <div className="rounded-xl border border-[#E6D7C3] bg-[#FBF4E9]/90 p-3 space-y-1.5">
+              <span className="block text-[11px] font-bold uppercase tracking-[0.06em] text-[#68482E]">
+                Included in Combo
+              </span>
+              <ul className="space-y-1 text-xs text-[#261D16]">
+                {promo.comboComponents.map((comp) => (
+                  <li key={comp.menuItemId} className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium">• {comp.name}</span>
+                    <span className={`font-semibold text-[11px] ${comp.available ? "text-[#2A7B46]" : "text-[#B91C1C]"}`}>
+                      {comp.available ? "Included" : "Sold Out"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {promo?.isCombo && promo.comboChoiceGroups.map((group) => (
+            <div key={group.id} className="space-y-1.5">
+              <span className="block text-[11px] font-bold uppercase tracking-[0.06em] text-[#68482E]">
+                {group.label} {group.required ? "(Required)" : "(Optional)"}
+              </span>
+              <div className="space-y-1.5">
+                {group.options.map((opt) => {
+                  const chosen = comboSelections[group.id] === opt.menuItemId;
+                  return (
+                    <label
+                      key={opt.menuItemId}
+                      className={`w-full rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs font-semibold transition-all ${
+                        !opt.available
+                          ? "cursor-not-allowed bg-[#F3ECE3] text-[#9A8C80] opacity-65"
+                          : chosen
+                            ? "cursor-pointer bg-[#F4DFC4] text-[#80451F] ring-1 ring-[#C58B55]"
+                            : "cursor-pointer bg-[#FBF4E9]/90 border border-[#E6D7C3]"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <input
+                          type="radio"
+                          name={`pos-combo-${group.id}`}
+                          disabled={!opt.available}
+                          checked={chosen}
+                          onChange={() =>
+                            setComboSelections((prev) => ({
+                              ...prev,
+                              [group.id]: opt.menuItemId,
+                            }))
+                          }
+                          className="accent-[#87451F]"
+                        />
+                        <span className="truncate">{opt.label}</span>
+                      </span>
+                      <span className="font-mono shrink-0">
+                        {!opt.available
+                          ? "Sold Out"
+                          : opt.priceDeltaPaise > 0
+                            ? `+${formatRupees(opt.priceDeltaPaise / 100)}`
+                            : "Included"}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-baseline gap-1.5">
