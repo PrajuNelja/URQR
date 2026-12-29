@@ -3,9 +3,11 @@ package com.nelja.urqr.billing.catalog.item;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nelja.urqr.billing.catalog.dto.CatalogProductDto;
+import com.nelja.urqr.common.access.LiveOrderEtaService;
 import com.nelja.urqr.common.realtime.HotelCatalogInvalidatedEvent;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.nelja.urqr.auth.hotel.HotelService;
@@ -28,19 +30,27 @@ public class MenuCatalogCache {
     private final ObjectMapper objectMapper;
     private final MenuItemRepository items;
     private final CacheManager springCacheManager;
+    private final LiveOrderEtaService liveOrderEta;
 
     @Autowired
     public MenuCatalogCache(StringRedisTemplate redis, ObjectMapper objectMapper, MenuItemRepository items,
-            CacheManager springCacheManager) {
+            CacheManager springCacheManager,
+            @Autowired(required = false) LiveOrderEtaService liveOrderEta) {
         this.redis = redis;
         this.objectMapper = objectMapper;
         this.items = items;
         this.springCacheManager = springCacheManager;
+        this.liveOrderEta = liveOrderEta;
+    }
+
+    public MenuCatalogCache(StringRedisTemplate redis, ObjectMapper objectMapper, MenuItemRepository items,
+            CacheManager springCacheManager) {
+        this(redis, objectMapper, items, springCacheManager, null);
     }
 
     /** Constructor retained for focused cache unit tests. */
     public MenuCatalogCache(StringRedisTemplate redis, ObjectMapper objectMapper, MenuItemRepository items) {
-        this(redis, objectMapper, items, null);
+        this(redis, objectMapper, items, null, null);
     }
 
     @EventListener
@@ -61,11 +71,14 @@ public class MenuCatalogCache {
             }
         }
 
+        Map<String, Integer> prepTimes = liveOrderEta != null
+                ? liveOrderEta.getAllItemPrepTimeMinutes(hotelId)
+                : Map.of();
         List<CatalogProductDto> catalog = items.findPosMenu(hotelId, null).stream()
                 .map(item -> new CatalogProductDto(item.getId(), item.getCategoryId(), item.getName(),
                         item.getPrice(), item.isAvailable(), item.getDiscountPercent(), item.getCgstRate(),
                         item.getSgstRate(), item.getVatRate(), item.getKitchenStation(), item.getImageUrl(),
-                        item.isVegetarian(), item.getDietaryType()))
+                        item.isVegetarian(), item.getDietaryType(), prepTimes.get(item.getId())))
                 .toList();
         try {
             redis.opsForValue().set(key, objectMapper.writeValueAsString(catalog), TTL);
