@@ -145,6 +145,11 @@ public class ChairSplitBillService {
 
     @Transactional
     public SplitBillStateResponse getStaffChairSplitState(String hotelId, String chairCode) {
+        return getStaffChairSplitState(hotelId, chairCode, null);
+    }
+
+    @Transactional
+    public SplitBillStateResponse getStaffChairSplitState(String hotelId, String chairCode, String orderId) {
         rls.bindHotel(hotelId);
         String normalizedCode = chairCode == null ? "" : chairCode.trim().toUpperCase(Locale.ROOT);
         if (normalizedCode.isEmpty()) {
@@ -160,6 +165,22 @@ public class ChairSplitBillService {
         String chairId = chairIds.getFirst();
         Hotel hotel = activeHotel(hotelId);
         ChairLockRow lock = lockChair(hotelId, chairId);
+        String cleanOrderId = orderId == null ? "" : orderId.trim();
+        if (!cleanOrderId.isEmpty()) {
+            List<Map<String, Object>> targetRows = jdbc.queryForList("""
+                    SELECT vacated_at, created_at
+                      FROM pos_order
+                     WHERE hotel_id = ? AND id = ? AND chair_id = ?
+                     LIMIT 1
+                    """, hotelId, cleanOrderId, chairId);
+            if (!targetRows.isEmpty() && targetRows.getFirst().get("vacated_at") != null) {
+                Timestamp vacatedTs = (Timestamp) targetRows.getFirst().get("vacated_at");
+                Timestamp createdTs = (Timestamp) targetRows.getFirst().get("created_at");
+                return buildHistoricalOrderSplitStateResponse(
+                        hotel, chairId, lock.chairCode(), cleanOrderId,
+                        vacatedTs.toInstant(), createdTs == null ? Instant.EPOCH : createdTs.toInstant());
+            }
+        }
         return buildSplitStateResponse(new ChairAccessContext(hotel, chairId, lock.chairCode(), lock.sessionLockedAt(), false));
     }
 
@@ -466,7 +487,7 @@ public class ChairSplitBillService {
         }
 
         if ("CASH".equals(effectiveMethod) && netPayablePaise > 0) {
-            createSplitCashServiceRequest(hotelId, ctx.chairId(), groupId, shareIndex, totalShares, netPayablePaise);
+            createSplitCashServiceRequest(hotelId, ctx.chairId(), groupId, shareIndex, totalShares, netPayablePaise, orders);
         }
 
         publishSplitUpdated(hotelId, ctx.chairCode(), orders.getFirst().id(),
@@ -652,6 +673,175 @@ public class ChairSplitBillService {
         return new CustomerPaymentService.WebhookResult("LATE_OVERPAY", false);
     }
 
+    private SplitBillStateResponse buildHistoricalOrderSplitStateResponse(
+            Hotel hotel,
+            String chairId,
+            String chairCode,
+            String orderId,
+            Instant orderVacatedAt,
+            Instant orderCreatedAt) {
+        String hotelId = hotel.getId();
+        SplitSessionRow session = loadSplitSessionForHistoricalOrder(
+                hotelId, chairId, orderId, orderVacatedAt, orderCreatedAt);
+        List<ActiveOrderRow> orders = loadHistoricalOrdersForSplitSession(
+                hotelId, chairId, orderId, session == null ? null : session.id(), orderVacatedAt);
+        long grandTotalPaise = sumGrandTotalPaise(orders);
+        long paidPaise = sumPaidPaise(orders);
+        long writeOffPaise = sumWriteOffPaise(orders);
+        long remainingDuePaise = Math.max(0L, grandTotalPaise - paidPaise - writeOffPaise);
+        int heldItemCount = countHeldItems(hotelId, orders);
+
+        boolean splitFlagEnabled = isSplitBillEnabled(hotel);
+        boolean splitEnabled = splitFlagEnabled || session != null;
+        String splitMode = session == null ? "FULL" : session.splitMode();
+        boolean modeLocked = session != null && session.modeLocked();
+        int totalShares = session == null ? 2 : Math.max(1, session.totalShares());
+        long overpaidCreditPaise = session == null ? 0L : session.overpaidCreditPaise();
+        if (paidPaise > grandTotalPaise) {
+            overpaidCreditPaise = Math.max(overpaidCreditPaise, paidPaise - grandTotalPaise);
+        }
+
+        List<GroupShareRow> shares = session == null ? List.of() : loadSharesForSession(hotelId, session.id());
+        int paidSharesCount = (int) shares.stream()
+                .filter(s -> "CAPTURED".equals(s.status()) || "CASH_CONFIRMED".equals(s.status()))
+                .count();
+        List<SplitUnitItemView> units = expandUnitsForOrders(hotelId, orders);
+
+        List<SplitShareSummaryView> shareViews = shares.stream().map(s -> new SplitShareSummaryView(
+                s.id(),
+                s.shareIndex() == null ? 1 : s.shareIndex(),
+                s.totalShares() == null ? totalShares : s.totalShares(),
+                s.splitMode() == null ? splitMode : s.splitMode(),
+                s.method(),
+                s.amountPaise(),
+                s.loyaltyAppliedPaise(),
+                s.status(),
+                s.refundStatus(),
+                s.expiresAt(),
+                s.paymentUrl(),
+                "UPI".equals(s.method()) ? s.paymentUrl() : null)).toList();
+
+        return new SplitBillStateResponse(
+                session == null ? null : session.id(),
+                chairCode,
+                splitEnabled,
+                false,
+                splitMode,
+                modeLocked,
+                totalShares,
+                paidSharesCount,
+                grandTotalPaise,
+                paidPaise,
+                writeOffPaise,
+                remainingDuePaise,
+                0L,
+                0L,
+                0L,
+                0L,
+                overpaidCreditPaise,
+                heldItemCount,
+                null,
+                orders.stream().map(o -> new SplitRoundOrderSummary(
+                        o.id(), o.orderNumber(), o.kitchenStatus(), o.paymentStatus(),
+                        toPaise(o.grandTotal()), o.paidPaise(), o.writeOffPaise())).toList(),
+                units,
+                shareViews);
+    }
+
+    private SplitSessionRow loadSplitSessionForHistoricalOrder(
+            String hotelId, String chairId, String orderId, Instant vacatedAt, Instant createdAt) {
+        List<SplitSessionRow> linked = jdbc.query("""
+                SELECT s.id, s.hotel_id, s.chair_id, s.chair_session_locked_at, s.split_mode, s.mode_locked,
+                       s.total_shares, s.split_join_token_hash, s.status, s.overpaid_credit_paise
+                  FROM chair_split_session s
+                 WHERE s.hotel_id = ? AND s.chair_id = ?
+                   AND EXISTS (
+                       SELECT 1
+                         FROM customer_payment_group g
+                         JOIN customer_payment_group_order go
+                           ON go.hotel_id = g.hotel_id AND go.payment_group_id = g.id
+                        WHERE g.hotel_id = s.hotel_id
+                          AND g.split_session_id = s.id
+                          AND go.order_id = ?
+                   )
+                 ORDER BY s.updated_at DESC, s.created_at DESC
+                 LIMIT 1
+                """, (rs, row) -> new SplitSessionRow(
+                rs.getString("id"),
+                rs.getString("hotel_id"),
+                rs.getString("chair_id"),
+                rs.getTimestamp("chair_session_locked_at") == null ? null : rs.getTimestamp("chair_session_locked_at").toInstant(),
+                rs.getString("split_mode"),
+                rs.getBoolean("mode_locked"),
+                rs.getInt("total_shares"),
+                rs.getString("split_join_token_hash"),
+                rs.getString("status"),
+                rs.getLong("overpaid_credit_paise")), hotelId, chairId, orderId);
+        if (!linked.isEmpty()) {
+            return linked.getFirst();
+        }
+        List<SplitSessionRow> window = jdbc.query("""
+                SELECT s.id, s.hotel_id, s.chair_id, s.chair_session_locked_at, s.split_mode, s.mode_locked,
+                       s.total_shares, s.split_join_token_hash, s.status, s.overpaid_credit_paise
+                  FROM chair_split_session s
+                 WHERE s.hotel_id = ? AND s.chair_id = ?
+                   AND s.created_at <= ?
+                   AND s.updated_at >= ?
+                 ORDER BY s.updated_at DESC, s.created_at DESC
+                 LIMIT 1
+                """, (rs, row) -> new SplitSessionRow(
+                rs.getString("id"),
+                rs.getString("hotel_id"),
+                rs.getString("chair_id"),
+                rs.getTimestamp("chair_session_locked_at") == null ? null : rs.getTimestamp("chair_session_locked_at").toInstant(),
+                rs.getString("split_mode"),
+                rs.getBoolean("mode_locked"),
+                rs.getInt("total_shares"),
+                rs.getString("split_join_token_hash"),
+                rs.getString("status"),
+                rs.getLong("overpaid_credit_paise")),
+                hotelId, chairId, Timestamp.from(vacatedAt.plusSeconds(5)), Timestamp.from(createdAt));
+        return window.isEmpty() ? null : window.getFirst();
+    }
+
+    private List<ActiveOrderRow> loadHistoricalOrdersForSplitSession(
+            String hotelId, String chairId, String orderId, String splitSessionId, Instant vacatedAt) {
+        return jdbc.query("""
+                SELECT o.id, o.order_number, o.status, o.kitchen_status, o.payment_status,
+                       o.grand_total, o.write_off_amount,
+                       COALESCE((
+                           SELECT SUM(p.amount) FROM payment p
+                            WHERE p.hotel_id = o.hotel_id AND p.order_id = o.id AND p.refund_status = 'NONE'
+                       ), 0) AS paid_amount
+                  FROM pos_order o
+                 WHERE o.hotel_id = ? AND o.chair_id = ?
+                   AND o.status <> 'CANCELLED'
+                   AND (
+                     o.id = ?
+                     OR o.vacated_at = ?
+                     OR (? IS NOT NULL AND EXISTS (
+                         SELECT 1
+                           FROM customer_payment_group_order go
+                           JOIN customer_payment_group g
+                             ON g.hotel_id = go.hotel_id AND g.id = go.payment_group_id
+                          WHERE go.hotel_id = o.hotel_id
+                            AND go.order_id = o.id
+                            AND g.split_session_id = ?
+                     ))
+                   )
+                 ORDER BY o.created_at ASC, o.id ASC
+                """, (rs, row) -> new ActiveOrderRow(
+                rs.getString("id"),
+                rs.getString("order_number"),
+                rs.getString("status"),
+                rs.getString("kitchen_status"),
+                rs.getString("payment_status"),
+                rs.getBigDecimal("grand_total"),
+                toPaise(rs.getBigDecimal("paid_amount")),
+                toPaise(rs.getBigDecimal("write_off_amount"))),
+                hotelId, chairId, orderId, Timestamp.from(vacatedAt), splitSessionId, splitSessionId);
+    }
+
     private SplitBillStateResponse buildSplitStateResponse(ChairAccessContext ctx) {
         String hotelId = ctx.hotel().getId();
         expirePendingSharesForChair(hotelId, ctx.chairId());
@@ -719,6 +909,11 @@ public class ChairSplitBillService {
                 s.paymentUrl(),
                 "UPI".equals(s.method()) ? s.paymentUrl() : null)).toList();
 
+        String settledTrackingToken = (remainingDuePaise == 0 && !orders.isEmpty())
+                ? tokens.issueTrackingToken(hotelId, orders.getFirst().id())
+                : null;
+        boolean issueOrderTokens = remainingDuePaise == 0 && !orders.isEmpty();
+
         return new SplitBillStateResponse(
                 session == null ? null : session.id(),
                 ctx.chairCode(),
@@ -741,9 +936,11 @@ public class ChairSplitBillService {
                 splitJoinToken,
                 orders.stream().map(o -> new SplitRoundOrderSummary(
                         o.id(), o.orderNumber(), o.kitchenStatus(), o.paymentStatus(),
-                        toPaise(o.grandTotal()), o.paidPaise(), o.writeOffPaise())).toList(),
+                        toPaise(o.grandTotal()), o.paidPaise(), o.writeOffPaise(),
+                        issueOrderTokens ? tokens.issueTrackingToken(hotelId, o.id()) : null)).toList(),
                 units,
-                shareViews);
+                shareViews,
+                settledTrackingToken);
     }
 
     private List<SplitUnitItemView> expandUnitsForOrders(String hotelId, List<ActiveOrderRow> orders) {
@@ -1006,6 +1203,17 @@ public class ChairSplitBillService {
                        updated_at = clock_timestamp()
                  WHERE hotel_id = ? AND id = ?
                 """, nextStatus, hotelId, splitSessionId);
+        if (remDue <= 0 && chairId != null) {
+            jdbc.update("""
+                    UPDATE customer_service_request
+                       SET status = 'ATTENDED',
+                           attended_at = clock_timestamp()
+                     WHERE hotel_id = ? AND chair_id = ?
+                       AND id LIKE 'cs\\_%' ESCAPE '\\'
+                       AND request_type = 'BILL_SETTLEMENT'
+                       AND status = 'OPEN'
+                    """, hotelId, chairId);
+        }
     }
 
     private void expirePendingSharesForChair(String hotelId, String chairId) {
@@ -1029,11 +1237,20 @@ public class ChairSplitBillService {
     }
 
     private void createSplitCashServiceRequest(String hotelId, String chairId, String groupId,
-            int shareIndex, int totalShares, long netPayablePaise) {
+            int shareIndex, int totalShares, long netPayablePaise, List<ActiveOrderRow> orders) {
         if (chairId == null) return;
         String amountRupees = BigDecimal.valueOf(netPayablePaise, 2).toPlainString();
-        String callMessage = "Cash Settlement — Split Share " + shareIndex + "/" + totalShares
-                + " · ₹" + amountRupees + " (Collect Cash)";
+        String orderNumbersText = orders == null || orders.isEmpty()
+                ? ""
+                : orders.stream()
+                        .map(o -> "#" + o.orderNumber())
+                        .collect(java.util.stream.Collectors.joining(", "));
+        String forOrders = orderNumbersText.isEmpty() ? "" : (" for " + orderNumbersText);
+        String callMessage = "CASH Settlement Requested (Split Share " + shareIndex + "/" + totalShares
+                + " · ₹" + amountRupees + ")" + forOrders + " — Pay via Waiter & Collect Cash at chair";
+        if (callMessage.length() > 500) {
+            callMessage = callMessage.substring(0, 500);
+        }
         jdbc.update("""
                 INSERT INTO customer_service_request
                     (id, hotel_id, table_id, chair_id, request_type, message, status, created_at)
@@ -1158,11 +1375,25 @@ public class ChairSplitBillService {
 
     private SplitSessionRow loadActiveSplitSession(String hotelId, String chairId, boolean forUpdate) {
         List<SplitSessionRow> rows = jdbc.query("""
-                SELECT id, hotel_id, chair_id, chair_session_locked_at, split_mode, mode_locked,
-                       total_shares, split_join_token_hash, status, overpaid_credit_paise
-                  FROM chair_split_session
-                 WHERE hotel_id = ? AND chair_id = ?
-                   AND status IN ('OPEN', 'PARTIALLY_PAID')
+                SELECT s.id, s.hotel_id, s.chair_id, s.chair_session_locked_at, s.split_mode, s.mode_locked,
+                       s.total_shares, s.split_join_token_hash, s.status, s.overpaid_credit_paise
+                  FROM chair_split_session s
+                 WHERE s.hotel_id = ? AND s.chair_id = ?
+                   AND (
+                     s.status IN ('OPEN', 'PARTIALLY_PAID')
+                     OR (
+                       s.status = 'SETTLED'
+                       AND s.split_join_token_hash IS NOT NULL
+                       AND EXISTS (
+                         SELECT 1 FROM pos_order o
+                          WHERE o.hotel_id = s.hotel_id
+                            AND o.chair_id = s.chair_id
+                            AND o.vacated_at IS NULL
+                            AND o.status <> 'CANCELLED'
+                       )
+                     )
+                   )
+                 ORDER BY s.updated_at DESC, s.created_at DESC
                  LIMIT 1
                 """ + (forUpdate ? " FOR UPDATE" : ""), (rs, row) -> new SplitSessionRow(
                 rs.getString("id"),
@@ -1548,7 +1779,14 @@ public class ChairSplitBillService {
             long remainingDuePaise, long grandTotalPaise) { }
 
     public record SplitRoundOrderSummary(String orderId, String orderNumber, String kitchenStatus,
-            String paymentStatus, long grandTotalPaise, long paidPaise, long writeOffPaise) { }
+            String paymentStatus, long grandTotalPaise, long paidPaise, long writeOffPaise,
+            String trackingToken) {
+        public SplitRoundOrderSummary(String orderId, String orderNumber, String kitchenStatus,
+                String paymentStatus, long grandTotalPaise, long paidPaise, long writeOffPaise) {
+            this(orderId, orderNumber, kitchenStatus, paymentStatus,
+                    grandTotalPaise, paidPaise, writeOffPaise, null);
+        }
+    }
 
     public record SplitUnitItemView(String orderId, String orderNumber, String orderItemId, String menuItemId,
             String name, int unitIndex, int totalQuantity, List<String> addons, long unitTotalPaise,
@@ -1586,5 +1824,36 @@ public class ChairSplitBillService {
             String splitJoinToken,
             List<SplitRoundOrderSummary> orders,
             List<SplitUnitItemView> units,
-            List<SplitShareSummaryView> shares) { }
+            List<SplitShareSummaryView> shares,
+            String settledTrackingToken) {
+        public SplitBillStateResponse(
+                String splitSessionId,
+                String chairCode,
+                boolean splitEnabled,
+                boolean payOnly,
+                String splitMode,
+                boolean modeLocked,
+                int totalShares,
+                int paidSharesCount,
+                long grandTotalPaise,
+                long paidPaise,
+                long writeOffPaise,
+                long remainingDuePaise,
+                long availableToReservePaise,
+                long pendingOnlinePaise,
+                long pendingCashPaise,
+                long suggestedEqualSharePaise,
+                long overpaidCreditPaise,
+                int heldItemCount,
+                String splitJoinToken,
+                List<SplitRoundOrderSummary> orders,
+                List<SplitUnitItemView> units,
+                List<SplitShareSummaryView> shares) {
+            this(splitSessionId, chairCode, splitEnabled, payOnly, splitMode, modeLocked,
+                    totalShares, paidSharesCount, grandTotalPaise, paidPaise, writeOffPaise,
+                    remainingDuePaise, availableToReservePaise, pendingOnlinePaise, pendingCashPaise,
+                    suggestedEqualSharePaise, overpaidCreditPaise, heldItemCount, splitJoinToken,
+                    orders, units, shares, null);
+        }
+    }
 }

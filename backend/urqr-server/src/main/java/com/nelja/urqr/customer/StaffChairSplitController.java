@@ -10,6 +10,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Staff-authenticated endpoint allowing waiters, cashiers, and managers to inspect live chair split status. */
@@ -29,10 +30,11 @@ public class StaffChairSplitController {
 
     @GetMapping("/{chairCode}/split-session")
     @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER')")
-    @Operation(summary = "Inspect live chair split shares, pending online reservations, and remaining due")
+    @Operation(summary = "Inspect chair split shares, pending online reservations, and remaining due")
     public ChairSplitBillService.SplitBillStateResponse chairSplitSession(
             @AuthenticationPrincipal Jwt jwt,
-            @PathVariable String chairCode) {
-        return splitBills.getStaffChairSplitState(currentHotel.hotelId(jwt), chairCode);
+            @PathVariable String chairCode,
+            @RequestParam(required = false) String orderId) {
+        return splitBills.getStaffChairSplitState(currentHotel.hotelId(jwt), chairCode, orderId);
     }
 }

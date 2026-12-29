@@ -414,7 +414,7 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                        split_join_token_hash = NULL,
                        updated_at = NOW()
                  WHERE hotel_id = ? AND chair_id = ?
-                   AND status IN ('OPEN', 'PARTIALLY_PAID')
+                   AND status IN ('OPEN', 'PARTIALLY_PAID', 'SETTLED')
                 """, hotelId, chair.getId());
         jdbc.update("""
                 UPDATE customer_service_request
