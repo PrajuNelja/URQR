@@ -7,7 +7,14 @@ import { useAuthStore } from "../../lib/authStore";
 import { apiClient } from "../../lib/apiClient";
 import { useHotelProfile } from "../../lib/useHotelProfile";
 import { HOTEL_SETTINGS_KEY, getHotelSettings } from "../../lib/hotelSettingsApi";
-import { getLiveChairs, LIVE_CHAIRS_KEY, vacateChair } from "../../lib/chairsApi";
+import {
+  CHAIR_SPLIT_SESSION_KEY,
+  getChairSplitSession,
+  getLiveChairs,
+  LIVE_CHAIRS_KEY,
+  settleChairRemainingBalance,
+  vacateChair,
+} from "../../lib/chairsApi";
 import type { ChairFloorState } from "../../pages/Table_Management/Types/chairs";
 import { WAITER_LIVE_TABLES_KEY } from "../../pages/Waiter/waiterApi";
 import {
@@ -37,6 +44,7 @@ import {
   useOrderDetail,
 } from "../../pages/Table_Management/Components/Dashboard/useOrders";
 import { Button } from "../Buttons/Button";
+import { StaffChairSplitStatusCard } from "./StaffChairSplitStatusCard";
 
 interface DashboardOrderDrawerProps {
   orderId: string | null;
@@ -127,6 +135,7 @@ export function DashboardOrderDrawer({
   const [rendered, setRendered] = useState(isOpen);
   const [visible, setVisible] = useState(false);
   const [drawerView, setDrawerView] = useState<"details" | "payment">("details");
+  const [detailsTab, setDetailsTab] = useState<"details" | "split">("details");
   const [selectedSessionOrderId, setSelectedSessionOrderId] = useState<string | null>(null);
 
   const userRole = useAuthStore((state) => state.user?.role);
@@ -341,6 +350,13 @@ export function DashboardOrderDrawer({
     enabled: isOpen && Boolean(targetChairCode) && chairFloorState === null,
     staleTime: 10_000,
   });
+  const chairSplitQuery = useQuery({
+    queryKey: [...CHAIR_SPLIT_SESSION_KEY, targetChairCode ?? "", "drawer"],
+    queryFn: ({ signal }) => getChairSplitSession(targetChairCode!, signal),
+    enabled: isOpen && Boolean(targetChairCode),
+    staleTime: 10_000,
+    retry: false,
+  });
   const matchedLiveChair = targetChairCode
     ? liveChairsQuery.data?.find((c) => c.chairCode === targetChairCode)
     : undefined;
@@ -471,6 +487,51 @@ export function DashboardOrderDrawer({
     },
   });
 
+  const [showWriteOffBox, setShowWriteOffBox] = useState(false);
+  const [writeOffReason, setWriteOffReason] = useState("");
+  const [writeOffError, setWriteOffError] = useState<string | null>(null);
+  const writeOffMutation = useMutation({
+    mutationFn: async () => {
+      if (!targetChairCode) throw new Error("Chair code missing.");
+      const cleanReason = writeOffReason.trim();
+      if (!cleanReason) throw new Error("Please enter a write-off reason.");
+      return settleChairRemainingBalance(targetChairCode, {
+        writeOff: true,
+        reason: cleanReason,
+      });
+    },
+    onSuccess: async () => {
+      setWriteOffError(null);
+      setShowWriteOffBox(false);
+      setWriteOffReason("");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY }),
+        queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
+        queryClient.invalidateQueries({ queryKey: DASHBOARD_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: ["pos", "orders"] }),
+        ...(targetChairCode
+          ? [queryClient.invalidateQueries({ queryKey: ["drawer-chair-orders", targetChairCode] })]
+          : []),
+        ...(order?.id
+          ? [queryClient.invalidateQueries({ queryKey: getOrderDetailQueryKey(tenantId, order.id) })]
+          : []),
+      ]);
+      onSettled?.();
+    },
+    onError: (err) => {
+      if (axios.isAxiosError(err)) {
+        const msg = (err.response?.data as { message?: string } | undefined)?.message;
+        if (typeof msg === "string" && msg.trim()) {
+          setWriteOffError(msg);
+          return;
+        }
+      }
+      setWriteOffError(
+        err instanceof Error ? err.message : "Failed to write off balance.",
+      );
+    },
+  });
+
   const settleIdempotencyRef = useRef<Map<string, string>>(new Map());
   const summarySubtotal = Number(
     summaryOrders.reduce((sum, ord) => sum + ord.subtotal, 0).toFixed(2),
@@ -533,6 +594,7 @@ export function DashboardOrderDrawer({
 
   const resetPaymentState = () => {
     setDrawerView("details");
+    setDetailsTab("details");
     setSelectedSessionOrderId(null);
     setPaymentMode("UPI");
     setCashTendered("");
@@ -851,6 +913,43 @@ export function DashboardOrderDrawer({
     readSnapshotDetail("transactionId") ||
     readSnapshotDetail("paymentReference") ||
     undefined;
+  const settledSplitShares = (chairSplitQuery.data?.shares ?? []).filter(
+    (s) => s.status === "CAPTURED" || s.status === "CASH_CONFIRMED",
+  );
+  const splitPaidSharesSummary =
+    settledSplitShares.length > 0
+      ? settledSplitShares.map((s) => ({
+          label: `Share ${s.shareIndex}/${s.totalShares}`,
+          method: s.method,
+          amount: Number((s.amountPaise / 100).toFixed(2)),
+        }))
+      : undefined;
+  const drawerPaidAmount = Math.max(
+    summaryPaidAmount,
+    chairSplitQuery.data && chairSplitQuery.data.paidPaise > 0
+      ? Number((chairSplitQuery.data.paidPaise / 100).toFixed(2))
+      : 0,
+  );
+  const drawerBalanceDue = Math.max(
+    0,
+    Number((summaryGrandTotal - drawerPaidAmount).toFixed(2)),
+  );
+  const receiptPaidAmount = Number(
+    receiptOrders
+      .reduce((sum, ord) => sum + (ord.paidAmount ?? 0), 0)
+      .toFixed(2),
+  );
+  const effectiveReceiptPaidAmount =
+    chairSplitQuery.data && chairSplitQuery.data.paidPaise > 0
+      ? Math.max(
+          receiptPaidAmount,
+          Number((chairSplitQuery.data.paidPaise / 100).toFixed(2)),
+        )
+      : receiptPaidAmount;
+  const effectiveReceiptBalanceDue = Math.max(
+    0,
+    Number((receiptGrandTotal - effectiveReceiptPaidAmount).toFixed(2)),
+  );
   const handlePrintDrawerReceipt = () => {
     printReceiptElement(printableReceiptRef.current, {
       orderLabel: receiptPrimaryOrder?.orderNumber ?? order?.orderNumber ?? "Receipt",
@@ -960,6 +1059,11 @@ export function DashboardOrderDrawer({
             sgstAmount={receiptSgst}
             vatAmount={receiptVat}
             total={receiptGrandTotal}
+            paidAmount={
+              effectiveReceiptPaidAmount > 0 ? effectiveReceiptPaidAmount : undefined
+            }
+            balanceDue={effectiveReceiptBalanceDue}
+            paidSharesSummary={splitPaidSharesSummary}
             paymentMethod={resolvedReceiptPaymentMethod}
             paymentStatusLabel={receiptPaymentStatusLabel}
             settledBy={resolvedSettledBy}
@@ -995,13 +1099,20 @@ export function DashboardOrderDrawer({
           id="orderDrawerPanel"
           className={`w-screen ${
             drawerView === "payment" ? "max-w-[560px]" : "max-w-[520px]"
-          } bg-[#FFFDF8] border-l border-[#E4D8C3] shadow-[-8px_0_30px_rgba(59,42,30,0.15)] flex flex-col justify-between transform transition-transform duration-300 ease-out ${
+          } h-full max-h-dvh min-h-0 overflow-hidden bg-[#FFFDF8] border-l border-[#E4D8C3] shadow-[-8px_0_30px_rgba(59,42,30,0.15)] flex flex-col justify-between transform transition-transform duration-300 ease-out ${
             visible ? "translate-x-0" : "translate-x-full"
           }`}
         >
           {drawerView === "payment" && order ? (
             <WaiterTabletPaymentPanel
               tableCode={targetChairCode || order.orderNumber}
+              chairCodeForSplit={targetChairCode || undefined}
+              allowWriteOff={isManager}
+              onWriteOffSuccess={() => {
+                void queryClient.invalidateQueries({ queryKey: DASHBOARD_QUERY_KEY });
+                void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
+                onSettled?.();
+              }}
               paymentOrders={paymentTargetOrders}
               paymentTotal={balanceDue}
               paymentSubtotal={summarySubtotal}
@@ -1045,7 +1156,7 @@ export function DashboardOrderDrawer({
           ) : (
           <>
           {/* Top Drawer Header */}
-          <div className="px-6 py-5 border-b border-[#E4D8C3] bg-[#FFFDF8] sticky top-0 z-20">
+          <div className="shrink-0 px-6 py-5 border-b border-[#E4D8C3] bg-[#FFFDF8] z-20">
             <div className="flex items-start justify-between gap-4">
               <div className="flex flex-col">
                 <div className="flex items-center gap-2 mb-1">
@@ -1154,28 +1265,90 @@ export function DashboardOrderDrawer({
                     {formatIstDateTime(order.updatedAt)}
                   </span>
                 </div>
-                <div className="p-2 rounded-lg bg-[#FAF3E6]/70 border border-[#E4D8C3]/70 flex flex-col">
+                <div className="p-2 rounded-lg bg-[#FAF3E6]/70 border border-[#E4D8C3]/70 flex flex-col col-span-3 sm:col-span-1">
                   <span className="text-[10px] uppercase font-bold text-[#7A6A5A] tracking-wider font-label-sm">
                     Order Number
                   </span>
-                  <span
-                    id="drawerCheckToken"
-                    className="font-ticket-mono text-[11px] font-bold text-[#8B5E3C] truncate mt-0.5"
-                    style={{ fontFamily: "'JetBrains Mono', monospace" }}
-                    title={drawerOrders.map((ord) => ord.orderNumber).join(", ")}
-                  >
-                    {hasMultipleChairOrders
-                      ? `${drawerOrders.length} Orders · ${drawerOrders.map((ord) => ord.orderNumber).join(", ")}`
-                      : order.orderNumber}
-                  </span>
+                  {hasMultipleChairOrders ? (
+                    <div
+                      id="drawerCheckToken"
+                      className="mt-1 flex flex-wrap gap-1"
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                      title={drawerOrders.map((ord) => ord.orderNumber).join(", ")}
+                    >
+                      {drawerOrders.map((ord) => (
+                        <span
+                          key={ord.id}
+                          className="rounded border border-[#E4D8C3] bg-[#FFFDF8] px-1.5 py-0.5 text-[10.5px] font-bold text-[#8B5E3C] break-all"
+                        >
+                          {ord.orderNumber}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span
+                      id="drawerCheckToken"
+                      className="font-ticket-mono text-[11px] font-bold text-[#8B5E3C] break-all mt-0.5"
+                      style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                    >
+                      {order.orderNumber}
+                    </span>
+                  )}
                 </div>
               </div>
             )}
           </div>
 
           {/* Scrollable Content Body */}
-          <div className="flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-5">
-            {detailQuery.isPending ? (
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden px-6 py-5 flex flex-col gap-5">
+            {targetChairCode && order && (
+              <div
+                role="tablist"
+                aria-label="Order details and split status"
+                className="grid grid-cols-2 gap-1 rounded-xl border border-[#E4D8C3] bg-[#FAF3E6] p-1 shrink-0"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="drawer-tab-details"
+                  aria-selected={detailsTab === "details"}
+                  onClick={() => setDetailsTab("details")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    detailsTab === "details"
+                      ? "bg-[#FFFDF8] text-[#3B2A1E] shadow-2xs"
+                      : "text-[#7A6A5A] hover:text-[#3B2A1E]"
+                  }`}
+                >
+                  Order Details
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="drawer-tab-split"
+                  aria-selected={detailsTab === "split"}
+                  onClick={() => setDetailsTab("split")}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    detailsTab === "split"
+                      ? "bg-[#FFFDF8] text-[#8B5E3C] shadow-2xs"
+                      : "text-[#7A6A5A] hover:text-[#3B2A1E]"
+                  }`}
+                >
+                  Split Status
+                </button>
+              </div>
+            )}
+            {detailsTab === "split" && targetChairCode ? (
+              <StaffChairSplitStatusCard
+                chairCode={targetChairCode}
+                allowWriteOff={isManager}
+                isOnline={isOnline}
+                onWriteOffSuccess={() => {
+                  void queryClient.invalidateQueries({ queryKey: DASHBOARD_QUERY_KEY });
+                  void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
+                  onSettled?.();
+                }}
+              />
+            ) : detailQuery.isPending ? (
               <div className="flex flex-col gap-3 animate-pulse" id="drawerLoadingState">
                 <div className="h-14 bg-[#FAF3E6] rounded-lg" />
                 <div className="h-32 bg-[#FAF3E6] rounded-xl" />
@@ -1654,6 +1827,32 @@ export function DashboardOrderDrawer({
                     </span>
                   </div>
 
+                  {drawerPaidAmount > 0 && drawerBalanceDue > 0 && (
+                    <div
+                      data-testid="drawer-partial-payment-summary"
+                      className="p-2.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] flex flex-col gap-1 text-xs tabular-nums"
+                    >
+                      <div className="flex items-center justify-between text-[#15803D] font-semibold">
+                        <span>Paid So Far</span>
+                        <span
+                          className="font-ticket-mono"
+                          style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                        >
+                          −{formatInr(drawerPaidAmount)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[#B45309] font-bold">
+                        <span>Remaining Balance Due</span>
+                        <span
+                          className="font-ticket-mono"
+                          style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                        >
+                          {formatInr(drawerBalanceDue)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
                   {paymentMethod === "CASH" &&
                     (hasCashTendered || hasChangeDue) && (
                       <div className="pt-2 border-t border-dashed border-[#E4D8C3] flex flex-col gap-1.5 text-xs">
@@ -1687,7 +1886,7 @@ export function DashboardOrderDrawer({
           </div>
 
           {/* Action Footer */}
-          <div className="p-5 border-t border-[#E4D8C3] bg-[#FFFDF8] flex flex-col gap-2.5 sticky bottom-0 z-20">
+          <div className="shrink-0 p-5 border-t border-[#E4D8C3] bg-[#FFFDF8] flex flex-col gap-2.5 z-20">
             {order &&
               unpaidDrawerOrders.length > 0 &&
               isDineInOrder &&
@@ -1764,6 +1963,65 @@ export function DashboardOrderDrawer({
                 Payment ({formatInr(balanceDue)})
               </Button>
             )}
+            {isManager &&
+              order &&
+              order.paymentStatus === "PARTIAL" &&
+              targetChairCode &&
+              balanceDue > 0 && (
+                <div
+                  data-testid="drawer-split-writeoff-panel"
+                  className="flex flex-col gap-2 rounded-xl border border-[#F3D9A4] bg-[#FEF6E7] p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-bold text-[#92400E]">
+                      Split Bill Partially Paid · {formatInr(balanceDue)} left
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="drawer-toggle-writeoff-btn"
+                      onClick={() => {
+                        setWriteOffError(null);
+                        setShowWriteOffBox((prev) => !prev);
+                      }}
+                      className="cursor-pointer text-[11px] font-bold text-[#9A3412] underline"
+                    >
+                      {showWriteOffBox ? "Cancel" : "Write Off Walk-Out Balance"}
+                    </button>
+                  </div>
+                  {showWriteOffBox && (
+                    <div className="flex flex-col gap-2">
+                      <input
+                        type="text"
+                        data-testid="drawer-writeoff-reason-input"
+                        value={writeOffReason}
+                        onChange={(e) => {
+                          setWriteOffError(null);
+                          setWriteOffReason(e.target.value);
+                        }}
+                        placeholder="Reason (e.g. Friend left early / walk-out)"
+                        className="h-9 w-full rounded-lg border border-[#E4D8C3] bg-white px-2.5 text-xs text-[#3B2A1E] outline-none focus:border-[#8B5E3C]"
+                      />
+                      {writeOffError && (
+                        <p role="alert" className="text-[11px] font-semibold text-[#B91C1C]">
+                          {writeOffError}
+                        </p>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid="drawer-confirm-writeoff-btn"
+                        disabled={!isOnline || writeOffMutation.isPending}
+                        isLoading={writeOffMutation.isPending}
+                        onClick={() => writeOffMutation.mutate()}
+                        className="!border-[#B45309] !bg-white !text-[#92400E] hover:!bg-[#FFFBEB]"
+                      >
+                        Confirm Write-Off ({formatInr(balanceDue)})
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
             {canShowCancelOrder && !isOnline && (
               <p
                 data-testid="drawer-cancel-offline-hint"
@@ -1773,15 +2031,43 @@ export function DashboardOrderDrawer({
               </p>
             )}
             <div className="flex items-center justify-between gap-3">
-              <button
-                type="button"
-                id="drawerPrintBtn"
-                aria-label="Print Receipt"
-                onClick={handlePrintDrawerReceipt}
-                className="p-2 text-[#5C3D26] hover:text-[#3B2A1E] transition-colors flex items-center justify-center cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">print</span>
-              </button>
+              {(() => {
+                const splitRemainingPaise =
+                  typeof chairSplitQuery.data?.remainingDuePaise === "number"
+                    ? chairSplitQuery.data.remainingDuePaise
+                    : null;
+                const canPrintCompleteBill =
+                  Boolean(order) &&
+                  order?.status !== "CANCELLED" &&
+                  summaryOrders.length > 0 &&
+                  summaryOrders.every(
+                    (ord) =>
+                      ord.paymentStatus === "PAID" &&
+                      (typeof ord.balanceDue === "number" ? ord.balanceDue <= 0 : true),
+                  ) &&
+                  (splitRemainingPaise === null || splitRemainingPaise <= 0);
+                return (
+                  <button
+                    type="button"
+                    id="drawerPrintBtn"
+                    aria-label="Print Receipt"
+                    disabled={!canPrintCompleteBill}
+                    title={
+                      canPrintCompleteBill
+                        ? "Print Official Bill Receipt"
+                        : "Complete full chair payment to enable official bill printing"
+                    }
+                    onClick={handlePrintDrawerReceipt}
+                    className={`p-2 transition-colors flex items-center justify-center ${
+                      canPrintCompleteBill
+                        ? "text-[#5C3D26] hover:text-[#3B2A1E] cursor-pointer"
+                        : "text-[#B8A99A] opacity-50 cursor-not-allowed"
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">print</span>
+                  </button>
+                );
+              })()}
               {canShowCancelOrder && (
                 <Button
                   type="button"
