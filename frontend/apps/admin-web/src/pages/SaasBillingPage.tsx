@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Building2, RefreshCw, ShieldCheck } from "lucide-react";
 import {
@@ -39,7 +39,7 @@ export function SaasBillingPage() {
     queryFn: listPropertySaasPlans,
   });
 
-  const plans = plansQuery.data ?? [];
+  const plans = useMemo(() => plansQuery.data ?? [], [plansQuery.data]);
   const current = billingQuery.data?.subscription ?? null;
   const manualActivationEnabled = plans.some((plan) => plan.manualPlanActivationEnabled);
   const activePlan = useMemo(
@@ -49,10 +49,6 @@ export function SaasBillingPage() {
   const selectedIntervalHasPrice = interval === "MONTHLY"
     ? activePlan?.monthlyPricePaise != null
     : activePlan?.annualPricePaise != null;
-
-  useEffect(() => {
-    if (!selectedPlan && current?.planCode) setSelectedPlan(current.planCode);
-  }, [current?.planCode, selectedPlan]);
 
   const invalidate = async () => {
     await Promise.all([

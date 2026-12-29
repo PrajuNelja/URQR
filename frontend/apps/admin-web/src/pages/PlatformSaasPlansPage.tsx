@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Building2, CreditCard, RefreshCw, Save, ShieldCheck } from "lucide-react";
 import {
@@ -90,11 +90,11 @@ export function PlatformSaasPlansPage() {
   const queryClient = useQueryClient();
   const [selectedCode, setSelectedCode] = useState("");
   const [isNewPlan, setIsNewPlan] = useState(false);
-  const [draft, setDraft] = useState<PlanDraft>(emptyDraft);
+  const [draftOverride, setDraftOverride] = useState<PlanDraft | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedHotelId, setSelectedHotelId] = useState("");
-  const [multiplier, setMultiplier] = useState("1.00");
+  const [multiplierOverride, setMultiplierOverride] = useState<string | null>(null);
 
   const plansQuery = useQuery({
     queryKey: ["admin", "platform", "saas-plans"],
@@ -106,53 +106,45 @@ export function PlatformSaasPlansPage() {
     enabled: isPlatformAdmin,
     queryFn: () => listPlatformHotels({ page: 0, size: 100 }),
   });
-  const hotels = hotelsQuery.data?.content ?? [];
+  const hotels = useMemo(() => hotelsQuery.data?.content ?? [], [hotelsQuery.data]);
+  const effectiveSelectedCode = isNewPlan
+    ? ""
+    : selectedCode || plansQuery.data?.[0]?.planCode || "";
   const selectedPlan = useMemo(
-    () => plansQuery.data?.find((plan) => plan.planCode === selectedCode),
-    [plansQuery.data, selectedCode],
+    () => plansQuery.data?.find((plan) => plan.planCode === effectiveSelectedCode),
+    [plansQuery.data, effectiveSelectedCode],
   );
-  const selectedHotel = hotels.find((hotel) => hotel.hotelId === selectedHotelId);
-
-  useEffect(() => {
-    if (isNewPlan) return;
-    if (!plansQuery.data?.length) return;
-    if (selectedCode) return;
-    const first = plansQuery.data[0];
-    setSelectedCode(first.planCode);
-    setDraft(draftFromPlan(first));
-  }, [isNewPlan, plansQuery.data, selectedCode]);
-
-  useEffect(() => {
-    if (!selectedHotelId && hotels.length) setSelectedHotelId(hotels[0].hotelId);
-  }, [hotels, selectedHotelId]);
+  const effectiveDraft = useMemo(
+    () => draftOverride ?? (selectedPlan ? draftFromPlan(selectedPlan) : emptyDraft),
+    [draftOverride, selectedPlan],
+  );
+  const effectiveSelectedHotelId = selectedHotelId || hotels[0]?.hotelId || "";
+  const selectedHotel = hotels.find((hotel) => hotel.hotelId === effectiveSelectedHotelId);
 
   const quotaQuery = useQuery({
-    queryKey: ["admin", "platform", "saas-chair-quota", selectedHotelId],
-    enabled: isPlatformAdmin && Boolean(selectedHotelId),
-    queryFn: () => getPlatformHotelChairMultiplier(selectedHotelId),
+    queryKey: ["admin", "platform", "saas-chair-quota", effectiveSelectedHotelId],
+    enabled: isPlatformAdmin && Boolean(effectiveSelectedHotelId),
+    queryFn: () => getPlatformHotelChairMultiplier(effectiveSelectedHotelId),
   });
-
-  useEffect(() => {
-    if (quotaQuery.data) setMultiplier(quotaQuery.data.chairQuotaMultiplier.toFixed(2));
-  }, [quotaQuery.data]);
+  const multiplier = multiplierOverride ?? (quotaQuery.data ? quotaQuery.data.chairQuotaMultiplier.toFixed(2) : "1.00");
 
   const savePlanMutation = useMutation({
     mutationFn: async (publish: boolean) => {
       setFormError(null);
-      const code = draft.planCode.trim().toUpperCase();
+      const code = effectiveDraft.planCode.trim().toUpperCase();
       if (!/^[A-Z][A-Z0-9_]{1,31}$/.test(code)) throw new Error("Plan code must be 2–32 uppercase letters, numbers, or underscores, beginning with a letter.");
-      const trialDays = Number(draft.trialDays);
+      const trialDays = Number(effectiveDraft.trialDays);
       if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 90) throw new Error("Trial days must be from 0 to 90.");
-      if (draft.enabledModules.length === 0) throw new Error("Select at least one module for this plan.");
+      if (effectiveDraft.enabledModules.length === 0) throw new Error("Select at least one module for this plan.");
       return configurePlatformSaasPlan(code, {
-        displayName: draft.displayName.trim(),
-        description: draft.description.trim(),
-        monthlyPricePaise: parseRupees(draft.monthlyPrice, "Monthly price", true),
-        annualPricePaise: parseRupees(draft.annualPrice, "Annual price", false),
-        maxHotels: parsePositiveLimit(draft.maxHotels, "Hotel allowance"),
-        maxActiveChairsPerHotel: parsePositiveLimit(draft.maxActiveChairsPerHotel, "Chair allowance per hotel"),
+        displayName: effectiveDraft.displayName.trim(),
+        description: effectiveDraft.description.trim(),
+        monthlyPricePaise: parseRupees(effectiveDraft.monthlyPrice, "Monthly price", true),
+        annualPricePaise: parseRupees(effectiveDraft.annualPrice, "Annual price", false),
+        maxHotels: parsePositiveLimit(effectiveDraft.maxHotels, "Hotel allowance"),
+        maxActiveChairsPerHotel: parsePositiveLimit(effectiveDraft.maxActiveChairsPerHotel, "Chair allowance per hotel"),
         trialDays,
-        enabledModules: draft.enabledModules,
+        enabledModules: effectiveDraft.enabledModules,
         published: publish,
       });
     },
@@ -166,7 +158,7 @@ export function PlatformSaasPlansPage() {
       setSelectedCode(plan.planCode);
       setIsNewPlan(false);
       await queryClient.invalidateQueries({ queryKey: ["admin", "platform", "saas-plans"] });
-      setDraft(draftFromPlan(plan));
+      setDraftOverride(draftFromPlan(plan));
     },
     onError: (error) => {
       setNotice(null);
@@ -180,12 +172,13 @@ export function PlatformSaasPlansPage() {
       if (!Number.isFinite(parsed) || parsed < 0.25 || parsed > 10) {
         throw new Error("Chair multiplier must be between 0.25 and 10.00.");
       }
-      return setPlatformHotelChairMultiplier(selectedHotelId, parsed);
+      return setPlatformHotelChairMultiplier(effectiveSelectedHotelId, parsed);
     },
     onSuccess: async () => {
       setFormError(null);
       setNotice("Hotel chair allowance multiplier saved.");
-      await queryClient.invalidateQueries({ queryKey: ["admin", "platform", "saas-chair-quota", selectedHotelId] });
+      setMultiplierOverride(null);
+      await queryClient.invalidateQueries({ queryKey: ["admin", "platform", "saas-chair-quota", effectiveSelectedHotelId] });
     },
     onError: (error) => {
       setNotice(null);
@@ -196,13 +189,13 @@ export function PlatformSaasPlansPage() {
   const choosePlan = (plan: SaasPlan) => {
     setSelectedCode(plan.planCode);
     setIsNewPlan(false);
-    setDraft(draftFromPlan(plan));
+    setDraftOverride(draftFromPlan(plan));
     setFormError(null);
     setNotice(null);
   };
 
   const updateDraft = <K extends keyof PlanDraft>(key: K, value: PlanDraft[K]) => {
-    setDraft((previous) => ({ ...previous, [key]: value }));
+    setDraftOverride((previous) => ({ ...(previous ?? effectiveDraft), [key]: value }));
   };
 
   if (!isPlatformAdmin) {
@@ -235,9 +228,9 @@ export function PlatformSaasPlansPage() {
 
       <section className="grid gap-5 xl:grid-cols-[0.8fr_1.2fr]">
         <div className="rounded-2xl border border-(--urqr-border) bg-(--urqr-surface) p-5">
-          <div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-bold">Plan catalog</h2><p className="mt-1 text-xs text-(--urqr-text-secondary)">Published plans appear to property owners.</p></div><button type="button" onClick={() => { setSelectedCode(""); setIsNewPlan(true); setDraft({ ...emptyDraft, planCode: "" }); setFormError(null); setNotice(null); }} className="rounded-lg border border-(--urqr-border-strong) px-3 py-2 text-xs font-bold">New plan</button></div>
+          <div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-bold">Plan catalog</h2><p className="mt-1 text-xs text-(--urqr-text-secondary)">Published plans appear to property owners.</p></div><button type="button" onClick={() => { setSelectedCode(""); setIsNewPlan(true); setDraftOverride({ ...emptyDraft, planCode: "" }); setFormError(null); setNotice(null); }} className="rounded-lg border border-(--urqr-border-strong) px-3 py-2 text-xs font-bold">New plan</button></div>
           <div className="mt-4 flex flex-col gap-2">
-            {(plansQuery.data ?? []).map((plan) => <button key={plan.planCode} type="button" onClick={() => choosePlan(plan)} className={`rounded-xl border p-3 text-left ${selectedCode === plan.planCode ? "border-(--urqr-primary) bg-(--urqr-surface-alt) ring-1 ring-(--urqr-primary)" : "border-(--urqr-border) hover:border-(--urqr-primary)"}`}>
+            {(plansQuery.data ?? []).map((plan) => <button key={plan.planCode} type="button" onClick={() => choosePlan(plan)} className={`rounded-xl border p-3 text-left ${effectiveSelectedCode === plan.planCode ? "border-(--urqr-primary) bg-(--urqr-surface-alt) ring-1 ring-(--urqr-primary)" : "border-(--urqr-border) hover:border-(--urqr-primary)"}`}>
               <div className="flex items-center justify-between gap-2"><span className="font-bold">{plan.displayName}</span><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${plan.published ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"}`}>{plan.published ? plan.razorpayMonthlyPlanId && plan.razorpayConfigured ? "Published" : "Published · payment setup" : "Draft"}</span></div>
               <p className="mt-1 text-[11px] text-(--urqr-text-muted)">{plan.planCode} · {plan.maxHotels == null ? "unlimited hotels" : `${plan.maxHotels} hotels`} · {plan.maxActiveChairsPerHotel == null ? "unlimited chairs per hotel" : `${plan.maxActiveChairsPerHotel} chairs per hotel`}</p>
             </button>)}
@@ -248,19 +241,19 @@ export function PlatformSaasPlansPage() {
         <div className="rounded-2xl border border-(--urqr-border) bg-(--urqr-surface) p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold">{selectedPlan ? `Configure ${selectedPlan.displayName}` : "Configure a new plan"}</h2><p className="mt-1 text-sm text-(--urqr-text-secondary)">Price values are taxable INR; Razorpay charges the configured amount plus 18% GST (SAC 998314).</p></div>{selectedPlan?.published && <BadgeCheck className="h-6 w-6 shrink-0 text-emerald-700" />}</div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            <Field label="Plan code"><input value={draft.planCode} onChange={(event) => updateDraft("planCode", event.target.value.toUpperCase())} disabled={!isNewPlan} placeholder="STARTER" className={inputClass} /></Field>
-            <Field label="Display name"><input value={draft.displayName} onChange={(event) => updateDraft("displayName", event.target.value)} maxLength={80} placeholder="Starter" className={inputClass} /></Field>
-            <Field label="Monthly taxable price (₹)"><input inputMode="decimal" value={draft.monthlyPrice} onChange={(event) => updateDraft("monthlyPrice", event.target.value)} placeholder="e.g. 999.00" className={inputClass} /></Field>
-            <Field label="Annual taxable price (₹), optional"><input inputMode="decimal" value={draft.annualPrice} onChange={(event) => updateDraft("annualPrice", event.target.value)} placeholder="Leave blank to disable annual billing" className={inputClass} /></Field>
-            <Field label="Hotel allowance, blank = unlimited"><input inputMode="numeric" value={draft.maxHotels} onChange={(event) => updateDraft("maxHotels", event.target.value)} placeholder="e.g. 3" className={inputClass} /></Field>
-            <Field label="Active chairs per hotel, blank = unlimited"><input inputMode="numeric" value={draft.maxActiveChairsPerHotel} onChange={(event) => updateDraft("maxActiveChairsPerHotel", event.target.value)} placeholder="e.g. 40" className={inputClass} /></Field>
-            <Field label="Trial days (0–90)"><input inputMode="numeric" value={draft.trialDays} onChange={(event) => updateDraft("trialDays", event.target.value)} className={inputClass} /></Field>
-            <Field label="Description"><input value={draft.description} onChange={(event) => updateDraft("description", event.target.value)} maxLength={500} className={inputClass} /></Field>
+            <Field label="Plan code"><input value={effectiveDraft.planCode} onChange={(event) => updateDraft("planCode", event.target.value.toUpperCase())} disabled={!isNewPlan} placeholder="STARTER" className={inputClass} /></Field>
+            <Field label="Display name"><input value={effectiveDraft.displayName} onChange={(event) => updateDraft("displayName", event.target.value)} maxLength={80} placeholder="Starter" className={inputClass} /></Field>
+            <Field label="Monthly taxable price (₹)"><input inputMode="decimal" value={effectiveDraft.monthlyPrice} onChange={(event) => updateDraft("monthlyPrice", event.target.value)} placeholder="e.g. 999.00" className={inputClass} /></Field>
+            <Field label="Annual taxable price (₹), optional"><input inputMode="decimal" value={effectiveDraft.annualPrice} onChange={(event) => updateDraft("annualPrice", event.target.value)} placeholder="Leave blank to disable annual billing" className={inputClass} /></Field>
+            <Field label="Hotel allowance, blank = unlimited"><input inputMode="numeric" value={effectiveDraft.maxHotels} onChange={(event) => updateDraft("maxHotels", event.target.value)} placeholder="e.g. 3" className={inputClass} /></Field>
+            <Field label="Active chairs per hotel, blank = unlimited"><input inputMode="numeric" value={effectiveDraft.maxActiveChairsPerHotel} onChange={(event) => updateDraft("maxActiveChairsPerHotel", event.target.value)} placeholder="e.g. 40" className={inputClass} /></Field>
+            <Field label="Trial days (0–90)"><input inputMode="numeric" value={effectiveDraft.trialDays} onChange={(event) => updateDraft("trialDays", event.target.value)} className={inputClass} /></Field>
+            <Field label="Description"><input value={effectiveDraft.description} onChange={(event) => updateDraft("description", event.target.value)} maxLength={500} className={inputClass} /></Field>
           </div>
           <fieldset className="mt-5 rounded-xl border border-(--urqr-border) p-4">
             <legend className="px-1 text-sm font-bold">Included modules</legend>
             <div className="grid gap-2 sm:grid-cols-2">
-              {MODULES.map(([value, label]) => <label key={value} className="flex items-center gap-2 rounded-lg bg-(--urqr-surface-alt) px-3 py-2 text-sm"><input type="checkbox" checked={draft.enabledModules.includes(value)} onChange={(event) => updateDraft("enabledModules", event.target.checked ? [...draft.enabledModules, value] : draft.enabledModules.filter((item) => item !== value))} className="accent-(--urqr-primary)" />{label}</label>)}
+              {MODULES.map(([value, label]) => <label key={value} className="flex items-center gap-2 rounded-lg bg-(--urqr-surface-alt) px-3 py-2 text-sm"><input type="checkbox" checked={effectiveDraft.enabledModules.includes(value)} onChange={(event) => updateDraft("enabledModules", event.target.checked ? [...effectiveDraft.enabledModules, value] : effectiveDraft.enabledModules.filter((item) => item !== value))} className="accent-(--urqr-primary)" />{label}</label>)}
             </div>
           </fieldset>
           <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"><strong>Razorpay plan behavior:</strong> publishing creates a provider plan when an interval price changes. Existing subscriptions keep their current provider price until a plan change or renewal update is processed. Re-saving unchanged prices reuses their provider plan IDs.</div>
@@ -274,9 +267,9 @@ export function PlatformSaasPlansPage() {
       <section className="rounded-2xl border border-(--urqr-border) bg-(--urqr-surface) p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2"><Building2 className="h-5 w-5 text-(--urqr-primary)" /><h2 className="text-lg font-bold">Outlet chair quota multiplier</h2></div><p className="mt-1 text-sm text-(--urqr-text-secondary)">Multiply the selected plan’s active chair allowance for one hotel outlet. Use 1.00 for the plan default.</p></div><ShieldCheck className="h-5 w-5 shrink-0 text-(--urqr-primary)" /></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px_auto] sm:items-end">
-          <Field label="Hotel outlet"><select value={selectedHotelId} onChange={(event) => setSelectedHotelId(event.target.value)} className={inputClass}><option value="">Select a hotel</option>{hotels.map((hotel) => <option key={hotel.hotelId} value={hotel.hotelId}>{hotel.name} · {hotel.activeChairCount} active chairs · {hotel.status}</option>)}</select></Field>
-          <Field label="Chair multiplier (0.25–10.00)"><input inputMode="decimal" value={multiplier} onChange={(event) => setMultiplier(event.target.value)} className={inputClass} /></Field>
-          <button type="button" disabled={!selectedHotelId || quotaMutation.isPending || quotaQuery.isLoading} onClick={() => quotaMutation.mutate()} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-(--urqr-primary) px-4 text-sm font-bold text-white disabled:opacity-50"><RefreshCw className="h-4 w-4" />Save multiplier</button>
+          <Field label="Hotel outlet"><select value={effectiveSelectedHotelId} onChange={(event) => { setSelectedHotelId(event.target.value); setMultiplierOverride(null); }} className={inputClass}><option value="">Select a hotel</option>{hotels.map((hotel) => <option key={hotel.hotelId} value={hotel.hotelId}>{hotel.name} · {hotel.activeChairCount} active chairs · {hotel.status}</option>)}</select></Field>
+          <Field label="Chair multiplier (0.25–10.00)"><input inputMode="decimal" value={multiplier} onChange={(event) => setMultiplierOverride(event.target.value)} className={inputClass} /></Field>
+          <button type="button" disabled={!effectiveSelectedHotelId || quotaMutation.isPending || quotaQuery.isLoading} onClick={() => quotaMutation.mutate()} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-(--urqr-primary) px-4 text-sm font-bold text-white disabled:opacity-50"><RefreshCw className="h-4 w-4" />Save multiplier</button>
         </div>
         {selectedHotel && <p className="mt-3 text-xs text-(--urqr-text-muted)">{selectedHotel.name} currently has {selectedHotel.activeChairCount} active chairs. The multiplier is stored only for hotels linked to a property group.</p>}
       </section>
