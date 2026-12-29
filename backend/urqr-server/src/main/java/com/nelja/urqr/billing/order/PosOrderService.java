@@ -1,5 +1,7 @@
 package com.nelja.urqr.billing.order;
 
+import com.nelja.urqr.common.access.LiveOrderEtaService;
+import com.nelja.urqr.common.access.PromoSchedulePricingService;
 import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
 import com.nelja.urqr.billing.catalog.category.MenuCategoryRepository;
 import com.nelja.urqr.billing.catalog.item.MenuItem;
@@ -61,6 +63,8 @@ public class PosOrderService {
     private final BusinessIdGenerator ids;
     private final WaiterChairAssignmentGuard waiterAssignments;
     private final GatewayRefundPort gatewayRefund;
+    private final LiveOrderEtaService liveOrderEta;
+    private final PromoSchedulePricingService promoPricing;
     private final OrderCalculationEngine calculation = new OrderCalculationEngine();
     private static final SecureRandom STAFF_LOCK_RANDOM = new SecureRandom();
 
@@ -69,7 +73,7 @@ public class PosOrderService {
             HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
             BusinessIdGenerator ids) {
         this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
-                new WaiterChairAssignmentGuard(jdbc), (GatewayRefundPort) null);
+                new WaiterChairAssignmentGuard(jdbc), (GatewayRefundPort) null, null, null);
     }
 
     public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
@@ -77,7 +81,7 @@ public class PosOrderService {
             HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
             BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments) {
         this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
-                waiterAssignments, (GatewayRefundPort) null);
+                waiterAssignments, (GatewayRefundPort) null, null, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -85,9 +89,12 @@ public class PosOrderService {
             MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
             HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
             BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments,
-            org.springframework.beans.factory.ObjectProvider<GatewayRefundPort> gatewayRefundProvider) {
+            org.springframework.beans.factory.ObjectProvider<GatewayRefundPort> gatewayRefundProvider,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) LiveOrderEtaService liveOrderEta,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) PromoSchedulePricingService promoPricing) {
         this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
-                waiterAssignments, gatewayRefundProvider == null ? null : gatewayRefundProvider.getIfAvailable());
+                waiterAssignments, gatewayRefundProvider == null ? null : gatewayRefundProvider.getIfAvailable(),
+                liveOrderEta, promoPricing);
     }
 
     public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
@@ -95,6 +102,25 @@ public class PosOrderService {
             HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
             BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments,
             GatewayRefundPort gatewayRefund) {
+        this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
+                waiterAssignments, gatewayRefund, null, null);
+    }
+
+    public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
+            MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
+            HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
+            BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments,
+            GatewayRefundPort gatewayRefund, LiveOrderEtaService liveOrderEta) {
+        this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
+                waiterAssignments, gatewayRefund, liveOrderEta, null);
+    }
+
+    public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
+            MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
+            HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
+            BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments,
+            GatewayRefundPort gatewayRefund, LiveOrderEtaService liveOrderEta,
+            PromoSchedulePricingService promoPricing) {
         this.orders = orders;
         this.lines = lines;
         this.menu = menu;
@@ -108,6 +134,8 @@ public class PosOrderService {
         this.ids = ids;
         this.waiterAssignments = waiterAssignments;
         this.gatewayRefund = gatewayRefund;
+        this.liveOrderEta = liveOrderEta;
+        this.promoPricing = promoPricing;
     }
 
     /** Order, lines, any initial payments, audit, and outbox row commit as one unit. */
@@ -129,6 +157,13 @@ public class PosOrderService {
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public OrderView create(String hotelId, String userId, List<LineInput> inputs, List<PaymentInput> initialPayments,
             String tableCode, String orderType, String chairCode, String callerRole) {
+        return create(hotelId, userId, inputs, initialPayments, tableCode, orderType, chairCode, callerRole, null);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
+    public OrderView create(String hotelId, String userId, List<LineInput> inputs, List<PaymentInput> initialPayments,
+            String tableCode, String orderType, String chairCode, String callerRole, String couponCode) {
         validateLines(inputs);
         String normalizedTableCode = normalizeTableCode(tableCode);
         String normalizedChairCode = normalizeChairCode(chairCode);
@@ -177,7 +212,7 @@ public class PosOrderService {
         orders.flush();
         jdbc.update("UPDATE pos_order SET order_type = ? WHERE id = ? AND hotel_id = ?",
                 normalizedOrderType, order.getId(), hotelId);
-        CalculatedTotals totals = replaceLines(order, hotelId, inputs);
+        CalculatedTotals totals = replaceLines(order, hotelId, inputs, couponCode);
         applyInitialPayments(order, hotelId, userId, initialPayments);
         orders.save(order);
         if (chair != null) {
@@ -223,6 +258,9 @@ public class PosOrderService {
         }
         if (order.getPaymentStatus() == PaymentStatus.PAID && initialPayments != null && !initialPayments.isEmpty()) {
             enqueueOrderPaid(hotelId, order);
+        }
+        if (liveOrderEta != null) {
+            liveOrderEta.onOrderCreated(hotelId, order.getId());
         }
         return view(order, lines.findAllByHotelIdAndOrderIdOrderById(hotelId, order.getId()), eventId,
                 hasCashTender(initialPayments), paymentMethodFromInputs(initialPayments));
@@ -312,6 +350,13 @@ public class PosOrderService {
     @CacheEvict(cacheNames = "dailySales", allEntries = true)
     public OrderView update(String hotelId, String userId, String callerRole, String id,
             List<LineInput> inputs, String tableCode, String orderType) {
+        return update(hotelId, userId, callerRole, id, inputs, tableCode, orderType, null);
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
+    public OrderView update(String hotelId, String userId, String callerRole, String id,
+            List<LineInput> inputs, String tableCode, String orderType, String couponCode) {
         validateLines(inputs);
         String normalizedTableCode = normalizeTableCode(tableCode);
         String normalizedOrderType = normalizeOrderType(orderType);
@@ -335,7 +380,7 @@ public class PosOrderService {
         Map<String, Integer> previousQuantities = quantityByOrderLines(existingLines);
         Map<String, Integer> requestedQuantities = quantityByInputs(inputs);
         Map<String, Integer> addedQuantities = positiveQuantityDeltas(requestedQuantities, previousQuantities);
-        replaceLines(order, hotelId, inputs);
+        replaceLines(order, hotelId, inputs, couponCode);
         if (normalizedTableCode != null) order.setDiningTable(tableId, normalizedTableCode);
         jdbc.update("""
                 UPDATE pos_order
@@ -368,6 +413,9 @@ public class PosOrderService {
                             "paymentStatus", order.getPaymentStatus().name(),
                             "itemsUpdated", true,
                             "updatedAt", order.getUpdatedAt().toString()));
+        }
+        if (liveOrderEta != null) {
+            liveOrderEta.onOrderUpdated(hotelId, id);
         }
         return get(hotelId, id);
     }
@@ -582,6 +630,9 @@ public class PosOrderService {
                             "status", "CANCELLED", "kitchenStatus", "CANCELLED",
                             "updatedAt", order.getUpdatedAt().toString()));
         }
+        if (liveOrderEta != null) {
+            liveOrderEta.onOrderCancelled(hotelId, id);
+        }
         return get(hotelId, id);
     }
 
@@ -717,6 +768,13 @@ public class PosOrderService {
                             "paymentStatus", order.getPaymentStatus().name(),
                             "itemsUpdated", true,
                             "updatedAt", order.getUpdatedAt().toString()));
+        }
+        if (liveOrderEta != null) {
+            if (order.getStatus() == OrderStatus.CANCELLED) {
+                liveOrderEta.onOrderCancelled(hotelId, orderId);
+            } else {
+                liveOrderEta.rebuildHotelStationQueue(hotelId);
+            }
         }
         return get(hotelId, orderId);
     }
@@ -955,6 +1013,10 @@ public class PosOrderService {
     }
 
     private CalculatedTotals replaceLines(Order order, String hotelId, List<LineInput> inputs) {
+        return replaceLines(order, hotelId, inputs, null);
+    }
+
+    private CalculatedTotals replaceLines(Order order, String hotelId, List<LineInput> inputs, String couponCode) {
         validateLines(inputs);
         Set<String> itemIds = new HashSet<>();
         for (LineInput input : inputs) {
@@ -992,34 +1054,89 @@ public class PosOrderService {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         List<OrderItem> newLines = new ArrayList<>();
         List<PendingOrderItemAddon> pendingAddons = new ArrayList<>();
-        for (LineInput input : inputs) {
-            MenuItem item = items.get(input.menuItemId());
-            List<ResolvedAddon> selectedAddons = resolveAddons(hotelId, item.getId(), input.addonIds());
-            BigDecimal addonUnitDelta = selectedAddons.stream()
-                    .map(ResolvedAddon::priceDelta)
-                    .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
-            List<String> addonNames = selectedAddons.stream()
-                    .map(ResolvedAddon::name)
-                    .toList();
-            OrderCalculationEngine.LineCalculation line = calculation.calculate(item, input.quantity(), addonUnitDelta);
-            String orderItemId = ids.nextOrderItemId(order.getId());
-            OrderItem orderItem = new OrderItem(orderItemId, hotelId, order.getId(), item.getId(),
-                    item.getName(), item.getPrice().add(addonUnitDelta), input.quantity(), line.discount(), line.cgst(),
-                    line.sgst(), line.vat(), line.total(), cleanItemNote(input.notes()), addonNames);
-            OrderItem previous = previousLinesByMenuId.get(item.getId());
-            if (previous != null) {
-                orderItem.setKitchenProgress(previous.getKitchenStatus(), previous.getKitchenUpdatedAt());
+        if (promoPricing != null && hotels != null && hotels.findById(hotelId).isPresent()) {
+            List<PromoSchedulePricingService.OrderLinePricingRequest> pricingReqs = new ArrayList<>(inputs.size());
+            Map<Integer, List<ResolvedAddon>> addonsByIndex = new HashMap<>();
+            for (int idx = 0; idx < inputs.size(); idx++) {
+                LineInput input = inputs.get(idx);
+                MenuItem item = items.get(input.menuItemId());
+                List<ResolvedAddon> selectedAddons = resolveAddons(hotelId, item.getId(), input.addonIds());
+                addonsByIndex.put(idx, selectedAddons);
+                long addonUnitDeltaPaise = selectedAddons.stream()
+                        .map(ResolvedAddon::priceDelta)
+                        .mapToLong(d -> d.movePointRight(2).longValueExact())
+                        .sum();
+                List<String> addonNames = selectedAddons.stream().map(ResolvedAddon::name).toList();
+                pricingReqs.add(new PromoSchedulePricingService.OrderLinePricingRequest(
+                        item.getId(), input.quantity(), addonUnitDeltaPaise, addonNames, input.notes(),
+                        input.comboSelections(), input.expectedUnitPricePaise()));
             }
-            newLines.add(orderItem);
-            for (ResolvedAddon addon : selectedAddons) {
-                pendingAddons.add(new PendingOrderItemAddon(
-                        UUID.randomUUID(), hotelId, orderItemId, addon.id(), addon.name(),
-                        addon.priceDelta(), input.quantity()));
+            List<PromoSchedulePricingService.CatalogItemInput> activeHotelItems = promoPricing.loadActiveHotelItems(hotelId);
+            if (activeHotelItems.isEmpty()) {
+                activeHotelItems = items.values().stream()
+                        .map(item -> new PromoSchedulePricingService.CatalogItemInput(
+                                item.getId(), item.getCategoryId(), item.getName(), item.getPrice(),
+                                item.isAvailable(), item.getDiscountPercent(), item.getCgstRate(),
+                                item.getSgstRate(), item.getVatRate(), item.getKitchenStation()))
+                        .toList();
             }
-            subtotal = subtotal.add(line.gross());
-            discounts = discounts.add(line.discount());
-            taxes = taxes.add(line.cgst()).add(line.sgst()).add(line.vat());
-            total = total.add(line.total());
+            PromoSchedulePricingService.OrderPricingResult priced = promoPricing.priceOrder(
+                    hotelId, pricingReqs, activeHotelItems, couponCode, true);
+            for (int idx = 0; idx < priced.lines().size(); idx++) {
+                PromoSchedulePricingService.FinalLineResult res = priced.lines().get(idx);
+                MenuItem item = items.get(res.item().id());
+                List<ResolvedAddon> selectedAddons = addonsByIndex.getOrDefault(idx, List.of());
+                String orderItemId = ids.nextOrderItemId(order.getId());
+                OrderItem orderItem = new OrderItem(orderItemId, hotelId, order.getId(), item.getId(),
+                        item.getName(), res.unitPriceSnapshot(), res.quantity(), res.discount(),
+                        res.cgst(), res.sgst(), res.vat(), res.total(),
+                        cleanItemNote(res.request().notes()), res.buildStoredAddons());
+                OrderItem previous = previousLinesByMenuId.get(item.getId());
+                if (previous != null) {
+                    orderItem.setKitchenProgress(previous.getKitchenStatus(), previous.getKitchenUpdatedAt());
+                }
+                newLines.add(orderItem);
+                for (ResolvedAddon addon : selectedAddons) {
+                    pendingAddons.add(new PendingOrderItemAddon(
+                            UUID.randomUUID(), hotelId, orderItemId, addon.id(), addon.name(),
+                            addon.priceDelta(), res.quantity()));
+                }
+            }
+            subtotal = priced.grossSubtotal();
+            discounts = priced.totalDiscount();
+            taxes = priced.totalTax();
+            total = priced.grandTotal();
+        } else {
+            for (LineInput input : inputs) {
+                MenuItem item = items.get(input.menuItemId());
+                List<ResolvedAddon> selectedAddons = resolveAddons(hotelId, item.getId(), input.addonIds());
+                BigDecimal addonUnitDelta = selectedAddons.stream()
+                        .map(ResolvedAddon::priceDelta)
+                        .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+                List<String> addonNames = selectedAddons.stream()
+                        .map(ResolvedAddon::name)
+                        .toList();
+                OrderCalculationEngine.LineCalculation line = calculation.calculateBaseOnly(
+                        item, input.quantity(), addonUnitDelta);
+                String orderItemId = ids.nextOrderItemId(order.getId());
+                OrderItem orderItem = new OrderItem(orderItemId, hotelId, order.getId(), item.getId(),
+                        item.getName(), item.getPrice().add(addonUnitDelta), input.quantity(), line.discount(),
+                        line.cgst(), line.sgst(), line.vat(), line.total(), cleanItemNote(input.notes()), addonNames);
+                OrderItem previous = previousLinesByMenuId.get(item.getId());
+                if (previous != null) {
+                    orderItem.setKitchenProgress(previous.getKitchenStatus(), previous.getKitchenUpdatedAt());
+                }
+                newLines.add(orderItem);
+                for (ResolvedAddon addon : selectedAddons) {
+                    pendingAddons.add(new PendingOrderItemAddon(
+                            UUID.randomUUID(), hotelId, orderItemId, addon.id(), addon.name(),
+                            addon.priceDelta(), input.quantity()));
+                }
+                subtotal = subtotal.add(line.gross());
+                discounts = discounts.add(line.discount());
+                taxes = taxes.add(line.cgst()).add(line.sgst()).add(line.vat());
+                total = total.add(line.total());
+            }
         }
         if (total.precision() > 12) throw bad("Order total exceeds supported amount");
         lines.saveAll(newLines);
@@ -1068,14 +1185,28 @@ public class PosOrderService {
             if (item == null) {
                 throw new IllegalStateException("Added order item disappeared before kitchen ticket creation");
             }
+            String addonsJson = toJsonArray(item.getAddons());
             jdbc.update("""
                     INSERT INTO kitchen_addon_ticket_item
-                  (id, hotel_id, ticket_id, menu_item_id, name_snapshot, quantity)
-                VALUES (?, ?, ?, ?, ?, ?)
+                  (id, hotel_id, ticket_id, menu_item_id, name_snapshot, quantity, customer_note, addons)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb)
                     """, UUID.randomUUID().toString(), hotelId, ticketId, item.getMenuItemId(),
-                    item.getNameSnapshot(), addition.getValue());
+                    item.getNameSnapshot(), addition.getValue(), item.getCustomerNote(), addonsJson);
         }
         return new KitchenAddonTicket(ticketId, roundNumber, createdAt);
+    }
+
+    private static String toJsonArray(List<String> values) {
+        if (values == null || values.isEmpty()) return "[]";
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < values.size(); i++) {
+            if (i > 0) sb.append(',');
+            String s = values.get(i) == null ? "" : values.get(i);
+            sb.append('"')
+              .append(s.replace("\\", "\\\\").replace("\"", "\\\""))
+              .append('"');
+        }
+        return sb.append(']').toString();
     }
 
     private static Map<String, Integer> quantityByOrderLines(List<OrderItem> items) {
@@ -1627,10 +1758,14 @@ public class PosOrderService {
         return rows;
     }
 
-    public record LineInput(String menuItemId, int quantity, List<String> addonIds, String notes) {
-        public LineInput(String menuItemId, int quantity) { this(menuItemId, quantity, List.of(), null); }
+    public record LineInput(String menuItemId, int quantity, List<String> addonIds, String notes,
+            Map<String, String> comboSelections, Long expectedUnitPricePaise) {
+        public LineInput(String menuItemId, int quantity, List<String> addonIds, String notes) {
+            this(menuItemId, quantity, addonIds, notes, null, null);
+        }
+        public LineInput(String menuItemId, int quantity) { this(menuItemId, quantity, List.of(), null, null, null); }
         public LineInput(String menuItemId, int quantity, List<String> addonIds) {
-            this(menuItemId, quantity, addonIds, null);
+            this(menuItemId, quantity, addonIds, null, null, null);
         }
     }
     private record ResolvedAddon(UUID id, String name, BigDecimal priceDelta) { }
