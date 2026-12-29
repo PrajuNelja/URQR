@@ -55,6 +55,12 @@ export {
   PublicOrderTrackingResponseSchema,
   PublicRealtimeTokenRequestSchema,
   PublicRealtimeTokenResponseSchema,
+  PublicStationProgressSchema,
+  PublicComboComponentPreviewSchema,
+  PublicComboChoiceOptionSchema,
+  PublicComboChoiceGroupSchema,
+  PublicItemPromoEvaluationSchema,
+  PublicCouponSummarySchema,
 } from "./customer.schema";
 export type {
   ChairSplitAccessResponse,
@@ -80,6 +86,12 @@ export type {
   PublicOrderTrackingResponse,
   PublicRealtimeTokenRequest,
   PublicRealtimeTokenResponse,
+  PublicStationProgress,
+  PublicComboComponentPreview,
+  PublicComboChoiceOption,
+  PublicComboChoiceGroup,
+  PublicItemPromoEvaluation,
+  PublicCouponSummary,
 } from "./customer.schema";
 
 export {

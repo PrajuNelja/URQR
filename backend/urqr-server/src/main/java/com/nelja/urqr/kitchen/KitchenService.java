@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nelja.urqr.auth.audit.AuditService;
+import com.nelja.urqr.common.access.LiveOrderEtaService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -40,7 +41,7 @@ public class KitchenService {
                    o.order_number, o.kitchen_status, o.created_at, o.kitchen_updated_at,
                    o.order_source, o.order_type, o.customer_name, waiter.username AS waiter_name,
                    t.table_code, t.label AS table_label, c.chair_code,
-                   NULL::text AS notes, i.id AS item_id, i.name_snapshot,
+                   NULL::text AS notes, i.id AS item_id, i.menu_item_id, i.name_snapshot,
                    (i.quantity - COALESCE(addon_items.quantity, 0)) AS quantity,
                    i.customer_note, i.addons::text AS addons, m.kitchen_station,
                    m.image_url AS image_url,
@@ -66,18 +67,26 @@ public class KitchenService {
     private final ObjectMapper objectMapper;
     private final AuditService audit;
     private final com.nelja.urqr.common.access.HotelKitchenStationService stationService;
+    private final LiveOrderEtaService liveOrderEta;
 
     public KitchenService(JdbcTemplate jdbc, ObjectMapper objectMapper, AuditService audit) {
-        this(jdbc, objectMapper, audit, null);
+        this(jdbc, objectMapper, audit, null, null);
+    }
+
+    public KitchenService(JdbcTemplate jdbc, ObjectMapper objectMapper, AuditService audit,
+            com.nelja.urqr.common.access.HotelKitchenStationService stationService) {
+        this(jdbc, objectMapper, audit, stationService, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public KitchenService(JdbcTemplate jdbc, ObjectMapper objectMapper, AuditService audit,
-            com.nelja.urqr.common.access.HotelKitchenStationService stationService) {
+            com.nelja.urqr.common.access.HotelKitchenStationService stationService,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) LiveOrderEtaService liveOrderEta) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.audit = audit;
         this.stationService = stationService;
+        this.liveOrderEta = liveOrderEta;
     }
 
     @Transactional(readOnly = true)
@@ -92,6 +101,9 @@ public class KitchenService {
 
     @Transactional(readOnly = true)
     public List<KitchenOrderTicketDto> list(String hotelId, String requestedStation, boolean includeServed) {
+        if (liveOrderEta != null) {
+            liveOrderEta.touchKdsActive(hotelId);
+        }
         String station = normalizeStation(hotelId, requestedStation);
         return tickets(hotelId, station, includeServed);
     }
@@ -104,6 +116,9 @@ public class KitchenService {
     @Transactional(readOnly = true)
     public List<KitchenOrderTicketDto> list(String hotelId, String requestedStation, int page, int size,
             boolean includeServed) {
+        if (liveOrderEta != null) {
+            liveOrderEta.touchKdsActive(hotelId);
+        }
         String station = normalizeStation(hotelId, requestedStation);
         if (page < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be zero or greater");
@@ -248,6 +263,9 @@ public class KitchenService {
              WHERE order_id = ? AND hotel_id = ? AND kitchen_status = ?
             """, effectiveTarget.name(), Timestamp.from(changedAt), ticketId, hotelId, current.name());
         refreshOrderKitchenSummary(hotelId, ticketId, changedAt);
+        if (liveOrderEta != null) {
+            liveOrderEta.onKitchenUpdated(hotelId, ticketId, false);
+        }
         audit.record(hotelId, userId, "KITCHEN_STATUS_CHANGED", "Order", ticketId,
                 current.name(), effectiveTarget.name());
         enqueueKitchenEvent(hotelId, ticketId, "KITCHEN_STATUS_CHANGED", Map.of(
@@ -388,6 +406,9 @@ public class KitchenService {
         }
         if (item.addonTicket()) refreshAddonKitchenSummary(hotelId, ticketId, changedAt);
         refreshOrderKitchenSummary(hotelId, item.orderId(), changedAt);
+        if (liveOrderEta != null) {
+            liveOrderEta.onKitchenUpdated(hotelId, item.orderId(), false);
+        }
         KitchenStatus orderSummary = readOrderKitchenSummary(hotelId, item.orderId());
         KitchenOrderTicketDto updatedTicket = item.addonTicket()
                 ? addonTickets(hotelId, ticketId, null, false).stream().findFirst()
@@ -458,6 +479,9 @@ public class KitchenService {
                 """, effectiveTarget.name(), Timestamp.from(changedAt), ticket.id(), hotelId, current.name());
         refreshAddonKitchenSummary(hotelId, ticket.id(), changedAt);
         refreshOrderKitchenSummary(hotelId, ticket.orderId(), changedAt);
+        if (liveOrderEta != null) {
+            liveOrderEta.onKitchenUpdated(hotelId, ticket.orderId(), false);
+        }
         KitchenStatus orderSummary = readOrderKitchenSummary(hotelId, ticket.orderId());
         audit.record(hotelId, userId, "KITCHEN_STATUS_CHANGED", "KitchenTicket", ticket.id(),
                 current.name(), effectiveTarget.name());
@@ -616,15 +640,19 @@ public class KitchenService {
                 : " AND o.id = ?";
         String stationFilter = station == null || "ALL".equals(station)
                 ? ""
-                : " AND (m.kitchen_station = ? OR m.kitchen_station = 'ALL')";
+                : " AND (m.kitchen_station = ? OR m.kitchen_station = 'ALL' OR COALESCE(i.addons::text, '') LIKE ?)";
         String sql = TICKET_SELECT + filter + stationFilter + " ORDER BY o.created_at, o.id, i.id";
-        return jdbc.query(sql, statement -> {
+        List<KitchenOrderTicketDto> raw = jdbc.query(sql, statement -> {
             statement.setString(1, hotelId);
             statement.setString(2, hotelId);
             int parameter = 3;
             if (orderId != null) statement.setString(parameter++, orderId);
-            if (!stationFilter.isEmpty()) statement.setString(parameter, station);
+            if (!stationFilter.isEmpty()) {
+                statement.setString(parameter++, station);
+                statement.setString(parameter, "%[" + station + "]%");
+            }
         }, this::collectTickets);
+        return enrichTicketsWithEta(hotelId, raw);
     }
 
     private List<KitchenOrderTicketDto> tickets(String hotelId, String station, boolean includeServed) {
@@ -650,7 +678,7 @@ public class KitchenService {
                 : " AND ticket.id = ?";
         String stationFilter = station == null || "ALL".equals(station)
                 ? ""
-                : " AND (menu.kitchen_station = ? OR menu.kitchen_station = 'ALL')";
+                : " AND (menu.kitchen_station = ? OR menu.kitchen_station = 'ALL' OR COALESCE(ticket_item.addons::text, '') LIKE ?)";
         String sql = """
                 SELECT ticket.id, ticket.order_id, ticket.round_number,
                        order_row.order_number,
@@ -663,6 +691,7 @@ public class KitchenService {
                        order_row.customer_name, waiter.username AS waiter_name,
                        dining_table.table_code, dining_table.label AS table_label, dining_chair.chair_code,
                        'Additional items'::text AS notes, ticket_item.id AS item_id,
+                       ticket_item.menu_item_id,
                        ticket_item.name_snapshot, ticket_item.quantity,
                        ticket_item.customer_note, ticket_item.addons::text AS addons,
                        menu.image_url AS image_url,
@@ -688,12 +717,90 @@ public class KitchenService {
                    AND (ticket_item.id IS NULL OR ticket_item.kitchen_status <> 'CANCELLED')
                 """ + ticketFilter + stationFilter
                 + " ORDER BY ticket.created_at, ticket.id, ticket_item.id";
-        return jdbc.query(sql, statement -> {
+        List<KitchenOrderTicketDto> raw = jdbc.query(sql, statement -> {
             statement.setString(1, hotelId);
             int parameter = 2;
             if (ticketId != null) statement.setString(parameter++, ticketId);
-            if (!stationFilter.isEmpty()) statement.setString(parameter, station);
+            if (!stationFilter.isEmpty()) {
+                statement.setString(parameter++, station);
+                statement.setString(parameter, "%[" + station + "]%");
+            }
         }, this::collectTickets);
+        return enrichTicketsWithEta(hotelId, raw);
+    }
+
+    private List<KitchenOrderTicketDto> enrichTicketsWithEta(
+            String hotelId, List<KitchenOrderTicketDto> inputTickets) {
+        if (liveOrderEta == null || inputTickets == null || inputTickets.isEmpty()) {
+            return inputTickets;
+        }
+        Instant serverNow = Instant.now();
+        List<KitchenOrderTicketDto> enriched = new ArrayList<>(inputTickets.size());
+        for (KitchenOrderTicketDto ticket : inputTickets) {
+            List<LiveOrderEtaService.OrderItemEtaInput> etaInputs = ticket.items().stream()
+                    .map(item -> new LiveOrderEtaService.OrderItemEtaInput(
+                            item.id(),
+                            item.menuItemId(),
+                            item.kitchenStation(),
+                            item.kitchenStatus() == null
+                                    ? ticket.kitchenStatus().name()
+                                    : item.kitchenStatus().name(),
+                            item.quantity(),
+                            item.kitchenUpdatedAt()))
+                    .toList();
+            LiveOrderEtaService.KitchenTicketEtaSummary summary = liveOrderEta.computeKitchenTicketEta(
+                    hotelId,
+                    ticket.orderId() != null ? ticket.orderId() : ticket.id(),
+                    ticket.orderType(),
+                    ticket.createdAt(),
+                    serverNow,
+                    etaInputs);
+            List<KitchenOrderItemDto> enrichedItems = ticket.items().stream().map(item -> {
+                var info = item.id() == null ? null : summary.itemsById().get(item.id());
+                if (info == null) return item;
+                return new KitchenOrderItemDto(
+                        item.id(),
+                        item.name(),
+                        item.quantity(),
+                        item.notes(),
+                        item.addons(),
+                        item.kitchenStatus(),
+                        item.kitchenUpdatedAt(),
+                        item.imageUrl(),
+                        item.menuItemId(),
+                        info.kitchenStation(),
+                        info.stationLabel(),
+                        info.basePrepMinutes(),
+                        info.etaStatus(),
+                        info.etaMinMinutes(),
+                        info.etaMaxMinutes(),
+                        info.overdue(),
+                        info.overdueMinutes());
+            }).toList();
+            enriched.add(new KitchenOrderTicketDto(
+                    ticket.id(),
+                    ticket.orderNumber(),
+                    enrichedItems,
+                    ticket.notes(),
+                    ticket.kitchenStatus(),
+                    ticket.createdAt(),
+                    ticket.kitchenUpdatedAt(),
+                    ticket.orderSource(),
+                    ticket.tableCode(),
+                    ticket.tableLabel(),
+                    ticket.customerName(),
+                    ticket.orderId(),
+                    ticket.roundNumber(),
+                    ticket.chairCode(),
+                    ticket.orderType(),
+                    ticket.waiterName(),
+                    summary.etaMinMinutes(),
+                    summary.etaMaxMinutes(),
+                    summary.overdue(),
+                    summary.overdueMinutes(),
+                    summary.serverTime()));
+        }
+        return enriched;
     }
 
     private List<KitchenOrderTicketDto> pagedTickets(String hotelId, String station, boolean includeServed,
@@ -747,7 +854,10 @@ public class KitchenService {
                                 : KitchenStatus.valueOf(itemStatus),
                         itemUpdatedAt == null ? currentTicket.kitchenUpdatedAt()
                                 : itemUpdatedAt.toInstant(),
-                        rs.getString("image_url")));
+                        rs.getString("image_url"),
+                        rs.getString("menu_item_id"),
+                        rs.getString("kitchen_station"),
+                        null, null, null, null, null, null, null));
             }
         }
         if (currentTicket != null) tickets.add(currentTicket.toDto());
@@ -962,7 +1072,10 @@ public class KitchenService {
                     && ticketStatus != KitchenStatus.READY && ticketStatus != KitchenStatus.SERVED
                     ? items.stream().map(item -> item.kitchenStatus() == KitchenStatus.READY
                             ? new KitchenOrderItemDto(item.id(), item.name(), item.quantity(), item.notes(),
-                                    item.addons(), KitchenStatus.PREPARING, item.kitchenUpdatedAt(), item.imageUrl())
+                                    item.addons(), KitchenStatus.PREPARING, item.kitchenUpdatedAt(), item.imageUrl(),
+                                    item.menuItemId(), item.kitchenStation(), item.stationLabel(),
+                                    item.basePrepMinutes(), item.etaStatus(), item.etaMinMinutes(),
+                                    item.etaMaxMinutes(), item.overdue(), item.overdueMinutes())
                             : item).toList()
                     : List.copyOf(items);
             return new KitchenOrderTicketDto(ticketId, orderNumber, displayItems, notes,

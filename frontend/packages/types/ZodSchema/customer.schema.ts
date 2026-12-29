@@ -28,6 +28,64 @@ export type PublicMenuItemAddon = z.infer<typeof PublicMenuItemAddonSchema>;
 export const PublicMenuAddonSchema = PublicMenuItemAddonSchema;
 export type PublicMenuAddon = PublicMenuItemAddon;
 
+export const PublicComboComponentPreviewSchema = z.object({
+  menuItemId: z.string().min(1),
+  name: z.string().min(1),
+  kitchenStation: z.string().nullable().optional(),
+  prepTimeMinutes: z.number().int().positive().nullable().optional(),
+  available: z.boolean().default(true),
+});
+export type PublicComboComponentPreview = z.infer<typeof PublicComboComponentPreviewSchema>;
+
+export const PublicComboChoiceOptionSchema = z.object({
+  menuItemId: z.string().min(1),
+  label: z.string().min(1),
+  priceDeltaPaise: z.number().int().nonnegative().default(0),
+  available: z.boolean().default(true),
+  kitchenStation: z.string().nullable().optional(),
+  prepTimeMinutes: z.number().int().positive().nullable().optional(),
+});
+export type PublicComboChoiceOption = z.infer<typeof PublicComboChoiceOptionSchema>;
+
+export const PublicComboChoiceGroupSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  required: z.boolean().default(true),
+  options: z.array(PublicComboChoiceOptionSchema),
+});
+export type PublicComboChoiceGroup = z.infer<typeof PublicComboChoiceGroupSchema>;
+
+export const PublicItemPromoEvaluationSchema = z.object({
+  itemId: z.string().min(1).optional(),
+  promoApplied: z.boolean().default(false),
+  promoSource: z.string().nullable().optional(),
+  promoBadge: z.string().nullable().optional(),
+  discountScope: z.string().nullable().optional(),
+  basePricePaise: z.number().int().nonnegative(),
+  effectiveUnitPricePaise: z.number().int().nonnegative(),
+  promoSavingsPaise: z.number().int().nonnegative().default(0),
+  happyHourEndsAt: z.string().nullable().optional(),
+  maxPromoQtyPerOrder: z.number().int().positive().nullable().optional(),
+  scheduleStatus: z.string().nullable().optional(),
+  scheduleLabel: z.string().nullable().optional(),
+  orderable: z.boolean().default(true),
+  unavailableReason: z.string().nullable().optional(),
+  isCombo: z.boolean().default(false),
+  comboComponents: z.array(PublicComboComponentPreviewSchema).optional().default([]),
+  comboChoiceGroups: z.array(PublicComboChoiceGroupSchema).optional().default([]),
+  promoLabel: z.string().nullable().optional(),
+});
+export type PublicItemPromoEvaluation = z.infer<typeof PublicItemPromoEvaluationSchema>;
+
+export const PublicCouponSummarySchema = z.object({
+  code: z.string().min(1),
+  discountType: z.string().min(1),
+  discountValue: z.coerce.number().nonnegative(),
+  minSpendPaise: z.number().int().nonnegative().default(0),
+  maxDiscountPaise: z.number().int().nonnegative().nullable().optional(),
+});
+export type PublicCouponSummary = z.infer<typeof PublicCouponSummarySchema>;
+
 export const PublicMenuItemSchema = z.object({
   id: z.string().min(1),
   categoryId: z.string().min(1),
@@ -41,6 +99,12 @@ export const PublicMenuItemSchema = z.object({
   description: z.string().nullable().optional(),
   imageUrl: z.string().nullable().optional(),
   addons: z.array(PublicMenuItemAddonSchema).optional(),
+  kitchenStation: z.string().nullable().optional(),
+  stationLabel: z.string().nullable().optional(),
+  prepTimeMinutes: z.number().int().positive().nullable().optional(),
+  etaMinMinutes: z.number().int().positive().nullable().optional(),
+  etaMaxMinutes: z.number().int().positive().nullable().optional(),
+  promo: PublicItemPromoEvaluationSchema.nullable().optional(),
 });
 export type PublicMenuItem = z.infer<typeof PublicMenuItemSchema>;
 
@@ -52,6 +116,10 @@ export const PublicMenuResponseSchema = z.object({
   categories: z.array(PublicMenuCategorySchema),
   items: z.array(PublicMenuItemSchema),
   vacatePending: z.boolean().optional(),
+  liveEtaEnabled: z.boolean().nullable().optional(),
+  serverTime: z.string().nullable().optional(),
+  combosHappyHourEnabled: z.boolean().nullable().optional(),
+  coupons: z.array(PublicCouponSummarySchema).optional(),
 });
 export type PublicMenuResponse = z.infer<typeof PublicMenuResponseSchema>;
 
@@ -61,6 +129,8 @@ export const PublicOrderItemRequestSchema = z
     quantity: z.number().int().min(1).max(99),
     notes: z.string().trim().min(1).max(500).optional(),
     addons: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
+    comboSelections: z.record(z.string(), z.string()).optional(),
+    expectedUnitPricePaise: z.number().int().nonnegative().optional(),
   })
   .strict();
 export type PublicOrderItemRequest = z.infer<typeof PublicOrderItemRequestSchema>;
@@ -76,6 +146,7 @@ export const CreatePublicOrderRequestSchema = z
       .trim()
       .regex(/^[0-9+().\-\s]{5,32}$/, "Enter a valid phone number")
       .optional(),
+    couponCode: z.string().trim().max(24).optional(),
   })
   .strict();
 export type CreatePublicOrderRequest = z.infer<
@@ -113,10 +184,31 @@ export const PublicOrderTrackedItemSchema = z.object({
   kitchenUpdatedAt: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   addons: z.array(z.string()).nullable().optional(),
+  kitchenStation: z.string().nullable().optional(),
+  stationLabel: z.string().nullable().optional(),
+  basePrepMinutes: z.number().int().positive().nullable().optional(),
+  etaStatus: z.string().nullable().optional(),
+  etaMinMinutes: z.number().int().nonnegative().nullable().optional(),
+  etaMaxMinutes: z.number().int().nonnegative().nullable().optional(),
+  etaLabel: z.string().nullable().optional(),
+  overdue: z.boolean().nullable().optional(),
 });
 export type PublicOrderTrackedItem = z.infer<
   typeof PublicOrderTrackedItemSchema
 >;
+
+export const PublicStationProgressSchema = z.object({
+  stationCode: z.string().min(1),
+  stationLabel: z.string().min(1),
+  status: z.string().min(1),
+  itemCount: z.number().int().nonnegative(),
+  completedCount: z.number().int().nonnegative(),
+  etaMinMinutes: z.number().int().nonnegative().nullable().optional(),
+  etaMaxMinutes: z.number().int().nonnegative().nullable().optional(),
+  etaLabel: z.string().nullable().optional(),
+  overdue: z.boolean().nullable().optional(),
+});
+export type PublicStationProgress = z.infer<typeof PublicStationProgressSchema>;
 
 export const PublicOrderTrackingResponseSchema = z.object({
   orderId: z.string().min(1),
@@ -134,6 +226,14 @@ export const PublicOrderTrackingResponseSchema = z.object({
   createdAt: z.string().min(1),
   updatedAt: z.string().nullable().optional(),
   kitchenUpdatedAt: z.string().nullable().optional(),
+  liveEtaEnabled: z.boolean().nullable().optional(),
+  serverTime: z.string().nullable().optional(),
+  etaStatus: z.string().nullable().optional(),
+  etaMinMinutes: z.number().int().nonnegative().nullable().optional(),
+  etaMaxMinutes: z.number().int().nonnegative().nullable().optional(),
+  etaLabel: z.string().nullable().optional(),
+  etaOverdue: z.boolean().nullable().optional(),
+  stationProgress: z.array(PublicStationProgressSchema).nullable().optional(),
 });
 export type PublicOrderTrackingResponse = z.infer<
   typeof PublicOrderTrackingResponseSchema
