@@ -48,7 +48,7 @@ function BreakdownItemsTable({
   startIdx: number;
 }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-[10px] border border-[var(--urqr-border)]/80 bg-[var(--urqr-surface-alt)]/55 p-2.5">
+    <div className="flex flex-col gap-1.5 pt-2 first:pt-0">
       {orderNumber || orderLabel ? (
         <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-dashed border-[var(--urqr-border)] pb-1">
           {orderLabel ? (
@@ -57,7 +57,7 @@ function BreakdownItemsTable({
             </span>
           ) : null}
           {orderNumber ? (
-            <span className="min-w-0 break-all font-[var(--urqr-font-mono)] text-[11px] font-medium text-[var(--urqr-text-muted)]">
+            <span className="min-w-0 break-words whitespace-normal font-[var(--urqr-font-mono)] text-[11px] font-medium text-[var(--urqr-text-muted)]">
               Order #{orderNumber}
             </span>
           ) : null}
@@ -105,6 +105,7 @@ export function BillTaxBreakdownCard({
   expanded,
   onToggle,
 }: BillTaxBreakdownCardProps) {
+  // Render Bill & Tax Breakdown groups in chronological round order (Order 1 first).
   const normalizedGroups = orderGroups
     .map((group, idx) => ({
       orderId: group.orderId,
@@ -130,7 +131,7 @@ export function BillTaxBreakdownCard({
       >
         <div className="flex min-w-0 items-center gap-1.5">
           <ReceiptText className="h-4 w-4 shrink-0 text-[var(--urqr-primary)]" aria-hidden="true" />
-          <h2 className="truncate font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[24px] text-[var(--urqr-text)]">
+          <h2 className="font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[24px] text-[var(--urqr-text)]">
             Bill &amp; Tax Breakdown
           </h2>
         </div>
@@ -145,7 +146,7 @@ export function BillTaxBreakdownCard({
       {expanded ? (
         <div className="flex flex-col gap-2 text-[13px] leading-[20px]">
           {normalizedGroups.length > 0 ? (
-            <div className="flex flex-col gap-2 border-b border-dashed border-[var(--urqr-border)] pb-2.5">
+            <div className="flex flex-col gap-2.5 divide-y divide-dashed divide-[var(--urqr-border)] border-b border-dashed border-[var(--urqr-border)] pb-2.5">
               {normalizedGroups.map((group, gIdx) => {
                 const startIdx = normalizedGroups
                   .slice(0, gIdx)

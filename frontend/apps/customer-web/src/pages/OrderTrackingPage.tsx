@@ -727,7 +727,7 @@ export function OrderTrackingPage({
                         className="h-4 w-4 shrink-0 text-[var(--urqr-primary)]"
                         aria-hidden="true"
                       />
-                      <span className="truncate text-[12px] font-medium text-[var(--urqr-text)]">
+                      <span className="text-[12px] font-medium text-[var(--urqr-text)] break-words">
                         {draftCartTotals.itemCount}{" "}
                         {draftCartTotals.itemCount === 1 ? "item" : "items"} waiting in Your Order
                       </span>

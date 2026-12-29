@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type {
@@ -165,15 +165,18 @@ export function ChairSplitBillPanel({
     return () => unsub();
   }, [orderId, queryClient, queryKey, trackingToken]);
 
-  // Auto-notify parent when 100% of the chair bill settles
+  const settledNotifiedRef = useRef(false);
+  // Auto-notify parent once when 100% of the chair bill settles
   useEffect(() => {
     if (
       splitState &&
       splitState.grandTotalPaise > 0 &&
       splitState.remainingDuePaise === 0 &&
       splitState.pendingOnlinePaise === 0 &&
-      splitState.pendingCashPaise === 0
+      splitState.pendingCashPaise === 0 &&
+      !settledNotifiedRef.current
     ) {
+      settledNotifiedRef.current = true;
       onSettledChairComplete?.();
     }
   }, [onSettledChairComplete, splitState]);
@@ -499,16 +502,16 @@ export function ChairSplitBillPanel({
           ) : null}
         </div>
 
-        {/* Multi-round badges (Scenario 1.19) */}
+        {/* Multi-round badges FIFO (Order 1 first) */}
         {splitState.orders.length > 1 ? (
           <div className="flex flex-wrap items-center gap-1 text-[10.5px] text-[var(--urqr-text-muted)]">
             <span className="font-semibold">Combined {splitState.orders.length} rounds:</span>
             {splitState.orders.map((ord) => (
               <span
                 key={ord.orderId}
-                className="rounded-md bg-[var(--urqr-surface-alt)] px-1.5 py-0.5 font-mono font-semibold text-[var(--urqr-text-secondary)]"
+                className="rounded-md bg-[var(--urqr-surface-alt)] px-1.5 py-0.5 font-mono font-semibold text-[var(--urqr-text-secondary)] break-all"
               >
-                {ord.orderNumber}
+                #{ord.orderNumber}
               </span>
             ))}
           </div>
