@@ -14,6 +14,7 @@ import com.nelja.urqr.billing.payment.PaymentMethod;
 import com.nelja.urqr.billing.payment.PaymentRepository;
 import com.nelja.urqr.billing.receipt.Receipt;
 import com.nelja.urqr.billing.receipt.ReceiptRepository;
+import com.nelja.urqr.common.payment.GatewayRefundPort;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -59,6 +60,7 @@ public class PosOrderService {
     private final JdbcTemplate jdbc;
     private final BusinessIdGenerator ids;
     private final WaiterChairAssignmentGuard waiterAssignments;
+    private final GatewayRefundPort gatewayRefund;
     // Optional for existing focused tests that construct this service directly.
     private com.nelja.urqr.common.printing.KitchenPrintJobService kitchenPrintJobs;
 
@@ -74,14 +76,32 @@ public class PosOrderService {
             HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
             BusinessIdGenerator ids) {
         this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
-                new WaiterChairAssignmentGuard(jdbc));
+                new WaiterChairAssignmentGuard(jdbc), (GatewayRefundPort) null);
+    }
+
+    public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
+            MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
+            HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
+            BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments) {
+        this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
+                waiterAssignments, (GatewayRefundPort) null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
             MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
             HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
-            BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments) {
+            BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments,
+            org.springframework.beans.factory.ObjectProvider<GatewayRefundPort> gatewayRefundProvider) {
+        this(orders, lines, menu, categories, payments, receipts, hotels, audit, outbox, jdbc, ids,
+                waiterAssignments, gatewayRefundProvider == null ? null : gatewayRefundProvider.getIfAvailable());
+    }
+
+    public PosOrderService(OrderRepository orders, OrderItemRepository lines, MenuItemRepository menu,
+            MenuCategoryRepository categories, PaymentRepository payments, ReceiptRepository receipts,
+            HotelRepository hotels, AuditService audit, OutboxWriter outbox, JdbcTemplate jdbc,
+            BusinessIdGenerator ids, WaiterChairAssignmentGuard waiterAssignments,
+            GatewayRefundPort gatewayRefund) {
         this.orders = orders;
         this.lines = lines;
         this.menu = menu;
@@ -94,6 +114,7 @@ public class PosOrderService {
         this.jdbc = jdbc;
         this.ids = ids;
         this.waiterAssignments = waiterAssignments;
+        this.gatewayRefund = gatewayRefund;
     }
 
     /** Order, lines, any initial payments, audit, and outbox row commit as one unit. */
@@ -481,22 +502,29 @@ public class PosOrderService {
                     && orderPayments.stream().anyMatch(payment -> payment.getMethod() != PaymentMethod.CASH
                             && payment.getReferenceNo() != null
                             && (payment.getReferenceNo().startsWith("pay_")
-                            || payment.getReferenceNo().startsWith("dev_pay_")));
-            if (hasGatewayCapture && !noRefund) {
+                            || payment.getReferenceNo().startsWith("dev_pay_")
+                            || payment.getReferenceNo().startsWith("devpay_")));
+            if (hasGatewayCapture && !noRefund && (!refundConfirmed || gatewayRefund == null)) {
                 throw conflict("Online gateway-captured payments must be refunded through the payment gateway before cancelling the order");
             }
+            BigDecimal writeOff = order.getWriteOffAmount() != null
+                    ? order.getWriteOffAmount() : BigDecimal.ZERO.setScale(2);
+            BigDecimal settledTotal = recordedTotal.add(writeOff);
             boolean partialPayment = order.getStatus() == OrderStatus.OPEN
                     && order.getPaymentStatus() == PaymentStatus.PARTIAL
                     && recordedTotal.signum() > 0
-                    && recordedTotal.compareTo(order.getGrandTotal()) < 0;
+                    && settledTotal.compareTo(order.getGrandTotal()) < 0;
             boolean fullPayment = (order.getStatus() == OrderStatus.COMPLETED || order.getStatus() == OrderStatus.OPEN)
                     && order.getPaymentStatus() == PaymentStatus.PAID
-                    && recordedTotal.compareTo(order.getGrandTotal()) == 0;
+                    && settledTotal.compareTo(order.getGrandTotal()) == 0;
             if (!partialPayment && !fullPayment) {
                 throw conflict("Order payment state does not match its payment records");
             }
             if (refundConfirmed) {
                 Instant refundedAt = Instant.now();
+                if (hasGatewayCapture && gatewayRefund != null) {
+                    refundCapturedGatewayPayments(hotelId, orderPayments, reason.trim(), refundedAt);
+                }
                 orderPayments.forEach(payment -> payment.markRefunded(refundedAt));
                 payments.saveAll(orderPayments);
                 order.cancel(reason, recordedTotal, userId, refundedAt);
@@ -509,6 +537,7 @@ public class PosOrderService {
 
         orders.save(order);
         orders.flush();
+        releaseSplitSharesOnOrderCancel(hotelId, id, order.getChairId());
         if (order.getChairId() != null) {
             Integer remainingActive = jdbc.queryForObject("""
                     SELECT COUNT(*) FROM pos_order
@@ -575,9 +604,17 @@ public class PosOrderService {
                 .orElseThrow(() -> missing("Order not found"));
         boolean waiterCancellation = callerRole != null
                 && ("WAITER".equalsIgnoreCase(callerRole) || "ROLE_WAITER".equalsIgnoreCase(callerRole));
-        if (waiterCancellation) waiterAssignments.assertOrderAssignedForUpdate(hotelId, userId, orderId);
-        if (order.getStatus() != OrderStatus.OPEN || order.getPaymentStatus() != PaymentStatus.UNPAID
-                || payments.sumAmount(hotelId, orderId).signum() != 0) {
+        if (waiterCancellation) {
+            waiterAssignments.assertOrderAssignedForUpdate(hotelId, userId, orderId);
+        }
+        BigDecimal paidBeforeCancel = payments.sumAmount(hotelId, orderId);
+        boolean unpaidOrder = order.getStatus() == OrderStatus.OPEN
+                && order.getPaymentStatus() == PaymentStatus.UNPAID
+                && paidBeforeCancel.signum() == 0;
+        boolean partialManagerCancel = !waiterCancellation
+                && order.getStatus() == OrderStatus.OPEN
+                && order.getPaymentStatus() == PaymentStatus.PARTIAL;
+        if (!unpaidOrder && !partialManagerCancel) {
             throw conflict("Order items can only be cancelled on open, unpaid orders");
         }
         if (reason == null || reason.isBlank()) throw bad("Cancellation reason is required");
@@ -641,12 +678,21 @@ public class PosOrderService {
 
         KitchenStatusSnapshot kitchen = refreshKitchenSummaryAfterItemCancellation(hotelId, orderId, cancelledAt);
         order.setKitchenStatus(kitchen.status());
+        cancelSplitClaimsForOrderItem(hotelId, orderId, itemId, order.getChairId());
         if (activeItems == 0) {
             order.setTotals(subtotal, discounts, taxes, total);
             order.cancel(reason);
             order.setKitchenStatus("CANCELLED");
+            if (paidBeforeCancel.signum() > 0 && order.getChairId() != null) {
+                long overpaidPaise = paidBeforeCancel.movePointRight(2).longValueExact();
+                refundOrCreditSplitOverpayment(hotelId, userId, order, overpaidPaise, reason.trim());
+            }
+            releaseSplitSharesOnOrderCancel(hotelId, orderId, order.getChairId());
         } else {
             order.setTotals(subtotal, discounts, taxes, total);
+            if (partialManagerCancel) {
+                reconcilePartialSplitAfterItemCancel(hotelId, userId, order, paidBeforeCancel, reason.trim());
+            }
         }
         orders.save(order);
 
@@ -749,11 +795,15 @@ public class PosOrderService {
         if ("WAITER".equalsIgnoreCase(roleName(callerRole))) {
             waiterAssignments.assertOrderAssignedForUpdate(hotelId, userId, orderId);
         }
+        if (callerRole != null && !callerRole.isBlank()) {
+            assertNoActiveOnlineCustomerPayment(hotelId, orderId, order.getChairId());
+        }
         if (order.getStatus() != OrderStatus.OPEN) throw conflict("Payments can only be recorded for open orders");
         assertDineInServedBeforePayment(hotelId, order);
         money(amount, "Payment amount");
         BigDecimal paid = payments.sumAmount(hotelId, orderId);
-        BigDecimal outstanding = order.getGrandTotal().subtract(paid);
+        BigDecimal writeOff = order.getWriteOffAmount() != null ? order.getWriteOffAmount() : BigDecimal.ZERO.setScale(2);
+        BigDecimal outstanding = order.getGrandTotal().subtract(paid).subtract(writeOff).max(BigDecimal.ZERO.setScale(2));
         if (amount.compareTo(outstanding) > 0) {
             throw bad("Payment exceeds the outstanding order balance of " + outstanding.toPlainString());
         }
@@ -766,7 +816,7 @@ public class PosOrderService {
             throw conflict("Payment reference number already recorded");
         }
         BigDecimal total = paid.add(amount);
-        if (total.compareTo(order.getGrandTotal()) == 0) {
+        if (total.add(writeOff).compareTo(order.getGrandTotal()) >= 0) {
             order.setPaymentStatus(PaymentStatus.PAID);
             order.complete();
             orders.save(order);
@@ -778,6 +828,7 @@ public class PosOrderService {
                     """, hotelId, orderId);
             saveReceipt(hotelId, order, userId);
             closeOpenBillSettlementCallsIfSettled(hotelId, order, userId);
+            settleSplitSessionIfChairFullyPaid(hotelId, order.getChairId());
             enqueueOrderPaid(hotelId, order);
             enqueueCustomerPaymentPaid(hotelId, order, method, userId);
         } else {
@@ -800,6 +851,9 @@ public class PosOrderService {
         Order order = orders.findForUpdate(orderId, hotelId).orElseThrow(() -> missing("Order not found"));
         if ("WAITER".equalsIgnoreCase(roleName(callerRole))) {
             waiterAssignments.assertOrderAssignedForUpdate(hotelId, userId, orderId);
+        }
+        if (callerRole != null && !callerRole.isBlank()) {
+            assertNoActiveOnlineCustomerPayment(hotelId, orderId, order.getChairId());
         }
         if (order.getStatus() != OrderStatus.OPEN) throw conflict("Payments can only be recorded for open orders");
         assertDineInServedBeforePayment(hotelId, order);
@@ -833,7 +887,8 @@ public class PosOrderService {
         if (total.signum() <= 0) throw bad("No outstanding amount for selected items");
 
         BigDecimal paid = payments.sumAmount(hotelId, orderId);
-        BigDecimal outstanding = order.getGrandTotal().subtract(paid);
+        BigDecimal writeOff = order.getWriteOffAmount() != null ? order.getWriteOffAmount() : BigDecimal.ZERO.setScale(2);
+        BigDecimal outstanding = order.getGrandTotal().subtract(paid).subtract(writeOff).max(BigDecimal.ZERO.setScale(2));
         if (total.compareTo(outstanding) > 0) {
             throw bad("Payment exceeds the outstanding order balance of " + outstanding.toPlainString());
         }
@@ -854,12 +909,13 @@ public class PosOrderService {
         }
 
         BigDecimal newPaid = paid.add(total);
-        if (newPaid.compareTo(order.getGrandTotal()) >= 0) {
+        if (newPaid.add(writeOff).compareTo(order.getGrandTotal()) >= 0) {
             order.setPaymentStatus(PaymentStatus.PAID);
             order.complete();
             orders.save(order);
             saveReceipt(hotelId, order, userId);
             closeOpenBillSettlementCallsIfSettled(hotelId, order, userId);
+            settleSplitSessionIfChairFullyPaid(hotelId, order.getChairId());
             enqueueOrderPaid(hotelId, order);
             enqueueCustomerPaymentPaid(hotelId, order, method, userId);
         } else {
@@ -1428,7 +1484,11 @@ public class PosOrderService {
         }
         BigDecimal rawPaid = payments.sumAmount(order.getHotelId(), order.getId());
         BigDecimal paidAmount = rawPaid != null ? rawPaid : BigDecimal.ZERO.setScale(2);
-        BigDecimal balanceDue = order.getGrandTotal().subtract(paidAmount).max(BigDecimal.ZERO.setScale(2));
+        BigDecimal writeOffAmount = order.getWriteOffAmount() != null ? order.getWriteOffAmount() : BigDecimal.ZERO.setScale(2);
+        BigDecimal balanceDue = order.getGrandTotal()
+                .subtract(paidAmount)
+                .subtract(writeOffAmount)
+                .max(BigDecimal.ZERO.setScale(2));
         return new OrderView(order.getId(), order.getOrderNumber(), order.getStatus(), order.getPaymentStatus(),
                 paymentMethod,
                 order.getSubtotal(), order.getDiscountTotal(), order.getTaxTotal(), order.getGrandTotal(),
@@ -1709,7 +1769,12 @@ public class PosOrderService {
                 || "AWAITING_CASH".equals(status);
         boolean pending = (status == null && !releaseSingleIntent) || groupedPending;
         if (pending && reservation.expiresAt() != null && reservation.expiresAt().isAfter(Instant.now())) {
-            throw conflict("Order is reserved by an active customer payment intent");
+            boolean splitGroup = Boolean.TRUE.equals(jdbc.query(
+                    "SELECT (split_session_id IS NOT NULL) FROM customer_payment_group WHERE hotel_id = ? AND id = ?",
+                    rs -> rs.next() && rs.getBoolean(1), hotelId, reservation.groupId()));
+            if (!splitGroup) {
+                throw conflict("Order is reserved by an active customer payment intent");
+            }
         }
         if (groupedPending) {
             jdbc.update("""
@@ -1725,5 +1790,411 @@ public class PosOrderService {
                 """, hotelId, reservation.groupId());
     }
 
+    @Transactional
+    @CacheEvict(cacheNames = "dailySales", allEntries = true)
+    public ChairRemainingSettlementView settleChairRemainingBalance(String hotelId, String userId,
+            String callerRole, String rawChairCode, PaymentMethod method, String reference,
+            boolean writeOff, String reason) {
+        String chairCode = normalizeChairCode(rawChairCode);
+        if (chairCode == null) throw bad("Chair code is required");
+        String normalizedRole = roleName(callerRole);
+        if ("WAITER".equalsIgnoreCase(normalizedRole)) {
+            waiterAssignments.assertChairAssignedForUpdate(hotelId, userId, chairCode);
+        }
+        if (writeOff) {
+            if (!"MANAGER".equalsIgnoreCase(normalizedRole)) {
+                throw forbidden("Only a manager can write off unpaid chair split balance");
+            }
+            if (reason == null || reason.isBlank()) {
+                throw bad("Write-off reason is required");
+            }
+        } else {
+            if (method != PaymentMethod.CASH && method != PaymentMethod.CARD) {
+                throw bad("Staff settlement method must be CASH or CARD");
+            }
+        }
+
+        String chairId = jdbc.query(
+                "SELECT id FROM dining_chair WHERE hotel_id = ? AND UPPER(chair_code) = ?",
+                rs -> rs.next() ? rs.getString("id") : null, hotelId, chairCode);
+        if (chairId == null) throw missing("Chair not found: " + chairCode);
+
+        if (!writeOff && method == PaymentMethod.CASH) {
+            assertNoActiveOnlineCustomerPayment(hotelId, null, chairId);
+        }
+
+        List<String> orderIds = jdbc.query("""
+                SELECT id FROM pos_order
+                 WHERE hotel_id = ? AND chair_id = ?
+                   AND status <> 'CANCELLED' AND vacated_at IS NULL
+                 ORDER BY created_at ASC, id ASC
+                 FOR UPDATE
+                """, (rs, rowNum) -> rs.getString("id"), hotelId, chairId);
+        if (orderIds.isEmpty()) throw conflict("No open orders found for chair " + chairCode);
+
+        Instant now = Instant.now();
+        BigDecimal totalSettled = BigDecimal.ZERO.setScale(2);
+        int settledOrderCount = 0;
+        String baseRef = writeOff ? null : normalizeAndCheckReference(hotelId, reference);
+        for (int i = 0; i < orderIds.size(); i++) {
+            String orderId = orderIds.get(i);
+            Order order = orders.findForUpdate(orderId, hotelId).orElseThrow(() -> missing("Order not found"));
+            if (order.getPaymentStatus() == PaymentStatus.PAID) continue;
+            if (!writeOff) {
+                assertDineInServedBeforePayment(hotelId, order);
+            }
+            BigDecimal paid = payments.sumAmount(hotelId, orderId);
+            BigDecimal existingWriteOff = order.getWriteOffAmount() != null
+                    ? order.getWriteOffAmount() : BigDecimal.ZERO.setScale(2);
+            BigDecimal outstanding = order.getGrandTotal()
+                    .subtract(paid)
+                    .subtract(existingWriteOff)
+                    .max(BigDecimal.ZERO.setScale(2));
+            if (outstanding.signum() <= 0) continue;
+
+            if (writeOff) {
+                order.recordWriteOff(outstanding, reason.trim(), userId, now);
+                order.setPaymentStatus(PaymentStatus.PAID);
+                order.complete();
+                orders.save(order);
+                audit.record(hotelId, userId, "CHAIR_SPLIT_WRITE_OFF", "Order", orderId, null,
+                        outstanding.toPlainString() + ": " + reason.trim());
+            } else {
+                String orderRef = baseRef == null ? null : (i == 0 ? baseRef : baseRef + "-" + (i + 1));
+                Payment payment;
+                try {
+                    payment = payments.save(new Payment(
+                            ids.nextPaymentId(hotelId, method), hotelId, orderId, method, outstanding, orderRef));
+                    payments.flush();
+                } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+                    throw conflict("Payment reference number already recorded");
+                }
+                order.setPaymentStatus(PaymentStatus.PAID);
+                order.complete();
+                orders.save(order);
+                audit.record(hotelId, userId, "PAYMENT_RECORDED", "Payment", payment.getId(), null,
+                        method + " " + outstanding.toPlainString());
+                outbox.enqueue(hotelId, "PAYMENT_RECORDED", "Order", orderId,
+                        Map.of("orderId", orderId, "paymentId", payment.getId(), "amount", outstanding,
+                                "method", method.name(), "paymentStatus", PaymentStatus.PAID.name(),
+                                "chairCode", chairCode));
+            }
+
+            jdbc.update("""
+                    UPDATE pos_order
+                       SET active_customer_payment_id = NULL,
+                           active_customer_payment_expires_at = NULL
+                     WHERE hotel_id = ? AND id = ? AND active_customer_payment_id IS NOT NULL
+                    """, hotelId, orderId);
+            saveReceipt(hotelId, order, userId);
+            closeOpenBillSettlementCallsIfSettled(hotelId, order, userId);
+            enqueueOrderPaid(hotelId, order);
+            enqueueCustomerPaymentPaid(hotelId, order, writeOff ? PaymentMethod.CASH : method, userId);
+            totalSettled = totalSettled.add(outstanding);
+            settledOrderCount++;
+        }
+
+        jdbc.update("""
+                UPDATE chair_split_unit_claim uc
+                   SET status = 'RELEASED'
+                 WHERE uc.hotel_id = ? AND uc.status = 'CLAIMED'
+                   AND EXISTS (
+                       SELECT 1 FROM chair_split_session s
+                        WHERE s.hotel_id = uc.hotel_id AND s.id = uc.split_session_id AND s.chair_id = ?
+                   )
+                """, hotelId, chairId);
+        jdbc.update("""
+                UPDATE customer_payment_group
+                   SET status = 'CANCELLED', updated_at = clock_timestamp()
+                 WHERE hotel_id = ? AND chair_id = ? AND status IN ('PENDING', 'PAYMENT_FAILED', 'AWAITING_CASH')
+                """, hotelId, chairId);
+        jdbc.update("""
+                UPDATE chair_split_session
+                   SET status = 'SETTLED', updated_at = NOW()
+                 WHERE hotel_id = ? AND chair_id = ? AND status IN ('OPEN', 'PARTIALLY_PAID')
+                """, hotelId, chairId);
+
+        return new ChairRemainingSettlementView(
+                chairCode, settledOrderCount, totalSettled, writeOff,
+                writeOff ? "WRITE_OFF" : method.name());
+    }
+
+    private void refundCapturedGatewayPayments(String hotelId, List<Payment> orderPayments,
+            String reason, Instant refundedAt) {
+        Map<String, Long> refundByProviderId = new LinkedHashMap<>();
+        for (Payment payment : orderPayments) {
+            if (payment.getMethod() == PaymentMethod.CASH || payment.getReferenceNo() == null) continue;
+            String ref = payment.getReferenceNo().trim();
+            if (!ref.startsWith("pay_") && !ref.startsWith("dev_pay_") && !ref.startsWith("devpay_")) continue;
+            long amountPaise = payment.getAmount().movePointRight(2).longValueExact();
+            if (amountPaise > 0) refundByProviderId.merge(ref, amountPaise, Long::sum);
+        }
+        for (Map.Entry<String, Long> entry : refundByProviderId.entrySet()) {
+            String groupId = jdbc.query(
+                    "SELECT id FROM customer_payment_group WHERE hotel_id = ? AND provider_payment_id = ? LIMIT 1",
+                    rs -> rs.next() ? rs.getString("id") : null, hotelId, entry.getKey());
+            GatewayRefundPort.RefundOutcome result = gatewayRefund.refund(
+                    hotelId, entry.getKey(), entry.getValue(),
+                    groupId != null ? groupId : entry.getKey(), "order_cancelled:" + reason);
+            if (result == null || !result.succeeded()) {
+                jdbc.update("""
+                        UPDATE customer_payment_group
+                           SET refund_status = 'FAILED', updated_at = clock_timestamp()
+                         WHERE hotel_id = ? AND provider_payment_id = ?
+                        """, hotelId, entry.getKey());
+                throw conflict("Gateway refund failed for payment " + entry.getKey()
+                        + (result != null && result.failureMessage() != null ? ": " + result.failureMessage() : ""));
+            }
+            jdbc.update("""
+                    UPDATE customer_payment_group
+                       SET refund_status = 'REFUNDED',
+                           provider_refund_id = ?,
+                           refunded_at = ?,
+                           updated_at = clock_timestamp()
+                     WHERE hotel_id = ? AND provider_payment_id = ?
+                    """, result.refundId(), Timestamp.from(refundedAt), hotelId, entry.getKey());
+        }
+    }
+
+    private void assertNoActiveOnlineCustomerPayment(String hotelId, String orderId, String chairId) {
+        List<Integer> liveMatches = List.of();
+        if (chairId != null && !chairId.isBlank()) {
+            liveMatches = jdbc.query("""
+                    SELECT 1 FROM customer_payment_group
+                     WHERE hotel_id = ? AND chair_id = ?
+                       AND status = 'PENDING'
+                       AND payment_method IN ('UPI', 'CARD')
+                       AND expires_at > NOW()
+                     LIMIT 1
+                    """, (rs, rowNum) -> rs.getInt(1), hotelId, chairId);
+        } else if (orderId != null && !orderId.isBlank()) {
+            liveMatches = jdbc.query("""
+                    SELECT 1
+                      FROM customer_payment_group g
+                      JOIN customer_payment_group_order go
+                        ON go.hotel_id = g.hotel_id AND go.payment_group_id = g.id
+                     WHERE g.hotel_id = ? AND go.order_id = ?
+                       AND g.status = 'PENDING'
+                       AND g.payment_method IN ('UPI', 'CARD')
+                       AND g.expires_at > NOW()
+                     LIMIT 1
+                    """, (rs, rowNum) -> rs.getInt(1), hotelId, orderId);
+        }
+        if (liveMatches != null && !liveMatches.isEmpty()) {
+            throw conflict("Guest has an active online split payment in progress; wait or cancel it before collecting cash or card");
+        }
+    }
+
+    private void releaseSplitSharesOnOrderCancel(String hotelId, String orderId, String chairId) {
+        jdbc.update("""
+                UPDATE chair_split_unit_claim
+                   SET status = 'RELEASED'
+                 WHERE hotel_id = ? AND order_id = ? AND status = 'CLAIMED'
+                """, hotelId, orderId);
+        jdbc.update("""
+                UPDATE chair_split_unit_claim
+                   SET status = 'CANCELLED'
+                 WHERE hotel_id = ? AND order_id = ? AND status = 'PAID'
+                """, hotelId, orderId);
+        jdbc.update("""
+                UPDATE customer_payment_group g
+                   SET status = 'CANCELLED', updated_at = clock_timestamp()
+                 WHERE g.hotel_id = ?
+                   AND g.status IN ('PENDING', 'PAYMENT_FAILED', 'AWAITING_CASH')
+                   AND (
+                       EXISTS (
+                           SELECT 1 FROM customer_payment_group_order go
+                            WHERE go.hotel_id = g.hotel_id AND go.payment_group_id = g.id AND go.order_id = ?
+                       )
+                       OR (? IS NOT NULL AND g.chair_id = ? AND g.split_session_id IS NOT NULL)
+                   )
+                """, hotelId, orderId, chairId, chairId);
+        jdbc.update("""
+                UPDATE pos_order
+                   SET active_customer_payment_id = NULL,
+                       active_customer_payment_expires_at = NULL
+                 WHERE hotel_id = ? AND id = ? AND active_customer_payment_id IS NOT NULL
+                """, hotelId, orderId);
+        if (chairId != null && !chairId.isBlank()) {
+            Integer activeChairOrders = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM pos_order
+                     WHERE hotel_id = ? AND chair_id = ?
+                       AND status <> 'CANCELLED' AND vacated_at IS NULL
+                    """, Integer.class, hotelId, chairId);
+            if (activeChairOrders != null && activeChairOrders == 0) {
+                jdbc.update("""
+                        UPDATE chair_split_session
+                           SET status = 'CANCELLED',
+                               split_join_token_hash = NULL,
+                               updated_at = NOW()
+                         WHERE hotel_id = ? AND chair_id = ? AND status IN ('OPEN', 'PARTIALLY_PAID')
+                        """, hotelId, chairId);
+            }
+        }
+    }
+
+    private void cancelSplitClaimsForOrderItem(String hotelId, String orderId, String itemId, String chairId) {
+        List<String> impactedPendingGroups = jdbc.queryForList("""
+                SELECT DISTINCT uc.payment_group_id
+                  FROM chair_split_unit_claim uc
+                  JOIN customer_payment_group g
+                    ON g.hotel_id = uc.hotel_id AND g.id = uc.payment_group_id
+                 WHERE uc.hotel_id = ? AND uc.order_id = ? AND uc.order_item_id = ?
+                   AND uc.status = 'CLAIMED'
+                   AND g.status IN ('PENDING', 'PAYMENT_FAILED', 'AWAITING_CASH')
+                """, String.class, hotelId, orderId, itemId);
+        jdbc.update("""
+                UPDATE chair_split_unit_claim
+                   SET status = CASE WHEN status = 'CLAIMED' THEN 'RELEASED' ELSE 'CANCELLED' END
+                 WHERE hotel_id = ? AND order_id = ? AND order_item_id = ?
+                   AND status IN ('CLAIMED', 'PAID')
+                """, hotelId, orderId, itemId);
+        for (String groupId : impactedPendingGroups) {
+            cancelPendingSplitGroup(hotelId, groupId);
+        }
+        if (chairId != null && !chairId.isBlank()) {
+            jdbc.update("""
+                    UPDATE customer_payment_group g
+                       SET status = 'CANCELLED', updated_at = clock_timestamp()
+                     WHERE g.hotel_id = ? AND g.chair_id = ?
+                       AND g.split_session_id IS NOT NULL
+                       AND g.status IN ('PENDING', 'PAYMENT_FAILED', 'AWAITING_CASH')
+                       AND g.amount_paise > COALESCE((
+                           SELECT SUM(GREATEST(0, ROUND((o.grand_total - COALESCE((
+                               SELECT SUM(p.amount) FROM payment p
+                                WHERE p.hotel_id = o.hotel_id AND p.order_id = o.id AND p.refund_status = 'NONE'
+                           ), 0) - COALESCE(o.write_off_amount, 0)) * 100)))
+                             FROM pos_order o
+                            WHERE o.hotel_id = g.hotel_id AND o.chair_id = g.chair_id
+                              AND o.status <> 'CANCELLED' AND o.vacated_at IS NULL
+                       ), 0)
+                    """, hotelId, chairId);
+        }
+    }
+
+    private void cancelPendingSplitGroup(String hotelId, String groupId) {
+        jdbc.update("""
+                UPDATE customer_payment_group
+                   SET status = 'CANCELLED', updated_at = clock_timestamp()
+                 WHERE hotel_id = ? AND id = ?
+                   AND status IN ('PENDING', 'PAYMENT_FAILED', 'AWAITING_CASH')
+                """, hotelId, groupId);
+        jdbc.update("""
+                UPDATE chair_split_unit_claim
+                   SET status = 'RELEASED'
+                 WHERE hotel_id = ? AND payment_group_id = ? AND status = 'CLAIMED'
+                """, hotelId, groupId);
+        jdbc.update("""
+                UPDATE pos_order
+                   SET active_customer_payment_id = NULL,
+                       active_customer_payment_expires_at = NULL
+                 WHERE hotel_id = ? AND active_customer_payment_id = ?
+                """, hotelId, groupId);
+    }
+
+    private void reconcilePartialSplitAfterItemCancel(String hotelId, String userId, Order order,
+            BigDecimal paidTotal, String reason) {
+        if (paidTotal == null || paidTotal.signum() <= 0) return;
+        BigDecimal writeOff = order.getWriteOffAmount() != null ? order.getWriteOffAmount() : BigDecimal.ZERO.setScale(2);
+        BigDecimal settledTotal = paidTotal.add(writeOff);
+        if (settledTotal.compareTo(order.getGrandTotal()) >= 0) {
+            order.setPaymentStatus(PaymentStatus.PAID);
+            if ("SERVED".equalsIgnoreCase(order.getKitchenStatus())) {
+                order.complete();
+            }
+            orders.save(order);
+            saveReceipt(hotelId, order, userId);
+            closeOpenBillSettlementCallsIfSettled(hotelId, order, userId);
+            settleSplitSessionIfChairFullyPaid(hotelId, order.getChairId());
+            if (paidTotal.compareTo(order.getGrandTotal()) > 0 && order.getChairId() != null) {
+                long overpaidPaise = paidTotal.subtract(order.getGrandTotal()).movePointRight(2).longValueExact();
+                refundOrCreditSplitOverpayment(hotelId, userId, order, overpaidPaise, reason);
+            }
+        }
+    }
+
+    /**
+     * Automatically refunds online gateway overpayment after item cancellation when a captured
+     * gateway payment exists, and credits any remaining non-gateway balance (e.g. cash) on the
+     * split session (Scenario 1.8).
+     */
+    private void refundOrCreditSplitOverpayment(String hotelId, String userId, Order order,
+            long overpaidPaise, String reason) {
+        if (overpaidPaise <= 0 || order.getChairId() == null) return;
+        long remainingToRefund = overpaidPaise;
+        if (gatewayRefund != null) {
+            List<Payment> captured = payments.findAllByHotelIdAndOrderIdOrderByCreatedAtAscIdAsc(
+                            hotelId, order.getId()).stream()
+                    .filter(p -> p.getRefundStatus() == RefundStatus.NONE)
+                    .toList();
+            Instant now = Instant.now();
+            for (Payment payment : captured) {
+                if (remainingToRefund <= 0) break;
+                if (payment.getMethod() == PaymentMethod.CASH || payment.getReferenceNo() == null) continue;
+                String ref = payment.getReferenceNo().trim();
+                if (!ref.startsWith("pay_") && !ref.startsWith("dev_pay_") && !ref.startsWith("devpay_")) continue;
+                long paymentPaise = payment.getAmount().movePointRight(2).longValueExact();
+                long refundPaise = Math.min(remainingToRefund, paymentPaise);
+                if (refundPaise <= 0) continue;
+                GatewayRefundPort.RefundOutcome outcome = gatewayRefund.refund(
+                        hotelId, ref, refundPaise, order.getId(),
+                        "item_cancelled_overpay:" + (reason == null ? "" : reason));
+                if (outcome != null && outcome.succeeded()) {
+                    remainingToRefund -= refundPaise;
+                    if (refundPaise == paymentPaise) {
+                        payment.markRefunded(now);
+                        payments.save(payment);
+                    }
+                    audit.record(hotelId, userId, "SPLIT_AUTO_REFUND", "Payment", payment.getId().toString(),
+                            payment.getAmount().toPlainString(), "refundPaise=" + refundPaise + " ref=" + outcome.refundId());
+                }
+            }
+        }
+        if (remainingToRefund > 0) {
+            addSplitOverpaidCredit(hotelId, userId, order.getId(), order.getChairId(), remainingToRefund);
+        }
+    }
+
+    private void addSplitOverpaidCredit(String hotelId, String userId, String orderId, String chairId,
+            long overpaidPaise) {
+        if (overpaidPaise <= 0 || chairId == null) return;
+        jdbc.update("""
+                UPDATE chair_split_session
+                   SET overpaid_credit_paise = overpaid_credit_paise + ?,
+                       updated_at = NOW()
+                 WHERE hotel_id = ? AND chair_id = ? AND status IN ('OPEN', 'PARTIALLY_PAID', 'SETTLED')
+                """, overpaidPaise, hotelId, chairId);
+        audit.record(hotelId, userId, "SPLIT_OVERPAID_CREDIT", "Order", orderId, null,
+                "overpaidPaise=" + overpaidPaise);
+    }
+
+    private void settleSplitSessionIfChairFullyPaid(String hotelId, String chairId) {
+        if (chairId == null || chairId.isBlank()) return;
+        Integer unpaidOrders = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM pos_order
+                 WHERE hotel_id = ? AND chair_id = ?
+                   AND status <> 'CANCELLED' AND vacated_at IS NULL
+                   AND payment_status <> 'PAID'
+                """, Integer.class, hotelId, chairId);
+        if (unpaidOrders != null && unpaidOrders == 0) {
+            jdbc.update("""
+                    UPDATE chair_split_unit_claim uc
+                       SET status = 'RELEASED'
+                     WHERE uc.hotel_id = ? AND uc.status = 'CLAIMED'
+                       AND EXISTS (
+                           SELECT 1 FROM chair_split_session s
+                            WHERE s.hotel_id = uc.hotel_id AND s.id = uc.split_session_id AND s.chair_id = ?
+                       )
+                    """, hotelId, chairId);
+            jdbc.update("""
+                    UPDATE chair_split_session
+                       SET status = 'SETTLED', updated_at = NOW()
+                     WHERE hotel_id = ? AND chair_id = ? AND status IN ('OPEN', 'PARTIALLY_PAID')
+                    """, hotelId, chairId);
+        }
+    }
+
+    public record ChairRemainingSettlementView(String chairCode, int settledOrders, BigDecimal settledAmount,
+            boolean writeOff, String method) { }
     private record PaymentSummary(String paymentMethod, List<String> paymentMethods, boolean openCashDrawer) { }
 }

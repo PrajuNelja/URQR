@@ -13,6 +13,7 @@ import {
   Lock,
   RefreshCw,
   ShieldCheck,
+  Users,
   XCircle,
 } from "lucide-react";
 import {
@@ -30,6 +31,7 @@ import {
   UpiQrIcon,
 } from "../components/icons/UrqrCustomerIcons";
 import { BillTaxBreakdownCard } from "../components/BillTaxBreakdownCard";
+import { ChairSplitBillPanel } from "../components/ChairSplitBillPanel";
 import {
   ErrorRecoveryState,
   OrderTrackingSkeleton,
@@ -43,6 +45,7 @@ import { StitchCheckoutShell } from "../components/StitchCheckoutShell";
 import {
   createIdempotencyKey,
   createPublicPaymentIntent,
+  createChairSplitShare,
   createGroupedPublicPaymentIntent,
   type GroupPaymentIntentResponse,
   fetchPublicOrder,
@@ -73,9 +76,10 @@ import {
 export interface PaymentPageProps {
   orderId: string;
   searchToken?: string;
+  initialSplit?: boolean;
 }
 
-export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
+export function PaymentPage({ orderId, searchToken, initialSplit = false }: PaymentPageProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const storedToken = useSessionStore((state) =>
@@ -84,6 +88,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const hotelCode = useSessionStore((state) => state.hotelCode);
   const tableCode = useSessionStore((state) => state.tableCode);
   const qrToken = useSessionStore((state) => state.qrToken);
+  const getChairSessionToken = useSessionStore((state) => state.getChairSessionToken);
   const storedCategory = useSessionStore(
     (state) => state.selectedPaymentCategory,
   );
@@ -178,6 +183,8 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   } | null>(null);
   const [alertDialogOpen, setAlertDialogOpen] = useState(false);
   const [waiterFallbackPending, setWaiterFallbackPending] = useState(false);
+  const [billSplitView, setBillSplitView] = useState<"FULL" | "SPLIT">(initialSplit ? "SPLIT" : "FULL");
+  const autoSplitSwitchRef = useRef(initialSplit);
   const cardValidationNudge =
     cardValidationNudgeState?.orderId === orderId
       ? cardValidationNudgeState.message
@@ -275,6 +282,14 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     ...otherUnpaidOrders,
   ];
   const selectedPaymentOrders = paymentCandidates;
+
+  useEffect(() => {
+    if (order?.paymentStatus === "PARTIAL" && !autoSplitSwitchRef.current) {
+      autoSplitSwitchRef.current = true;
+      setBillSplitView("SPLIT");
+    }
+  }, [order?.paymentStatus]);
+
   const selectedCurrentOrderCancelled =
     selectedPaymentOrders.length === 1 &&
     selectedPaymentOrders[0].order.orderId === orderId &&
@@ -296,9 +311,24 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const hasMixedServedWithUnserved =
     selectedPaymentOrders.some((entry) => isOrderFullyServed(entry.order)) &&
     selectedPaymentOrders.some((entry) => !isOrderFullyServed(entry.order));
-  const selectedTotalPaise = selectedPaymentOrders.reduce(
+  const selectedFullBillTotalPaise = selectedPaymentOrders.reduce(
     (total, entry) => total + entry.order.totalPaise,
     0,
+  );
+  const selectedPaidPaise = Math.min(
+    selectedFullBillTotalPaise,
+    selectedPaymentOrders.reduce(
+      (total, entry) =>
+        total +
+        (isOrderSettledPaid(entry.order)
+          ? entry.order.totalPaise
+          : Math.max(0, entry.order.paidPaise ?? 0)),
+      0,
+    ),
+  );
+  const selectedTotalPaise = Math.max(
+    0,
+    selectedFullBillTotalPaise - selectedPaidPaise,
   );
   const waiterLiveMode =
     !isCurrentOrderPaid && order?.waiterPaymentMode
@@ -531,6 +561,97 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     },
   });
 
+  const payRemainingShareMutation = useMutation({
+    mutationFn: async (selectedMethod: PublicPaymentIntentMethod) => {
+      const existingKey = idempotencyKeysRef.current[selectedMethod];
+      const idemKey = existingKey ?? createIdempotencyKey();
+      idempotencyKeysRef.current[selectedMethod] = idemKey;
+      const targetChairCode = (order?.chairCode || tableCode || "").trim();
+      return createChairSplitShare({
+        chairCode: targetChairCode,
+        qrToken,
+        chairSessionToken: targetChairCode ? getChairSessionToken(targetChairCode) : null,
+        orderId,
+        trackingToken,
+        idempotencyKey: idemKey,
+        payload: {
+          splitMode: "CUSTOM",
+          method: selectedMethod,
+          payAllRemaining: true,
+        },
+      });
+    },
+    onSuccess: (share) => {
+      const normalizedStatus = share.status.toUpperCase();
+      const targetChairCode = (order?.chairCode || tableCode || "").trim();
+      const effectiveMethod: PublicPaymentIntentMethod =
+        share.method === "CARD" ? "CARD" : "UPI";
+      if (
+        normalizedStatus === "FAILED" ||
+        normalizedStatus === "EXPIRED" ||
+        normalizedStatus === "CANCELLED"
+      ) {
+        delete idempotencyKeysRef.current[effectiveMethod];
+      }
+      setPaymentSelection(effectiveMethod, "SELF_PAY");
+      if (normalizedStatus === "CAPTURED" || normalizedStatus === "PAID") {
+        recordSettledBillBatch([
+          orderId,
+          ...getPendingBillOrderIds(orderId),
+          ...selectedPaymentOrders.map((entry) => entry.order.orderId),
+        ]);
+        void navigate({
+          to: "/order/$orderId/confirmed",
+          params: { orderId },
+          ...(trackingToken ? { search: { token: trackingToken } } : {}),
+        });
+        return;
+      }
+      const cardPreview =
+        effectiveMethod === "CARD" ? buildDummyCardPreview() : undefined;
+      saveSelfPayDraft({
+        orderId,
+        intentId: share.intentId,
+        method: effectiveMethod,
+        amountPaise: share.amountPaise,
+        currency: share.currency,
+        isGrouped: selectedPaymentOrders.length > 1,
+        orderIds: share.orderIds,
+        orderNumbersText: selectedOrderNumbersText,
+        hotelName: order?.hotelName || "Grand Horizon",
+        displayTable,
+        upiUri: share.upiUrl ?? share.paymentUrl ?? null,
+        paymentUrl: share.paymentUrl ?? null,
+        cardPreview,
+        createdAtIso: new Date().toISOString(),
+        isSplitShare: true,
+        splitMode: share.splitMode,
+        shareIndex: share.shareIndex,
+        totalShares: share.totalShares,
+        chairCode: targetChairCode || undefined,
+        qrToken: qrToken ?? undefined,
+      });
+      void navigate({
+        to:
+          effectiveMethod === "CARD"
+            ? "/order/$orderId/payment/card"
+            : "/order/$orderId/payment/upi",
+        params: { orderId },
+        search: {
+          ...(trackingToken ? { token: trackingToken } : {}),
+          intentId: share.intentId,
+        },
+      });
+    },
+    onError: (err, selectedMethod) => {
+      delete idempotencyKeysRef.current[selectedMethod];
+      const details = classifyApiFailure(err, selectedMethod, selectedTotalPaise);
+      savePaymentFailure(orderId, details);
+      setApiFailureAlert({ orderId, details });
+      setAlertDialogOpen(true);
+    },
+  });
+
   const waiterSettlementMutation = useMutation({
     mutationFn: async () =>
       requestWaiterCashFallback({
@@ -684,11 +805,14 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
   const isPaymentBusy =
     intentMutation.isPending ||
     groupedIntentMutation.isPending ||
+    payRemainingShareMutation.isPending ||
     waiterSettlementMutation.isPending;
 
   const ctaLabel = waiterSettlementMutation.isPending
     ? "Notifying Waiter..."
-    : intentMutation.isPending || groupedIntentMutation.isPending
+    : intentMutation.isPending ||
+        groupedIntentMutation.isPending ||
+        payRemainingShareMutation.isPending
       ? "Starting Self Pay..."
       : category === "WAITER_PAY"
         ? isWaiterRequested
@@ -697,8 +821,12 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
         : isIntentOpenForMethod
           ? "Check Payment Status"
           : method === "UPI"
-            ? "Pay via UPI"
-            : "Pay via Card";
+            ? selectedPaidPaise > 0
+              ? `Pay Remaining ${formatINR(selectedTotalPaise)} via UPI`
+              : "Pay via UPI"
+            : selectedPaidPaise > 0
+              ? `Pay Remaining ${formatINR(selectedTotalPaise)} via Card`
+              : "Pay via Card";
 
   const CtaIcon =
     category === "WAITER_PAY"
@@ -857,6 +985,11 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     }
     setCardValidationNudge(null);
 
+    if (selectedPaidPaise > 0) {
+      payRemainingShareMutation.mutate(selfPayMethod);
+      return;
+    }
+
     if (selectedPaymentOrders.length > 1) {
       groupedIntentMutation.mutate(selfPayMethod);
       return;
@@ -905,7 +1038,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
         </span>
       }
       footer={
-        order ? (
+        order && billSplitView !== "SPLIT" ? (
           <button
             type="button"
             data-testid="confirm-payment-btn"
@@ -1087,11 +1220,83 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
               </span>
             </section>
           ) : null}
+          {selectedPaidPaise > 0 ? (
+            <section
+              data-testid="partial-paid-summary-strip"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-[11px] font-semibold text-[#166534]"
+            >
+              <span>
+                Chair Bill {formatINR(selectedFullBillTotalPaise)} · Paid So Far{" "}
+                {formatINR(selectedPaidPaise)}
+              </span>
+              <span className="font-[var(--urqr-font-mono)] font-extrabold tabular-nums">
+                Balance Due {formatINR(selectedTotalPaise)}
+              </span>
+            </section>
+          ) : null}
 
-          <section
-            aria-label="Payment methods"
-            className="flex flex-col gap-3 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4"
-          >
+          {(order?.chairCode || (hotelCode === CHAIR_ROUTE_SENTINEL && tableCode)) &&
+          !selectedCurrentOrderCancelled &&
+          !isOrderSettledPaid(order) ? (
+            <div
+              data-testid="payment-bill-mode-toggle"
+              className="grid grid-cols-2 gap-1.5 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] p-1"
+            >
+              <button
+                type="button"
+                data-testid="payment-mode-full-btn"
+                onClick={() => setBillSplitView("FULL")}
+                className={`min-h-[38px] cursor-pointer rounded-[9px] px-3 text-xs font-bold transition ${
+                  billSplitView === "FULL"
+                    ? "bg-[var(--urqr-surface)] text-[var(--urqr-text)] shadow-2xs"
+                    : "text-[var(--urqr-text-muted)] hover:text-[var(--urqr-text)]"
+                }`}
+              >
+                Full Bill
+              </button>
+              <button
+                type="button"
+                data-testid="payment-mode-split-btn"
+                onClick={() => setBillSplitView("SPLIT")}
+                className={`inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-[9px] px-3 text-xs font-bold transition ${
+                  billSplitView === "SPLIT"
+                    ? "bg-[var(--urqr-primary)] text-white shadow-2xs"
+                    : "text-[var(--urqr-text-muted)] hover:text-[var(--urqr-text)]"
+                }`}
+              >
+                <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Split Bill</span>
+              </button>
+            </div>
+          ) : null}
+
+          {billSplitView === "SPLIT" &&
+          Boolean(order.chairCode || (hotelCode === CHAIR_ROUTE_SENTINEL && tableCode)) &&
+          !selectedCurrentOrderCancelled ? (
+            <ChairSplitBillPanel
+              chairCode={order.chairCode || tableCode || ""}
+              qrToken={qrToken}
+              chairSessionToken={getChairSessionToken(order.chairCode || tableCode || "")}
+              orderId={orderId}
+              trackingToken={trackingToken}
+              hotelName={order.hotelName || undefined}
+              displayTable={displayTable}
+              selfCheckoutEnabled={order.selfCheckoutEnabled !== false}
+              payAtCounterEnabled={order.payAtCounterEnabled !== false}
+              onRequestFullBill={() => setBillSplitView("FULL")}
+              onSettledChairComplete={() => {
+                void navigate({
+                  to: "/order/$orderId/confirmed",
+                  params: { orderId },
+                  ...(trackingToken ? { search: { token: trackingToken } } : {}),
+                });
+              }}
+            />
+          ) : (
+            <section
+              aria-label="Payment methods"
+              className="flex flex-col gap-3 rounded-[12px] border border-[var(--urqr-border)] bg-[var(--urqr-surface)] p-4"
+            >
             <h2 className="font-[var(--urqr-font-display)] text-[16px] font-semibold leading-[24px] text-[var(--urqr-text)]">
               Choose Payment Method
             </h2>
@@ -1713,6 +1918,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
               </div>
             ) : null}
           </section>
+          )}
         </>
       ) : null}
       <PaymentAlertDialog

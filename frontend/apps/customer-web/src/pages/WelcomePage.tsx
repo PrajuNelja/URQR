@@ -4,7 +4,11 @@ import { Navigate, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight } from "lucide-react";
 import { ChairOccupiedDialog } from "../components/ChairOccupiedDialog";
 import { StoreEmblemIcon } from "../components/icons/UrqrCustomerIcons";
-import { fetchPublicMenu, isCustomerApiError } from "../lib/customerApi";
+import {
+  fetchChairSplitAccess,
+  fetchPublicMenu,
+  isCustomerApiError,
+} from "../lib/customerApi";
 import { customerQueryKeys } from "../lib/queryClient";
 import { useCartStore } from "../stores/cartStore";
 import {
@@ -62,6 +66,18 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
     (isError && isCustomerApiError(error) && error.code === "CONFLICT") ||
     Boolean(!isExpiredOrInvalidQr && menu?.vacatePending);
 
+  const { data: splitAccess } = useQuery({
+    queryKey: customerQueryKeys.splitAccess(tableCode, qrToken),
+    queryFn: ({ signal }) => fetchChairSplitAccess(tableCode, qrToken, signal),
+    enabled: Boolean(
+      isChairOccupiedError &&
+        hotelCode === CHAIR_ROUTE_SENTINEL &&
+        tableCode.trim().length > 0,
+    ),
+    retry: false,
+    staleTime: 10_000,
+  });
+
   useEffect(() => {
     if (isExpiredOrInvalidQr) {
       clearCart();
@@ -81,6 +97,21 @@ export function WelcomePage({ hotelCode, tableCode }: WelcomePageProps) {
           error instanceof Error
             ? error.message
             : "Chair is occupied, please move to another chair."
+        }
+        splitAccess={splitAccess}
+        onJoinSplitPay={
+          splitAccess?.splitAvailable && splitAccess.splitJoinToken
+            ? () => {
+                void navigate({
+                  to: "/c/$chairCode/split",
+                  params: { chairCode: tableCode },
+                  search: {
+                    ...(qrToken ? { t: qrToken } : {}),
+                    st: splitAccess.splitJoinToken!,
+                  },
+                });
+              }
+            : undefined
         }
       />
     );

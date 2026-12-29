@@ -236,3 +236,108 @@ export const CreatePaymentIntentRequestSchema = z
 export type CreatePaymentIntentRequest = z.infer<
   typeof CreatePaymentIntentRequestSchema
 >;
+
+export const ChairSplitModeSchema = z.enum(["FULL", "EQUAL", "ITEM_UNIT", "CUSTOM"]);
+export type ChairSplitMode = z.infer<typeof ChairSplitModeSchema>;
+
+export const ChairSplitAccessSchema = z.object({
+  chairCode: z.string().min(1),
+  splitAvailable: z.boolean(),
+  splitJoinToken: z.string().nullable().optional(),
+  remainingDuePaise: z.number().int().nonnegative(),
+  grandTotalPaise: z.number().int().nonnegative(),
+});
+export type ChairSplitAccessResponse = z.infer<typeof ChairSplitAccessSchema>;
+
+export const ChairSplitRoundOrderSchema = z.object({
+  orderId: z.string().min(1),
+  orderNumber: z.string().min(1),
+  kitchenStatus: z.string().min(1),
+  paymentStatus: z.string().min(1),
+  grandTotalPaise: z.number().int().nonnegative(),
+  paidPaise: z.number().int().nonnegative(),
+  writeOffPaise: z.number().int().nonnegative(),
+});
+export type ChairSplitRoundOrder = z.infer<typeof ChairSplitRoundOrderSchema>;
+
+export const ChairSplitUnitItemSchema = z.object({
+  orderId: z.string().min(1),
+  orderNumber: z.string().min(1),
+  orderItemId: z.string().min(1),
+  menuItemId: z.string().min(1),
+  name: z.string().min(1),
+  unitIndex: z.number().int().positive(),
+  totalQuantity: z.number().int().positive(),
+  addons: z.array(z.string()).default([]),
+  unitTotalPaise: z.number().int().nonnegative(),
+  unitPreTaxPaise: z.number().int().nonnegative(),
+  unitDiscountPaise: z.number().int().nonnegative(),
+  unitCgstPaise: z.number().int().nonnegative(),
+  unitSgstPaise: z.number().int().nonnegative(),
+  unitVatPaise: z.number().int().nonnegative(),
+  claimStatus: z.enum(["AVAILABLE", "CLAIMED", "PAID"]),
+  claimedByIntentId: z.string().nullable().optional(),
+  claimExpiresAt: z.string().nullable().optional(),
+});
+export type ChairSplitUnitItem = z.infer<typeof ChairSplitUnitItemSchema>;
+
+export const ChairSplitShareSummarySchema = z.object({
+  intentId: z.string().min(1),
+  shareIndex: z.number().int().positive(),
+  totalShares: z.number().int().positive(),
+  splitMode: ChairSplitModeSchema,
+  method: z.string().min(1),
+  amountPaise: z.number().int().nonnegative(),
+  loyaltyAppliedPaise: z.number().int().nonnegative(),
+  status: z.string().min(1),
+  refundStatus: z.string().nullable().optional(),
+  expiresAt: z.string().nullable().optional(),
+  paymentUrl: z.string().nullable().optional(),
+  upiUrl: z.string().nullable().optional(),
+});
+export type ChairSplitShareSummary = z.infer<typeof ChairSplitShareSummarySchema>;
+
+export const ChairSplitBillStateSchema = z.object({
+  splitSessionId: z.string().nullable().optional(),
+  chairCode: z.string().min(1),
+  splitEnabled: z.boolean(),
+  payOnly: z.boolean(),
+  splitMode: ChairSplitModeSchema,
+  modeLocked: z.boolean(),
+  totalShares: z.number().int().positive(),
+  paidSharesCount: z.number().int().nonnegative(),
+  grandTotalPaise: z.number().int().nonnegative(),
+  paidPaise: z.number().int().nonnegative(),
+  writeOffPaise: z.number().int().nonnegative(),
+  remainingDuePaise: z.number().int().nonnegative(),
+  availableToReservePaise: z.number().int().nonnegative(),
+  pendingOnlinePaise: z.number().int().nonnegative(),
+  pendingCashPaise: z.number().int().nonnegative(),
+  suggestedEqualSharePaise: z.number().int().nonnegative(),
+  overpaidCreditPaise: z.number().int().nonnegative(),
+  heldItemCount: z.number().int().nonnegative(),
+  splitJoinToken: z.string().nullable().optional(),
+  orders: z.array(ChairSplitRoundOrderSchema),
+  units: z.array(ChairSplitUnitItemSchema),
+  shares: z.array(ChairSplitShareSummarySchema),
+});
+export type ChairSplitBillStateResponse = z.infer<typeof ChairSplitBillStateSchema>;
+
+export const ChairSplitSharePaymentSchema = z.object({
+  intentId: z.string().min(1),
+  splitSessionId: z.string().min(1),
+  orderIds: z.array(z.string().min(1)),
+  splitMode: ChairSplitModeSchema,
+  shareIndex: z.number().int().positive(),
+  totalShares: z.number().int().positive(),
+  amountPaise: z.number().int().nonnegative(),
+  loyaltyAppliedPaise: z.number().int().nonnegative(),
+  currency: z.string().min(1),
+  method: z.string().min(1),
+  status: z.string().min(1),
+  paymentUrl: z.string().nullable().optional(),
+  upiUrl: z.string().nullable().optional(),
+  providerTransactionId: z.string().nullable().optional(),
+  expiresAt: z.string().min(1),
+});
+export type ChairSplitSharePaymentResponse = z.infer<typeof ChairSplitSharePaymentSchema>;

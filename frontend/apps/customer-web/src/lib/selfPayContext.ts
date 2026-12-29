@@ -46,6 +46,17 @@ export interface SelfPayDraft {
   paymentUrl: string | null;
   cardPreview?: DummyCardPreview;
   createdAtIso: string;
+  isSplitShare?: boolean;
+  splitMode?: "FULL" | "EQUAL" | "ITEM_UNIT" | "CUSTOM";
+  shareIndex?: number;
+  totalShares?: number;
+  chairCode?: string;
+  qrToken?: string;
+  splitJoinToken?: string;
+  expiresAtIso?: string;
+  splitUnits?: Array<{ orderItemId: string; unitIndex: number }>;
+  loyaltyAppliedPaise?: number;
+  payAllRemaining?: boolean;
 }
 
 const draftsByOrderId = new Map<string, SelfPayDraft>();

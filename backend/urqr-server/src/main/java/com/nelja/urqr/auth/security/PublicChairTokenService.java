@@ -49,6 +49,27 @@ public class PublicChairTokenService {
         return found.stream().findFirst().orElseThrow(PublicChairTokenService::chairNotFound);
     }
 
+    /** Resolves an active chair by code without QR secret (used after splitJoinToken validation). */
+    @Transactional(readOnly = true)
+    public ResolvedChair resolveActiveChairByCode(String chairCode) {
+        String code = chairCode == null ? "" : chairCode.trim().toUpperCase(Locale.ROOT);
+        if (!code.matches("[A-Z]{4}[1-9][0-9]{0,4}")) {
+            throw chairNotFound();
+        }
+        String hotelPrefix = code.substring(0, 3);
+        Hotel hotel = hotels.findByChairCodeAndStatus(hotelPrefix, "ACTIVE").orElseThrow(
+                PublicChairTokenService::chairNotFound);
+        rls.bindHotel(hotel.getId());
+        List<ResolvedChair> found = jdbc.query("""
+                SELECT c.id AS chair_id, c.chair_code
+                  FROM dining_chair c
+                 WHERE c.hotel_id = ? AND c.chair_code = ?
+                   AND c.active = TRUE
+                """, (rs, rowNum) -> new ResolvedChair(hotel.getId(), rs.getString("chair_id"),
+                rs.getString("chair_code")), hotel.getId(), code);
+        return found.stream().findFirst().orElseThrow(PublicChairTokenService::chairNotFound);
+    }
+
     private static ResponseStatusException chairNotFound() {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "Chair QR code is invalid or inactive");
     }

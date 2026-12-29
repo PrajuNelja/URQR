@@ -1145,6 +1145,36 @@ describe("DashboardOrdersTable & DashboardOrderDrawer", () => {
       expect(writtenHtml).toContain("Masala Chai");
       expect(writtenHtml).toContain("Dine In · Chair GRHA1");
       expect(writtenHtml).not.toContain("Chair / Table");
+
+      // Unpaid/partial order must disable drawerPrintBtn until full payment completes
+      cleanup();
+      const partialOrder: OrderView = {
+        ...sampleOrders[0],
+        id: "ord-partial-gate-1",
+        orderNumber: "ORD-PARTIAL-1",
+        chairCode: "GRHA4",
+        status: "OPEN",
+        kitchenStatus: "SERVED",
+        paymentStatus: "PARTIAL",
+        grandTotal: 906,
+        paidAmount: 453,
+        balanceDue: 453,
+      };
+      vi.spyOn(ordersApi, "getOrderById").mockResolvedValue(partialOrder);
+      render(
+        <DashboardOrderDrawer
+          orderId="ord-partial-gate-1"
+          chairCode="GRHA4"
+          sessionOrders={[partialOrder]}
+          isOpen={true}
+          onClose={vi.fn()}
+        />,
+        { wrapper: createWrapper(client) },
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId("drawer-partial-payment-summary")).toHaveTextContent("₹453.00");
+      });
+      expect(screen.getByRole("button", { name: "Print Receipt" })).toBeDisabled();
     } finally {
       getSpy.mockRestore();
       openSpy.mockRestore();

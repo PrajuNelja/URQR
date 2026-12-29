@@ -173,12 +173,12 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                                 ELSE 'UNPAID'
                               END AS payment_status,
                               SUM(ord.grand_total) AS grand_total,
-                              SUM(GREATEST(ord.grand_total - ord.paid_amount, 0)) AS balance_due,
+                              SUM(GREATEST(ord.grand_total - ord.paid_amount - COALESCE(ord.write_off_amount, 0), 0)) AS balance_due,
                               SUM(ord.active_item_count)::INTEGER AS item_count,
                               MAX(ord.updated_at) AS updated_at
                          FROM (
                               SELECT o.id, o.order_number, o.order_source, o.kitchen_status, o.payment_status,
-                                     o.grand_total, o.created_at, o.updated_at,
+                                     o.grand_total, o.write_off_amount, o.created_at, o.updated_at,
                                      COALESCE((
                                          SELECT SUM(p.amount) FROM payment p
                                           WHERE p.hotel_id = o.hotel_id AND p.order_id = o.id
@@ -384,11 +384,37 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         if (unpaidCount != null && unpaidCount > 0) {
             throw conflict("Cannot vacate chair until all orders are paid");
         }
+        Integer pendingSplitCount = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM customer_payment_group
+                 WHERE hotel_id = ? AND chair_id = ?
+                   AND status IN ('PENDING', 'AWAITING_CASH')
+                   AND (expires_at IS NULL OR expires_at > NOW())
+                """, Integer.class, hotelId, chair.getId());
+        if (pendingSplitCount != null && pendingSplitCount > 0) {
+            throw conflict("Cannot vacate chair while guest split payment requests are pending");
+        }
         jdbc.update("""
                 UPDATE pos_order
                    SET vacated_at = NOW(), updated_at = NOW()
                  WHERE hotel_id = ? AND chair_id = ?
                    AND vacated_at IS NULL
+                """, hotelId, chair.getId());
+        jdbc.update("""
+                UPDATE chair_split_unit_claim uc
+                   SET status = 'RELEASED'
+                 WHERE uc.hotel_id = ? AND uc.status = 'CLAIMED'
+                   AND EXISTS (
+                       SELECT 1 FROM chair_split_session s
+                        WHERE s.hotel_id = uc.hotel_id AND s.id = uc.split_session_id AND s.chair_id = ?
+                   )
+                """, hotelId, chair.getId());
+        jdbc.update("""
+                UPDATE chair_split_session
+                   SET status = 'SETTLED',
+                       split_join_token_hash = NULL,
+                       updated_at = NOW()
+                 WHERE hotel_id = ? AND chair_id = ?
+                   AND status IN ('OPEN', 'PARTIALLY_PAID')
                 """, hotelId, chair.getId());
         jdbc.update("""
                 UPDATE customer_service_request

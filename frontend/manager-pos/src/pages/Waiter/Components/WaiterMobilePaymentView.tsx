@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   Armchair,
@@ -6,9 +7,14 @@ import {
   Check,
   CreditCard,
   Smartphone,
+  Users,
 } from "lucide-react";
 
 import { Button } from "../../../components/Buttons/Button";
+import {
+  ChairSplitOnlineWarningBanner,
+  StaffChairSplitStatusCard,
+} from "../../../components/Dashboard/StaffChairSplitStatusCard";
 import { formatInr, type OrderView } from "../../Table_Management/Types/Orders";
 import {
   WAITER_THEME,
@@ -84,6 +90,7 @@ export function WaiterMobilePaymentView({
   onBackToOrder,
   onConfirm,
 }: WaiterMobilePaymentViewProps) {
+  const [activeTab, setActiveTab] = useState<"collect" | "split">("collect");
   const resolvedRequestedMode: CustomerBillSettlementMode | null =
     customerRequestedMode ?? null;
   const requestedCallMeta = isCustomerCashRequested
@@ -147,6 +154,43 @@ export function WaiterMobilePaymentView({
 
       {/* Scrollable Middle Payment Methods & Method Panel */}
       <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden w-full max-w-2xl mx-auto px-[16px] py-[16px] space-y-[16px] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        {chairCode && (
+          <div
+            role="tablist"
+            aria-label="Mobile payment and split status"
+            className="grid grid-cols-2 gap-1 rounded-[12px] border border-[#E6DEC8] bg-[#FFFDF9] p-1 dark:border-[#43352A] dark:bg-[#251D17]"
+          >
+            <button
+              type="button"
+              role="tab"
+              data-testid="waiter-mobile-payment-tab-collect"
+              aria-selected={activeTab === "collect"}
+              onClick={() => setActiveTab("collect")}
+              className={`rounded-[9px] px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                activeTab === "collect"
+                  ? "bg-[#8A5634] text-[#FFFDF9] shadow-2xs"
+                  : "text-[#78695B] dark:text-[#BFAEA0]"
+              }`}
+            >
+              Collect Payment
+            </button>
+            <button
+              type="button"
+              role="tab"
+              data-testid="waiter-mobile-payment-tab-split"
+              aria-selected={activeTab === "split"}
+              onClick={() => setActiveTab("split")}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-[9px] px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                activeTab === "split"
+                  ? "bg-[#8A5634] text-[#FFFDF9] shadow-2xs"
+                  : "text-[#78695B] dark:text-[#BFAEA0]"
+              }`}
+            >
+              <Users size={13} aria-hidden="true" />
+              <span>Split Status</span>
+            </button>
+          </div>
+        )}
         {/* Hero Amount Summary Card */}
         <div className="w-full min-w-0 rounded-[12px] bg-[#2B1F17] text-[#FFFDF9] p-[16px] space-y-[10px] shadow-sm">
           <div className="flex items-baseline justify-between gap-3 min-w-0">
@@ -175,13 +219,41 @@ export function WaiterMobilePaymentView({
         {paymentOrders.length > 1 && (
           <div
             data-testid="waiter-mobile-single-chair-bill-banner"
-            className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-[12px] border border-[#DFCBB3] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] px-3.5 py-2.5 text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
+            className="flex flex-col gap-1.5 rounded-[12px] border border-[#DFCBB3] bg-[#FFFDF9] dark:border-[#43352A] dark:bg-[#251D17] px-3.5 py-2.5 text-xs font-bold text-[#2B1F17] dark:text-[#F5EEE0]"
           >
             <span>Single Chair Bill ({paymentOrders.length} orders combined)</span>
-            <span className="min-w-0 font-mono text-[11px] text-[#78695B] dark:text-[#BFAEA0] truncate">
-              {paymentOrders.map((o) => `#${o.orderNumber}`).join(", ")}
+            <div className="flex flex-wrap gap-1.5">
+              {paymentOrders.map((o) => (
+                <span
+                  key={o.id}
+                  className="rounded-md border border-[#E6DEC8] bg-[#FAF3E6] dark:border-[#43352A] dark:bg-[#2E241C] px-2 py-0.5 font-mono text-[11px] font-bold text-[#5C3D26] dark:text-[#E6D8C8] break-all"
+                >
+                  #{o.orderNumber}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === "split" && chairCode ? (
+          <StaffChairSplitStatusCard chairCode={chairCode} variant="mobile" />
+        ) : (
+        <>
+
+        {paymentPaidTotal > 0 && (
+          <div
+            data-testid="waiter-mobile-split-partial-banner"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[#F3D9A4] bg-[#FEF6E7] px-3.5 py-2.5 text-xs font-bold text-[#92400E]"
+          >
+            <span>Split Bill Partially Paid ({formatInr(paymentPaidTotal)} paid)</span>
+            <span className="font-mono font-extrabold tabular-nums">
+              Remaining: {formatInr(paymentTotal)}
             </span>
           </div>
+        )}
+
+        {chairCode && (
+          <ChairSplitOnlineWarningBanner chairCode={chairCode} />
         )}
 
         <WaiterPaymentBreakdownCard
@@ -393,9 +465,12 @@ export function WaiterMobilePaymentView({
             onChange={(next) => onCardDetailsChange?.(next)}
           />
         )}
+        </>
+        )}
       </main>
 
       {/* Pinned Confirm Payment Footer */}
+      {activeTab === "collect" && (
       <footer className="shrink-0 w-full border-t border-[#E6DEC8] dark:border-[#43352A] bg-[#FFFDF9] dark:bg-[#251D17] px-[16px] pt-[12px] pb-[max(0.875rem,env(safe-area-inset-bottom))] shadow-xs">
         <div className="w-full max-w-2xl mx-auto space-y-[10px] min-w-0">
           {paymentError && (
@@ -435,6 +510,7 @@ export function WaiterMobilePaymentView({
           </Button>
         </div>
       </footer>
+      )}
     </section>
   );
 }

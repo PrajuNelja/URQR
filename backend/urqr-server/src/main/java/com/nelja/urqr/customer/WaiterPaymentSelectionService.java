@@ -88,6 +88,9 @@ public class WaiterPaymentSelectionService {
         if (rows.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No matching open orders found");
         }
+        if ("CASH".equals(method)) {
+            assertNoLiveOnlineSplitPayment(hotelId, orderIds);
+        }
 
         if (method == null) {
             clearKeys(hotelId, orderIds);
@@ -283,6 +286,40 @@ public class WaiterPaymentSelectionService {
 
     private static String encode(String raw) {
         return URLEncoder.encode(raw, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    private void assertNoLiveOnlineSplitPayment(String hotelId, List<String> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) return;
+        String placeholders = String.join(",", Collections.nCopies(orderIds.size(), "?"));
+        List<Object> params = new ArrayList<>(1 + orderIds.size() * 2);
+        params.add(hotelId);
+        params.addAll(orderIds);
+        params.addAll(orderIds);
+        Integer activeCount = jdbc.queryForObject("""
+                SELECT COUNT(*)
+                  FROM customer_payment_group g
+                 WHERE g.hotel_id = ?
+                   AND g.status = 'PENDING'
+                   AND g.payment_method IN ('UPI', 'CARD')
+                   AND g.expires_at > NOW()
+                   AND (
+                       EXISTS (
+                           SELECT 1 FROM customer_payment_group_order go
+                            WHERE go.hotel_id = g.hotel_id AND go.payment_group_id = g.id
+                              AND go.order_id IN (""" + placeholders + """
+                           )
+                       )
+                       OR g.chair_id IN (
+                           SELECT DISTINCT o.chair_id FROM pos_order o
+                            WHERE o.hotel_id = g.hotel_id AND o.id IN (""" + placeholders + """
+                           ) AND o.chair_id IS NOT NULL
+                       )
+                   )
+                """, Integer.class, params.toArray());
+        if (activeCount != null && activeCount > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Guest has an active online split payment in progress; wait or cancel it before collecting cash");
+        }
     }
 
     private static List<String> normalizeOrderIds(List<String> rawOrderIds) {

@@ -129,6 +129,32 @@ public class ChairController {
                 currentHotel.hotelId(jwt), currentHotel.userId(jwt), currentHotel.role(jwt), chairCode);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nelja.urqr.billing.order.PosOrderService posOrders;
+
+    @PostMapping("/chairs/{chairCode}/split-session/settle-remaining")
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER')")
+    @Operation(summary = "Settle or write off remaining unpaid split balance on a chair",
+            description = "Settles all open unpaid chair order balances via CASH/CARD, or Manager-only WRITE_OFF for walk-out balances.")
+    public com.nelja.urqr.billing.order.PosOrderService.ChairRemainingSettlementView settleRemaining(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable String chairCode,
+            @Valid @RequestBody SettleRemainingRequest request) {
+        if (posOrders == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Order service unavailable");
+        }
+        return posOrders.settleChairRemainingBalance(
+                currentHotel.hotelId(jwt),
+                currentHotel.userId(jwt),
+                currentHotel.role(jwt),
+                chairCode,
+                request.method(),
+                request.reference(),
+                Boolean.TRUE.equals(request.writeOff()),
+                request.reason());
+    }
+
     public record BulkCreateRequest(@NotBlank @Pattern(regexp = "[A-Za-z]") String section,
             @Min(1) @Max(99_999) int firstNumber, @Min(1) @Max(99_999) int lastNumber) { }
     public record RangeAssignmentRequest(@NotBlank @Pattern(regexp = "[A-Za-z]{4}[1-9][0-9]{0,4}")
@@ -136,4 +162,6 @@ public class ChairController {
             String waiterId) { }
     public record AssignmentRequest(String waiterId) { }
     public record ChairStatusRequest(@NotNull Boolean active) { }
+    public record SettleRemainingRequest(com.nelja.urqr.billing.payment.PaymentMethod method,
+            String reference, Boolean writeOff, String reason) { }
 }

@@ -27,6 +27,12 @@ export interface ThermalReceiptSheetProps {
   settledBy?: string | null;
   isPaid: boolean;
   receiptNumber: string;
+  paidPaise?: number;
+  balanceDuePaise?: number;
+  billTotalPaise?: number;
+  shareLabel?: string | null;
+  shareNote?: string | null;
+  paidShares?: Array<{ label: string; method: string; amountPaise: number }>;
 }
 
 /**
@@ -56,7 +62,21 @@ export function ThermalReceiptSheet({
   paymentMode,
   isPaid,
   receiptNumber,
+  paidPaise,
+  balanceDuePaise,
+  shareLabel,
+  shareNote,
+  paidShares,
 }: ThermalReceiptSheetProps) {
+  const showPartialRows =
+    !shareLabel &&
+    hasOrder &&
+    typeof paidPaise === "number" &&
+    paidPaise > 0 &&
+    paidPaise < totalPaise;
+  const resolvedBalanceDuePaise = showPartialRows
+    ? (balanceDuePaise ?? Math.max(0, totalPaise - (paidPaise ?? 0)))
+    : 0;
   const taxablePaise = Math.max(0, subtotalPaise - discountPaise);
   const otherTaxPaise = Math.max(0, taxPaise - cgstPaise - sgstPaise);
   const barcode = buildReceiptBarcode({
@@ -285,12 +305,54 @@ export function ThermalReceiptSheet({
                 </div>
               ) : null}
 
+              {shareLabel ? (
+                <div
+                  data-testid="receipt-share-label"
+                  className="mb-1.5 rounded bg-[#FAF3E6] px-2 py-1 text-center font-mono text-[11px] font-bold tracking-wider text-[#5C3D26]"
+                >
+                  {shareLabel}
+                </div>
+              ) : null}
+
               <div className="mt-1.5 flex items-baseline justify-between gap-2 border-y-[1.5px] border-[#111827] py-1.5 font-sans text-[15px] font-bold text-[#111827]">
-                <span>GRAND TOTAL</span>
+                <span>{shareLabel ? "AMOUNT PAID" : "GRAND TOTAL"}</span>
                 <span className="font-mono tabular-nums">
                   {hasOrder ? formatINR(totalPaise) : "₹0.00"}
                 </span>
               </div>
+              {shareNote ? (
+                <p
+                  data-testid="receipt-share-note"
+                  className="mt-1 text-center font-mono text-[10.5px] text-[#4B5563]"
+                >
+                  {shareNote}
+                </p>
+              ) : null}
+              {showPartialRows ? (
+                <div
+                  data-testid="receipt-partial-breakdown"
+                  className="mt-1 flex flex-col gap-0.5 border-b border-dashed border-[#9CA3AF] pb-1.5 font-mono text-[12px] tabular-nums"
+                >
+                  <div className="flex items-center justify-between gap-2 font-bold text-[#15803D]">
+                    <span>AMOUNT PAID SO FAR</span>
+                    <span>{formatINR(paidPaise!)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 font-bold text-[#B45309]">
+                    <span>BALANCE DUE</span>
+                    <span>{formatINR(resolvedBalanceDuePaise)}</span>
+                  </div>
+                  {paidShares && paidShares.length > 0 ? (
+                    <div className="mt-1 flex flex-col gap-0.5 border-t border-dotted border-[#D1D5DB] pt-1 text-[11px] text-[#374151]">
+                      {paidShares.map((s, idx) => (
+                        <div key={`${s.label}-${idx}`} className="flex items-center justify-between gap-2">
+                          <span>{s.label} ({s.method})</span>
+                          <span className="font-semibold">{formatINR(s.amountPaise)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
 
             {/* Payment Mode, Status & Receipt Ref */}
@@ -302,9 +364,11 @@ export function ThermalReceiptSheet({
                 <span className="whitespace-nowrap text-right font-bold text-[#111827]">
                   {isPaid
                     ? "Paid"
-                    : paymentMode.toUpperCase() === "CASH"
-                      ? "Pay at Counter"
-                      : "Pending Confirmation"}
+                    : showPartialRows
+                      ? "Partially Paid"
+                      : paymentMode.toUpperCase() === "CASH"
+                        ? "Pay at Counter"
+                        : "Pending Confirmation"}
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-3">

@@ -32,6 +32,13 @@ export type {
 } from "./kitchen.schema";
 
 export {
+  ChairSplitAccessSchema,
+  ChairSplitBillStateSchema,
+  ChairSplitModeSchema,
+  ChairSplitRoundOrderSchema,
+  ChairSplitSharePaymentSchema,
+  ChairSplitShareSummarySchema,
+  ChairSplitUnitItemSchema,
   CreateOrderFeedbackRequestSchema,
   CreatePaymentIntentRequestSchema,
   CreatePublicOrderRequestSchema,
@@ -50,6 +57,13 @@ export {
   PublicRealtimeTokenResponseSchema,
 } from "./customer.schema";
 export type {
+  ChairSplitAccessResponse,
+  ChairSplitBillStateResponse,
+  ChairSplitMode,
+  ChairSplitRoundOrder,
+  ChairSplitSharePaymentResponse,
+  ChairSplitShareSummary,
+  ChairSplitUnitItem,
   CreateOrderFeedbackRequest,
   CreatePaymentIntentRequest,
   CreatePublicOrderRequest,

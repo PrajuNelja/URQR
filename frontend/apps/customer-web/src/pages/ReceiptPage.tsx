@@ -7,7 +7,13 @@ import {
   OrderTrackingSkeleton,
 } from "../components/CustomerStates";
 import { ThermalReceiptSheet } from "../components/ThermalReceiptSheet";
-import { fetchPublicOrder, isCustomerApiError, type PublicOrderTrackingExtended } from "../lib/customerApi";
+import {
+  fetchChairSplitState,
+  fetchPublicOrder,
+  isCustomerApiError,
+  type PublicOrderItemExtended,
+  type PublicOrderTrackingExtended,
+} from "../lib/customerApi";
 import {
   formatINR,
   isOrderSettledPaid,
@@ -45,6 +51,7 @@ export interface ReceiptPageProps {
   searchToken?: string;
   isShared?: boolean;
   sharedSiblings?: string;
+  shareIntentId?: string;
 }
 
 export function ReceiptPage({
@@ -52,11 +59,15 @@ export function ReceiptPage({
   searchToken,
   isShared = false,
   sharedSiblings,
+  shareIntentId,
 }: ReceiptPageProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const getTrackingTokenForOrder = useSessionStore(
     (state) => state.getTrackingTokenForOrder,
+  );
+  const getChairSessionToken = useSessionStore(
+    (state) => state.getChairSessionToken,
   );
   const storedToken = getTrackingTokenForOrder(orderId);
   const hotelCode = useSessionStore((state) => state.hotelCode);
@@ -314,13 +325,198 @@ export function ReceiptPage({
           0,
         )
       : 0;
-  const sgstPaise =
+  const rawSgstPaise =
     combinedReceiptOrders.length > 0
       ? combinedReceiptOrders.reduce((sum, o) => {
           const c = o.cgstPaise ?? Math.round(o.taxPaise / 2);
           return sum + (o.sgstPaise ?? o.taxPaise - c);
         }, 0)
       : 0;
+
+  const effectiveChairCode =
+    order?.chairCode?.trim() ||
+    (hotelCode === CHAIR_ROUTE_SENTINEL && tableCode ? tableCode.trim() : "");
+  const shouldLoadSplitState = Boolean(
+    effectiveChairCode &&
+      (shareIntentId ||
+        order?.paymentStatus?.toUpperCase() === "PARTIAL" ||
+        (order?.paidPaise ?? 0) > 0),
+  );
+  const splitStateQuery = useQuery({
+    queryKey: ["public-chair-split", effectiveChairCode, "receipt", orderId],
+    queryFn: () =>
+      fetchChairSplitState({
+        chairCode: effectiveChairCode,
+        qrToken,
+        chairSessionToken: effectiveChairCode
+          ? getChairSessionToken(effectiveChairCode)
+          : null,
+        orderId,
+        trackingToken: trackingToken || undefined,
+      }),
+    enabled: shouldLoadSplitState,
+    retry: false,
+    staleTime: 0,
+  });
+
+  const splitState = splitStateQuery.data ?? null;
+  const settledSplitShares = useMemo(
+    () =>
+      (splitState?.shares ?? []).filter(
+        (s) => s.status === "CAPTURED" || s.status === "CASH_CONFIRMED",
+      ),
+    [splitState],
+  );
+  const activeShare = useMemo(
+    () =>
+      shareIntentId
+        ? (splitState?.shares ?? []).find((s) => s.intentId === shareIntentId) ??
+          null
+        : null,
+    [shareIntentId, splitState],
+  );
+  const hasAnyUnpaidOrderStatus = combinedReceiptOrders.some(
+    (entry) =>
+      entry.kitchenStatus !== "CANCELLED" &&
+      !isOrderSettledPaid(entry) &&
+      !settledOrderIds.includes(entry.orderId),
+  );
+  const summedOrderPaidPaise = (
+    combinedReceiptOrders.length > 0
+      ? combinedReceiptOrders
+      : order
+        ? [order]
+        : []
+  ).reduce(
+    (sum, o) =>
+      sum +
+      (isOrderSettledPaid(o)
+        ? o.totalPaise
+        : Math.max(0, o.paidPaise ?? 0)),
+    0,
+  );
+  const effectivePaidFromStatus =
+    isPaidBadgeVisible &&
+    !hasAnyUnpaidOrderStatus &&
+    (!splitState || splitState.remainingDuePaise <= 0)
+      ? receiptTotalPaise
+      : summedOrderPaidPaise;
+  const chairPaidPaise = Math.min(
+    receiptTotalPaise,
+    Math.max(splitState?.paidPaise ?? 0, effectivePaidFromStatus),
+  );
+  const chairRemainingDuePaise = Math.max(0, receiptTotalPaise - chairPaidPaise);
+  const isPartialChairReceipt =
+    !activeShare && chairPaidPaise > 0 && chairRemainingDuePaise > 0;
+  const hasAnyUnpaidOrder = combinedReceiptOrders.some(
+    (entry) =>
+      entry.kitchenStatus !== "CANCELLED" &&
+      ((!isOrderSettledPaid(entry) && !settledOrderIds.includes(entry.orderId)) ||
+        (entry.balanceDuePaise ?? 0) > 0),
+  );
+  const isBillCompletelyPaid =
+    Boolean(order) &&
+    !hasAnyUnpaidOrder &&
+    chairRemainingDuePaise <= 0 &&
+    (!splitState || splitState.remainingDuePaise <= 0) &&
+    isPaidBadgeVisible;
+
+  const activeShareUnitMatches = useMemo(() => {
+    if (!activeShare || activeShare.splitMode !== "ITEM_UNIT" || !splitState) {
+      return [];
+    }
+    return splitState.units.filter(
+      (u) => u.claimedByIntentId === activeShare.intentId && u.claimStatus === "PAID",
+    );
+  }, [activeShare, splitState]);
+
+  const effectiveItems: PublicOrderItemExtended[] = activeShare
+    ? activeShareUnitMatches.length > 0
+      ? activeShareUnitMatches.map((u) => ({
+          id: `${u.orderItemId}-${u.unitIndex}`,
+          menuItemId: u.menuItemId,
+          name:
+            u.addons.length > 0 ? `${u.name} (${u.addons.join(", ")})` : u.name,
+          quantity: 1,
+          unitPricePaise: Math.max(0, u.unitPreTaxPaise - u.unitDiscountPaise),
+          lineTotalPaise: Math.max(0, u.unitPreTaxPaise - u.unitDiscountPaise),
+          addons: u.addons,
+        }))
+      : [
+          {
+            id: activeShare.intentId,
+            menuItemId: activeShare.intentId,
+            name: `Chair ${effectiveChairCode || displayTable} Split Payment (Share ${activeShare.shareIndex}/${activeShare.totalShares})`,
+            quantity: 1,
+            unitPricePaise: activeShare.amountPaise,
+            lineTotalPaise: activeShare.amountPaise,
+            addons: [],
+          },
+        ]
+    : receiptItems;
+  const effectiveSubtotalPaise = activeShare
+    ? activeShareUnitMatches.length > 0
+      ? activeShareUnitMatches.reduce(
+          (sum, u) => sum + Math.max(0, u.unitPreTaxPaise - u.unitDiscountPaise),
+          0,
+        )
+      : activeShare.amountPaise
+    : receiptSubtotalPaise;
+  const effectiveDiscountPaise = activeShare
+    ? activeShare.loyaltyAppliedPaise
+    : receiptDiscountPaise;
+  const effectiveCgstPaise = activeShare
+    ? activeShareUnitMatches.length > 0
+      ? activeShareUnitMatches.reduce((sum, u) => sum + u.unitCgstPaise, 0)
+      : 0
+    : cgstPaise;
+  const effectiveSgstPaise = activeShare
+    ? activeShareUnitMatches.length > 0
+      ? activeShareUnitMatches.reduce((sum, u) => sum + u.unitSgstPaise, 0)
+      : 0
+    : rawSgstPaise;
+  const effectiveTaxPaise = activeShare
+    ? activeShareUnitMatches.length > 0
+      ? activeShareUnitMatches.reduce(
+          (sum, u) => sum + u.unitCgstPaise + u.unitSgstPaise + u.unitVatPaise,
+          0,
+        )
+      : 0
+    : receiptTaxPaise;
+  const effectiveTotalPaise = activeShare
+    ? activeShare.amountPaise
+    : receiptTotalPaise;
+  const effectiveBillNumber = activeShare
+    ? `SPL-${activeShare.intentId.slice(-6).toUpperCase()}`
+    : billNumber;
+  const effectiveReceiptNumber = activeShare
+    ? activeShare.intentId
+    : receiptNumber;
+  const effectivePaymentMode = activeShare
+    ? activeShare.method === "CASH"
+      ? "Cash"
+      : activeShare.method === "CARD"
+        ? "Card"
+        : activeShare.method
+    : resolvedMode;
+  const effectiveIsPaid = activeShare
+    ? activeShare.status === "CAPTURED" || activeShare.status === "CASH_CONFIRMED"
+    : isPaidBadgeVisible;
+  const effectiveShareLabel = activeShare
+    ? `SPLIT SHARE #${activeShare.shareIndex} OF ${activeShare.totalShares}`
+    : null;
+  const effectiveShareNote = activeShare
+    ? `Chair Bill ${formatINR(receiptTotalPaise)} · Paid This Share ${formatINR(activeShare.amountPaise)} · Remaining Due ${formatINR(chairRemainingDuePaise)}`
+    : null;
+  const effectivePaidSharesSummary =
+    !activeShare && settledSplitShares.length > 0
+      ? settledSplitShares.map((s) => ({
+          label: `Share ${s.shareIndex}/${s.totalShares}`,
+          method: s.method,
+          amountPaise: s.amountPaise,
+        }))
+      : undefined;
+  const sgstPaise = effectiveSgstPaise;
 
   const buildCurrentReceiptPdf = async () => {
     let latestOrder = order;
@@ -347,23 +543,28 @@ export function ReceiptPage({
       hotelGstin: freshHotelGstin,
       receiptHeader: freshReceiptHeader,
       receiptFooter: freshReceiptFooter,
-      receiptNumber,
-      billNumber,
+      receiptNumber: effectiveReceiptNumber,
+      billNumber: effectiveBillNumber,
       orderNumber: formattedOrderNumbers.replace(/^#/, ""),
       orderNumbers: receiptOrderNumbers,
       displayTable,
       formattedTimestamp,
-      paymentMode: resolvedMode,
+      paymentMode: effectivePaymentMode,
       settledBy,
-      isPaid: isPaidBadgeVisible,
-      items: receiptItems,
-      subtotalPaise: receiptSubtotalPaise,
-      discountPaise: receiptDiscountPaise,
-      cgstPaise,
+      isPaid: effectiveIsPaid,
+      items: effectiveItems,
+      subtotalPaise: effectiveSubtotalPaise,
+      discountPaise: effectiveDiscountPaise,
+      cgstPaise: effectiveCgstPaise,
       sgstPaise,
-      taxPaise: receiptTaxPaise,
-      totalPaise: receiptTotalPaise,
+      taxPaise: effectiveTaxPaise,
+      totalPaise: effectiveTotalPaise,
       hasOrder: Boolean(latestOrder),
+      paidPaise: !activeShare ? chairPaidPaise : activeShare.amountPaise,
+      balanceDuePaise: chairRemainingDuePaise,
+      shareLabel: effectiveShareLabel,
+      shareNote: effectiveShareNote,
+      paidShares: effectivePaidSharesSummary,
     });
   };
 
@@ -481,13 +682,21 @@ export function ReceiptPage({
                 : `#${primaryOrderNumber}`}
             </span>
           </div>
-          {isPaidBadgeVisible ? (
+          {effectiveIsPaid ? (
             <span
               data-testid="receipt-paid-badge"
               className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-[#FAF3E6]"
             >
               <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
               <span>PAID</span>
+            </span>
+          ) : isPartialChairReceipt ? (
+            <span
+              data-testid="receipt-paid-badge"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FEF3C7]/95 px-2.5 py-1 text-[11px] font-bold text-[#92400E]"
+            >
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>PARTIAL · PAID {formatINR(chairPaidPaise)}</span>
             </span>
           ) : (
             <span
@@ -547,32 +756,137 @@ export function ReceiptPage({
                 onRetry={() => void refetch()}
               />
             </div>
+          ) : !isBillCompletelyPaid ? (
+            <div
+              data-testid="receipt-unpaid-locked-card"
+              className="mx-auto my-4 flex max-w-[360px] flex-col gap-3 rounded-[16px] border border-[#F3D9A4] bg-[#FFFDF8] p-4 text-center shadow-sm"
+            >
+              <div className="mx-auto inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#FEF6E7] text-[#B45309]">
+                <Clock className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="font-display text-base font-bold text-[#3B2A1E]">
+                  Complete Full Payment to View Bill
+                </h2>
+                <p className="text-xs leading-relaxed text-[#6B5A4D]">
+                  Your Official GST Bill &amp; Split Receipts unlock automatically once every order and remaining share on {displayTable} is settled.
+                </p>
+              </div>
+              <div className="flex flex-col gap-1.5 rounded-xl border border-[#E4D8C3] bg-[#FAF3E6]/70 px-3 py-2.5 font-mono text-xs tabular-nums">
+                <div className="flex items-center justify-between text-[#5C493A]">
+                  <span>Chair Bill Total</span>
+                  <span className="font-semibold">{formatINR(receiptTotalPaise)}</span>
+                </div>
+                {chairPaidPaise > 0 ? (
+                  <div className="flex items-center justify-between font-bold text-[#15803D]">
+                    <span>Paid So Far</span>
+                    <span>−{formatINR(chairPaidPaise)}</span>
+                  </div>
+                ) : null}
+                <div className="flex items-center justify-between border-t border-dashed border-[#D9CDB8] pt-1 font-extrabold text-[#B45309]">
+                  <span>Remaining Due</span>
+                  <span>
+                    {formatINR(
+                      chairRemainingDuePaise > 0 ? chairRemainingDuePaise : receiptTotalPaise,
+                    )}
+                  </span>
+                </div>
+              </div>
+              <Link
+                to="/order/$orderId/payment"
+                params={{ orderId }}
+                search={
+                  chairPaidPaise > 0
+                    ? { token: trackingToken, split: "1" }
+                    : { token: trackingToken }
+                }
+                data-testid="receipt-complete-payment-btn"
+                className="inline-flex min-h-[42px] w-full items-center justify-center rounded-full bg-[var(--urqr-primary)] px-4 py-2 text-xs font-bold text-white transition hover:bg-[var(--urqr-primary-active)]"
+              >
+                Pay Remaining{" "}
+                {formatINR(
+                  chairRemainingDuePaise > 0 ? chairRemainingDuePaise : receiptTotalPaise,
+                )}
+              </Link>
+            </div>
           ) : (
-            <ThermalReceiptSheet
-              hotelName={hotelName}
-              hotelAddress={hotelAddress}
-              hotelPhone={hotelPhone}
-              hotelGstin={hotelGstin}
-              receiptHeader={receiptHeader}
-              receiptFooter={receiptFooter}
-              billNumber={billNumber}
-              formattedTimestamp={formattedTimestamp}
-              displayTable={displayTable}
-              orderNumber={primaryOrderNumber}
-              orderNumbers={receiptOrderNumbers}
-              items={receiptItems}
-              subtotalPaise={receiptSubtotalPaise}
-              discountPaise={receiptDiscountPaise}
-              cgstPaise={cgstPaise}
-              sgstPaise={sgstPaise}
-              taxPaise={receiptTaxPaise}
-              totalPaise={receiptTotalPaise}
-              hasOrder={Boolean(order)}
-              paymentMode={resolvedMode}
-              settledBy={settledBy}
-              isPaid={isPaidBadgeVisible}
-              receiptNumber={receiptNumber}
-            />
+            <>
+              {(isPartialChairReceipt || (activeShare && settledSplitShares.length > 0) || settledSplitShares.length > 0) && trackingToken ? (
+                <div
+                  data-testid="receipt-split-switcher"
+                  className="urqr-print-hide mx-auto mb-2.5 flex max-w-[360px] flex-wrap items-center justify-center gap-1.5 rounded-xl border border-[#E4D8C3] bg-white/95 px-2.5 py-2 text-[11px] shadow-xs"
+                >
+                  <Link
+                    to="/order/$orderId/receipt"
+                    params={{ orderId }}
+                    search={{ token: trackingToken }}
+                    className={`rounded-full px-2.5 py-1 font-bold transition ${
+                      !activeShare
+                        ? "bg-[#5C3D26] text-white"
+                        : "border border-[#D9CDB8] bg-[#FAF3E6] text-[#3B2A1E]"
+                    }`}
+                  >
+                    Full Chair ({formatINR(receiptTotalPaise)})
+                  </Link>
+                  {settledSplitShares.map((s) => (
+                    <Link
+                      key={s.intentId}
+                      to="/order/$orderId/receipt"
+                      params={{ orderId }}
+                      search={{ token: trackingToken, share: s.intentId }}
+                      className={`rounded-full px-2.5 py-1 font-bold transition ${
+                        activeShare?.intentId === s.intentId
+                          ? "bg-[#15803D] text-white"
+                          : "border border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
+                      }`}
+                    >
+                      Share #{s.shareIndex} Paid ({formatINR(s.amountPaise)})
+                    </Link>
+                  ))}
+                  {chairRemainingDuePaise > 0 ? (
+                    <Link
+                      to="/order/$orderId/payment"
+                      params={{ orderId }}
+                      search={{ token: trackingToken, split: "1" }}
+                      data-testid="receipt-pay-remaining-btn"
+                      className="mt-1 inline-flex w-full items-center justify-center gap-1 rounded-full bg-[#5C3D26] px-3 py-1.5 text-[11.5px] font-bold text-white hover:bg-[#472F1D]"
+                    >
+                      Pay Remaining {formatINR(chairRemainingDuePaise)} Without Scanner
+                    </Link>
+                  ) : null}
+                </div>
+              ) : null}
+              <ThermalReceiptSheet
+                hotelName={hotelName}
+                hotelAddress={hotelAddress}
+                hotelPhone={hotelPhone}
+                hotelGstin={hotelGstin}
+                receiptHeader={receiptHeader}
+                receiptFooter={receiptFooter}
+                billNumber={effectiveBillNumber}
+                formattedTimestamp={formattedTimestamp}
+                displayTable={displayTable}
+                orderNumber={primaryOrderNumber}
+                orderNumbers={receiptOrderNumbers}
+                items={effectiveItems}
+                subtotalPaise={effectiveSubtotalPaise}
+                discountPaise={effectiveDiscountPaise}
+                cgstPaise={effectiveCgstPaise}
+                sgstPaise={sgstPaise}
+                taxPaise={effectiveTaxPaise}
+                totalPaise={effectiveTotalPaise}
+                hasOrder={Boolean(order)}
+                paymentMode={effectivePaymentMode}
+                settledBy={settledBy}
+                isPaid={effectiveIsPaid}
+                receiptNumber={effectiveReceiptNumber}
+                paidPaise={!activeShare ? chairPaidPaise : activeShare.amountPaise}
+                balanceDuePaise={chairRemainingDuePaise}
+                shareLabel={effectiveShareLabel}
+                shareNote={effectiveShareNote}
+                paidShares={effectivePaidSharesSummary}
+              />
+            </>
           )}
           </div>
 
@@ -592,6 +906,7 @@ export function ReceiptPage({
         </main>
 
         {/* Bottom Download & Share Action Bar */}
+        {isBillCompletelyPaid ? (
         <footer className="urqr-print-hide z-20 flex shrink-0 items-center gap-2.5 border-t border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
           <button
             type="button"
@@ -616,6 +931,7 @@ export function ReceiptPage({
             </button>
           ) : null}
         </footer>
+        ) : null}
       </div>
     </div>
   );

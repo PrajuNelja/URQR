@@ -12,6 +12,7 @@ export const HotelSettingsSchema = z.object({
   receiptFooter: z.string().nullable().optional(),
   selfCheckoutEnabled: z.boolean().default(false),
   payAtCounterEnabled: z.boolean().default(true),
+  splitBillEnabled: z.boolean().default(true),
 });
 
 export type HotelSettings = z.infer<typeof HotelSettingsSchema>;
@@ -25,6 +26,7 @@ export const HotelSettingsPatchSchema = z.object({
   selfCheckoutEnabled: z.boolean().optional(),
   payAtCounterEnabled: z.boolean().optional(),
   applyToAllItems: z.boolean().optional(),
+  splitBillEnabled: z.boolean().optional(),
 });
 
 export type HotelSettingsPatch = z.infer<typeof HotelSettingsPatchSchema>;

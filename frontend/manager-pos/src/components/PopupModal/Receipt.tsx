@@ -40,6 +40,9 @@ export const Receipt = ({
   isReprint = false,
   currency,
   className = "",
+  paidAmount,
+  balanceDue,
+  paidSharesSummary,
 }: ReceiptProps) => {
   const normalizedMethod = paymentMethod.trim().toUpperCase();
   const isCash = normalizedMethod === "CASH";
@@ -260,6 +263,31 @@ export const Receipt = ({
           <span>GRAND TOTAL</span>
           <span>{formatMoney(total)}</span>
         </div>
+        {typeof paidAmount === "number" && paidAmount > 0 && total > 0 && paidAmount < total ? (
+          <div className="flex flex-col gap-1 py-1 mb-2 border-b border-dashed border-[#9CA3AF] tabular-nums">
+            <div className="flex justify-between font-bold text-[#15803D]">
+              <span>AMOUNT PAID SO FAR</span>
+              <span>{formatMoney(paidAmount)}</span>
+            </div>
+            <div className="flex justify-between font-bold text-[#B45309]">
+              <span>BALANCE DUE</span>
+              <span>{formatMoney(balanceDue ?? Math.max(0, total - paidAmount))}</span>
+            </div>
+          </div>
+        ) : null}
+        {paidSharesSummary && paidSharesSummary.length > 0 ? (
+          <div className="flex flex-col gap-0.5 py-1 mb-2 border-b border-dashed border-[#9CA3AF] text-[10.5px] tabular-nums">
+            <div className="font-bold uppercase tracking-wide opacity-80">Split Payments</div>
+            {paidSharesSummary.map((share, idx) => (
+              <div key={`${share.label}-${idx}`} className="flex justify-between">
+                <span>
+                  {share.label} ({share.method})
+                </span>
+                <span className="font-semibold">{formatMoney(share.amount)}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
 
         {/* --- PAYMENT INFO --- */}
         <div className="flex flex-col gap-1 tabular-nums">

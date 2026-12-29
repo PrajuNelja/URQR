@@ -89,6 +89,14 @@ public class Order {
     private Instant refundConfirmedAt;
     @Column(name = "vacated_at")
     private Instant vacatedAt;
+    @Column(name = "write_off_amount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal writeOffAmount = BigDecimal.ZERO.setScale(2);
+    @Column(name = "write_off_reason", length = 500)
+    private String writeOffReason;
+    @Column(name = "write_off_by", length = 96)
+    private String writeOffBy;
+    @Column(name = "write_off_at")
+    private Instant writeOffAt;
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
     @Column(name = "updated_at", nullable = false)
@@ -134,8 +142,27 @@ public class Order {
     public String getRefundConfirmedBy() { return refundConfirmedBy; }
     public Instant getRefundConfirmedAt() { return refundConfirmedAt; }
     public Instant getVacatedAt() { return vacatedAt; }
+    public BigDecimal getWriteOffAmount() { return writeOffAmount; }
+    public String getWriteOffReason() { return writeOffReason; }
+    public String getWriteOffBy() { return writeOffBy; }
+    public Instant getWriteOffAt() { return writeOffAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+
+    public void recordWriteOff(BigDecimal amount, String reason, String staffUserId, Instant at) {
+        if (amount == null || amount.signum() <= 0 || amount.scale() > 2) {
+            throw new IllegalArgumentException("Write-off amount must be positive with at most two decimal places");
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Write-off reason is required");
+        }
+        this.writeOffAmount = (this.writeOffAmount == null ? BigDecimal.ZERO : this.writeOffAmount)
+                .add(amount).setScale(2);
+        this.writeOffReason = reason.trim();
+        this.writeOffBy = staffUserId;
+        this.writeOffAt = at == null ? Instant.now() : at;
+        this.updatedAt = this.writeOffAt;
+    }
 
     public void setTotals(BigDecimal subtotal, BigDecimal discount, BigDecimal tax, BigDecimal total) {
         this.subtotal = subtotal.setScale(2);

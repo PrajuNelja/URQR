@@ -54,13 +54,21 @@ public class CustomerPublicApiController {
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
     private final TableOrderingFeature tableOrdering;
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    private WaiterPaymentSelectionService waiterPaymentSelections;
+    private final WaiterPaymentSelectionService waiterPaymentSelections;
+    private final ChairSplitBillService splitBills;
+
+    public CustomerPublicApiController(CustomerPublicApiService customerApi, CustomerPaymentService customerPayments,
+            PublicTableTokenService trackingTokens, HotelRlsContext rls, JdbcTemplate jdbc,
+            ObjectMapper objectMapper, TableOrderingFeature tableOrdering) {
+        this(customerApi, customerPayments, trackingTokens, rls, jdbc, objectMapper, tableOrdering, null, null);
+    }
 
     @Autowired
     public CustomerPublicApiController(CustomerPublicApiService customerApi, CustomerPaymentService customerPayments,
             PublicTableTokenService trackingTokens, HotelRlsContext rls, JdbcTemplate jdbc,
-            ObjectMapper objectMapper, TableOrderingFeature tableOrdering) {
+            ObjectMapper objectMapper, TableOrderingFeature tableOrdering,
+            org.springframework.beans.factory.ObjectProvider<WaiterPaymentSelectionService> waiterPaymentSelectionsProvider,
+            org.springframework.beans.factory.ObjectProvider<ChairSplitBillService> splitBillsProvider) {
         this.customerApi = customerApi;
         this.customerPayments = customerPayments;
         this.trackingTokens = trackingTokens;
@@ -68,6 +76,9 @@ public class CustomerPublicApiController {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.tableOrdering = tableOrdering;
+        this.waiterPaymentSelections =
+                waiterPaymentSelectionsProvider == null ? null : waiterPaymentSelectionsProvider.getIfAvailable();
+        this.splitBills = splitBillsProvider == null ? null : splitBillsProvider.getIfAvailable();
     }
 
     /** Kept for the controller's isolated menu/order contract tests. */
@@ -79,6 +90,8 @@ public class CustomerPublicApiController {
         this.jdbc = null;
         this.objectMapper = null;
         this.tableOrdering = new TableOrderingFeature(true);
+        this.waiterPaymentSelections = null;
+        this.splitBills = null;
     }
 
     @GetMapping("/h/{hotelCode}/t/{tableCode}/menu")
@@ -197,7 +210,9 @@ public class CustomerPublicApiController {
                 order.receiptHeader(),
                 order.receiptFooter(),
                 order.selfCheckoutEnabled(),
-                order.payAtCounterEnabled());
+                order.payAtCounterEnabled(),
+                payment == null ? null : payment.paidPaise(),
+                payment == null ? null : payment.balanceDuePaise());
     }
 
     @GetMapping("/orders/{orderId}/chair-orders")
@@ -234,6 +249,109 @@ public class CustomerPublicApiController {
     public CustomerGroupedPaymentService.GroupPaymentResponse groupedPaymentStatus(
             @PathVariable String orderId, @PathVariable String intentId, @RequestParam("token") String token) {
         return customerPayments.groupedPaymentStatus(orderId, token, intentId);
+    }
+
+    @GetMapping("/c/{chairCode}/split-access")
+    @Operation(summary = "Check whether Pay-Only split checkout is available on an occupied QR chair")
+    public ChairSplitBillService.SplitAccessResponse chairSplitAccess(@PathVariable String chairCode,
+            @RequestParam(name = "t", required = false) String secret) {
+        return requireSplitService().getSplitAccessForOccupiedChair(chairCode, secret);
+    }
+
+    @GetMapping("/c/{chairCode}/split-bill")
+    @Operation(summary = "Get the full chair-level split bill state (equal shares, dish units, and live share progress)")
+    public ChairSplitBillService.SplitBillStateResponse chairSplitBill(@PathVariable String chairCode,
+            @RequestParam(name = "t", required = false) String secret,
+            @RequestParam(name = "st", required = false) String splitJoinToken,
+            @RequestHeader(name = "X-Chair-Session", required = false) String chairSessionHeader,
+            HttpServletRequest httpRequest) {
+        String sessionToken = resolveChairSessionToken(chairCode, chairSessionHeader, httpRequest);
+        return requireSplitService().getChairSplitState(chairCode, secret, sessionToken, splitJoinToken);
+    }
+
+    @GetMapping("/orders/{orderId}/split-bill")
+    @Operation(summary = "Get chair-level split bill state using an order tracking token")
+    public ChairSplitBillService.SplitBillStateResponse orderSplitBill(@PathVariable String orderId,
+            @RequestParam("token") String trackingToken,
+            @RequestParam(name = "st", required = false) String splitJoinToken) {
+        return requireSplitService().getOrderSplitState(orderId, trackingToken, splitJoinToken);
+    }
+
+    @PostMapping("/c/{chairCode}/split-bill/config")
+    @Operation(summary = "Configure equal shares or split mode on a chair before the first share is settled")
+    public ChairSplitBillService.SplitBillStateResponse configureChairSplit(@PathVariable String chairCode,
+            @RequestParam(name = "t", required = false) String secret,
+            @RequestParam(name = "st", required = false) String splitJoinToken,
+            @RequestHeader(name = "X-Chair-Session", required = false) String chairSessionHeader,
+            @Valid @RequestBody ChairSplitBillService.SplitConfigRequest request,
+            HttpServletRequest httpRequest) {
+        String sessionToken = resolveChairSessionToken(chairCode, chairSessionHeader, httpRequest);
+        return requireSplitService().updateSplitConfig(chairCode, secret, sessionToken, splitJoinToken, request);
+    }
+
+    @PostMapping("/c/{chairCode}/split-bill/shares")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Create an idempotent split share payment (Equal, Dish-Unit, Custom, or Remaining) on one chair")
+    public ChairSplitBillService.SplitSharePaymentResponse createChairSplitShare(@PathVariable String chairCode,
+            @RequestParam(name = "t", required = false) String secret,
+            @RequestParam(name = "st", required = false) String splitJoinToken,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader(name = "X-Chair-Session", required = false) String chairSessionHeader,
+            @Valid @RequestBody ChairSplitBillService.CreateSplitShareRequest request,
+            HttpServletRequest httpRequest) {
+        String sessionToken = resolveChairSessionToken(chairCode, chairSessionHeader, httpRequest);
+        return requireSplitService().createSplitSharePayment(
+                chairCode, secret, sessionToken, splitJoinToken, null, null, idempotencyKey, request);
+    }
+
+    @PostMapping("/orders/{orderId}/split-bill/shares")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Create an idempotent chair split share payment via an order tracking token")
+    public ChairSplitBillService.SplitSharePaymentResponse createOrderSplitShare(@PathVariable String orderId,
+            @RequestParam("token") String trackingToken,
+            @RequestParam(name = "st", required = false) String splitJoinToken,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @Valid @RequestBody ChairSplitBillService.CreateSplitShareRequest request) {
+        return requireSplitService().createSplitSharePayment(
+                null, null, null, splitJoinToken, orderId, trackingToken, idempotencyKey, request);
+    }
+
+    @PostMapping("/c/{chairCode}/split-bill/shares/{intentId}/cancel")
+    @Operation(summary = "Release claimed dishes immediately when a guest cancels or fails an unpaid split share")
+    public ChairSplitBillService.SplitBillStateResponse cancelChairSplitShare(@PathVariable String chairCode,
+            @PathVariable String intentId,
+            @RequestParam(name = "t", required = false) String secret,
+            @RequestParam(name = "st", required = false) String splitJoinToken,
+            @RequestHeader(name = "X-Chair-Session", required = false) String chairSessionHeader,
+            HttpServletRequest httpRequest) {
+        String sessionToken = resolveChairSessionToken(chairCode, chairSessionHeader, httpRequest);
+        return requireSplitService().cancelSplitShare(chairCode, secret, sessionToken, splitJoinToken, intentId);
+    }
+
+    @PostMapping("/orders/{orderId}/split-bill/config")
+    @Operation(summary = "Configure equal shares or split mode via order tracking token")
+    public ChairSplitBillService.SplitBillStateResponse configureOrderSplit(@PathVariable String orderId,
+            @RequestParam("token") String trackingToken,
+            @RequestParam(name = "st", required = false) String splitJoinToken,
+            @Valid @RequestBody ChairSplitBillService.SplitConfigRequest request) {
+        return requireSplitService().updateOrderSplitConfig(orderId, trackingToken, splitJoinToken, request);
+    }
+
+    @PostMapping("/orders/{orderId}/split-bill/shares/{intentId}/cancel")
+    @Operation(summary = "Cancel an unpaid split share and release claimed dishes via order tracking token")
+    public ChairSplitBillService.SplitBillStateResponse cancelOrderSplitShare(@PathVariable String orderId,
+            @PathVariable String intentId,
+            @RequestParam("token") String trackingToken,
+            @RequestParam(name = "st", required = false) String splitJoinToken) {
+        return requireSplitService().cancelOrderSplitShare(orderId, trackingToken, splitJoinToken, intentId);
+    }
+
+    private ChairSplitBillService requireSplitService() {
+        if (splitBills == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE, "Split bill service is unavailable");
+        }
+        return splitBills;
     }
 
     @PostMapping("/orders/{orderId}/feedback")
@@ -304,7 +422,25 @@ public class CustomerPublicApiController {
             String waiterPaymentMode, String waiterUpiUri, Long waiterPaymentAmountPaise,
             Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt,
             String receiptHeader, String receiptFooter, Boolean selfCheckoutEnabled,
-            Boolean payAtCounterEnabled) {
+            Boolean payAtCounterEnabled, Long paidPaise, Long balanceDuePaise) {
+        public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
+                List<CustomerPublicApiService.OrderItemResponse> items, long subtotalPaise, long taxPaise,
+                long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,
+                String tableLabel, String paymentStatus, String paymentMethod, String receiptNumber,
+                Instant receiptCreatedAt, Long cgstPaise, Long sgstPaise, Long vatPaise, Long discountPaise,
+                String hotelGstin, String hotelAddress, String hotelPhone, String chairCode, String settledBy,
+                String waiterPaymentMode, String waiterUpiUri, Long waiterPaymentAmountPaise,
+                Integer feedbackRating, List<String> feedbackTags, Instant feedbackCreatedAt,
+                String receiptHeader, String receiptFooter, Boolean selfCheckoutEnabled,
+                Boolean payAtCounterEnabled) {
+            this(orderId, orderNumber, status, kitchenStatus, items, subtotalPaise, taxPaise, totalPaise,
+                    createdAt, updatedAt, hotelName, tableCode, tableLabel, paymentStatus, paymentMethod,
+                    receiptNumber, receiptCreatedAt, cgstPaise, sgstPaise, vatPaise, discountPaise,
+                    hotelGstin, hotelAddress, hotelPhone, chairCode, settledBy,
+                    waiterPaymentMode, waiterUpiUri, waiterPaymentAmountPaise, feedbackRating, feedbackTags,
+                    feedbackCreatedAt, receiptHeader, receiptFooter, selfCheckoutEnabled, payAtCounterEnabled,
+                    null, null);
+        }
         public OrderStatusResponse(String orderId, String orderNumber, String status, String kitchenStatus,
                 List<CustomerPublicApiService.OrderItemResponse> items, long subtotalPaise, long taxPaise,
                 long totalPaise, Instant createdAt, Instant updatedAt, String hotelName, String tableCode,

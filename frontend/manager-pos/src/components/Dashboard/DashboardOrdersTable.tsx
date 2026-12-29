@@ -733,6 +733,17 @@ export function DashboardOrdersTable({
                   null;
                 const rowSubtotal = isGroupSummary ? group.totalSubtotal : order.subtotal;
                 const rowGrandTotal = isGroupSummary ? group.totalGrandTotal : order.grandTotal;
+                const rowPaidAmount = isGroupSummary
+                  ? Number(
+                      group.orders
+                        .reduce((sum, o) => sum + (o.paidAmount ?? 0), 0)
+                        .toFixed(2),
+                    )
+                  : Number((order.paidAmount ?? 0).toFixed(2));
+                const rowBalanceDue = Math.max(
+                  0,
+                  Number((rowGrandTotal - rowPaidAmount).toFixed(2)),
+                );
                 const rowItemsSummary = isGroupSummary
                   ? summarizeOrdersItems(group.orders)
                   : summarizeItems(order);
@@ -831,6 +842,11 @@ export function DashboardOrdersTable({
                       style={{ fontFamily: "'JetBrains Mono', monospace" }}
                     >
                       {formatInr(rowGrandTotal)}
+                      {order.paymentStatus === "PARTIAL" && rowPaidAmount > 0 ? (
+                        <div className="text-[10.5px] font-semibold text-[#15803D] leading-tight mt-0.5 whitespace-nowrap">
+                          Paid {formatInr(rowPaidAmount)} · Due {formatInr(rowBalanceDue)}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="py-3 px-space-md whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
@@ -1092,12 +1108,17 @@ export function DashboardOrdersTable({
               ? Number((cashAmount - collectDue).toFixed(2))
               : 0;
           return (
-            <div data-testid="collect-payment-modal" className="min-h-[460px] flex flex-col">
+            <div data-testid="collect-payment-modal" className="max-h-[80dvh] min-h-[460px] flex flex-col overflow-hidden">
               <WaiterTabletPaymentPanel
                 tableCode={
                   collectOrder.chairCode ??
                   collectOrder.tableCode ??
                   collectOrder.orderNumber
+                }
+                chairCodeForSplit={
+                  collectOrder.chairCode ??
+                  collectOrder.tableCode ??
+                  undefined
                 }
                 paymentOrders={[collectOrder]}
                 paymentTotal={collectDue}

@@ -68,4 +68,7 @@ export interface ReceiptProps {
   reprintedAt?: string;
   currency?: string;
   className?: string;
+  paidAmount?: number;
+  balanceDue?: number;
+  paidSharesSummary?: Array<{ label: string; method: string; amount: number }>;
 }

@@ -17,7 +17,14 @@ public final class PlatformHotelDtos {
 
     public record HotelSettings(String hotelId, BigDecimal cgstRate, BigDecimal sgstRate, BigDecimal vatRate,
             String receiptHeader, String receiptFooter, boolean selfCheckoutEnabled,
-            boolean payAtCounterEnabled) { }
+            boolean payAtCounterEnabled, boolean splitBillEnabled) {
+        public HotelSettings(String hotelId, BigDecimal cgstRate, BigDecimal sgstRate, BigDecimal vatRate,
+                String receiptHeader, String receiptFooter, boolean selfCheckoutEnabled,
+                boolean payAtCounterEnabled) {
+            this(hotelId, cgstRate, sgstRate, vatRate, receiptHeader, receiptFooter,
+                    selfCheckoutEnabled, payAtCounterEnabled, true);
+        }
+    }
 
     @Schema(description = "Only supplied fields are updated; tax rates must be between 0 and 28 percent")
     public record HotelSettingsPatch(
@@ -28,7 +35,20 @@ public final class PlatformHotelDtos {
             @Size(max = 200) String receiptFooter,
             Boolean selfCheckoutEnabled,
             Boolean payAtCounterEnabled,
-            Boolean applyToAllItems) {
+            Boolean applyToAllItems,
+            Boolean splitBillEnabled) {
+        public HotelSettingsPatch(
+                BigDecimal cgstRate,
+                BigDecimal sgstRate,
+                BigDecimal vatRate,
+                String receiptHeader,
+                String receiptFooter,
+                Boolean selfCheckoutEnabled,
+                Boolean payAtCounterEnabled,
+                Boolean applyToAllItems) {
+            this(cgstRate, sgstRate, vatRate, receiptHeader, receiptFooter,
+                    selfCheckoutEnabled, payAtCounterEnabled, applyToAllItems, null);
+        }
         public HotelSettingsPatch(
                 BigDecimal cgstRate,
                 BigDecimal sgstRate,
@@ -38,7 +58,7 @@ public final class PlatformHotelDtos {
                 Boolean selfCheckoutEnabled,
                 Boolean payAtCounterEnabled) {
             this(cgstRate, sgstRate, vatRate, receiptHeader, receiptFooter,
-                    selfCheckoutEnabled, payAtCounterEnabled, Boolean.FALSE);
+                    selfCheckoutEnabled, payAtCounterEnabled, Boolean.FALSE, null);
         }
     }
 

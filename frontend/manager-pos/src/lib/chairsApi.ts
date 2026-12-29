@@ -411,3 +411,93 @@ export async function getChairWaiters(
     return [{ id, username, roleName, active }];
   });
 }
+
+export interface ChairSplitShareView {
+  intentId: string;
+  shareIndex: number;
+  totalShares: number;
+  splitMode: string;
+  method: string;
+  amountPaise: number;
+  loyaltyAppliedPaise: number;
+  status: string;
+  refundStatus?: string | null;
+  expiresAt?: string | null;
+}
+
+export interface ChairSplitSessionView {
+  splitSessionId?: string | null;
+  chairCode: string;
+  splitEnabled: boolean;
+  splitMode: string;
+  modeLocked: boolean;
+  totalShares: number;
+  paidSharesCount: number;
+  grandTotalPaise: number;
+  paidPaise: number;
+  writeOffPaise: number;
+  remainingDuePaise: number;
+  availableToReservePaise: number;
+  pendingOnlinePaise: number;
+  pendingCashPaise: number;
+  overpaidCreditPaise: number;
+  heldItemCount?: number;
+  shares: ChairSplitShareView[];
+}
+
+export const CHAIR_SPLIT_SESSION_KEY = ["pos", "chair-split-session"] as const;
+
+export async function getChairSplitSession(
+  chairCode: string,
+  signal?: AbortSignal,
+): Promise<ChairSplitSessionView> {
+  const response = await apiClient.get<ChairSplitSessionView>(
+    `/chairs/${encodeURIComponent(chairCode)}/split-session`,
+    { signal },
+  );
+  return response.data;
+}
+
+export interface ChairRemainingSettlementResult {
+  chairCode: string;
+  settledOrders: number;
+  settledAmount: number;
+  writeOff: boolean;
+  method: string;
+}
+
+/**
+ * Settle or write off any remaining unpaid chair split balance (`POST /api/v1/chairs/{chairCode}/split-session/settle-remaining`).
+ */
+export async function settleChairRemainingBalance(
+  chairCode: string,
+  payload: {
+    method?: "CASH" | "CARD";
+    reference?: string;
+    writeOff?: boolean;
+    reason?: string;
+  },
+  signal?: AbortSignal,
+): Promise<ChairRemainingSettlementResult> {
+  const response = await apiClient.post<ChairRemainingSettlementResult>(
+    `/chairs/${encodeURIComponent(chairCode)}/split-session/settle-remaining`,
+    payload,
+    { signal },
+  );
+  return response.data;
+}
+
+/**
+ * Confirm Cash received for an individual customer split share (`POST /api/v1/orders/group-payment-intents/{intentId}/cash-confirmation`).
+ */
+export async function confirmSplitCashShare(
+  intentId: string,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  const response = await apiClient.post(
+    `/orders/group-payment-intents/${encodeURIComponent(intentId)}/cash-confirmation`,
+    undefined,
+    { signal },
+  );
+  return response.data;
+}
