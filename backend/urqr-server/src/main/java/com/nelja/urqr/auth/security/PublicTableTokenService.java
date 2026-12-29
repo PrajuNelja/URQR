@@ -35,6 +35,7 @@ public class PublicTableTokenService {
 
     private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final String TOKEN_TYPE = "customer_tracking";
+    private static final String SPLIT_JOIN_TOKEN_TYPE = "chair_split_pay_only";
     private static final Base64.Encoder BASE64_URL = Base64.getUrlEncoder().withoutPadding();
     private static final Base64.Decoder BASE64_URL_DECODER = Base64.getUrlDecoder();
     private static final TypeReference<Map<String, Object>> CLAIMS_TYPE = new TypeReference<>() { };
@@ -157,6 +158,53 @@ public class PublicTableTokenService {
                     && claims.get("jti") instanceof String jti && !jti.isBlank()
                     && issuedAt <= now + 30 && expiresAt > now && expiresAt > issuedAt
                     && expiresAt - issuedAt <= trackingTtl.toSeconds();
+        } catch (RuntimeException | GeneralSecurityException | IOException exception) {
+            return false;
+        }
+    }
+
+    /** Issues a Pay-Only split pass bound to the chair's active session lock timestamp (vacate invalidates it). */
+    public String issueChairSplitJoinToken(String hotelId, String chairId, String chairCode, Instant sessionLockedAt) {
+        requireIdentifier(hotelId, "hotelId");
+        requireIdentifier(chairId, "chairId");
+        requireIdentifier(chairCode, "chairCode");
+        Instant lockedAt = (sessionLockedAt == null ? now() : sessionLockedAt)
+                .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        Instant issuedAt = now();
+        Map<String, Object> claims = new LinkedHashMap<>();
+        claims.put("typ", SPLIT_JOIN_TOKEN_TYPE);
+        claims.put("sub", "chair_split:" + chairId);
+        claims.put("hotel_id", hotelId);
+        claims.put("chair_id", chairId);
+        claims.put("chair_code", chairCode);
+        claims.put("lock_iat", lockedAt.getEpochSecond());
+        claims.put("iat", issuedAt.getEpochSecond());
+        claims.put("exp", issuedAt.plus(Duration.ofHours(12)).getEpochSecond());
+        return sign(claims);
+    }
+
+    /** Verifies that a Pay-Only split token is cryptographically valid and still bound to the current chair lock. */
+    public boolean isValidChairSplitJoinToken(String token, String hotelId, String chairId,
+            Instant currentSessionLockedAt) {
+        if (token == null || hotelId == null || chairId == null || currentSessionLockedAt == null
+                || token.length() > 2048) {
+            return false;
+        }
+        try {
+            Map<String, Object> claims = verify(token);
+            long issuedAt = number(claims.get("iat"));
+            long expiresAt = number(claims.get("exp"));
+            long lockClaim = number(claims.get("lock_iat"));
+            long currentLockEpoch = currentSessionLockedAt
+                    .truncatedTo(java.time.temporal.ChronoUnit.SECONDS).getEpochSecond();
+            long now = now().getEpochSecond();
+            return SPLIT_JOIN_TOKEN_TYPE.equals(claims.get("typ"))
+                    && hotelId.equals(claims.get("hotel_id"))
+                    && chairId.equals(claims.get("chair_id"))
+                    && ("chair_split:" + chairId).equals(claims.get("sub"))
+                    && lockClaim == currentLockEpoch
+                    && issuedAt <= now + 30
+                    && expiresAt > now;
         } catch (RuntimeException | GeneralSecurityException | IOException exception) {
             return false;
         }
