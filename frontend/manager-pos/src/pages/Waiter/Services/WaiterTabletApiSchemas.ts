@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { KitchenOrderItemSchema, KitchenStatusSchema } from "@urqr/types";
+import {
+  KitchenOrderItemSchema,
+  KitchenStatusSchema,
+  PublicItemPromoEvaluationSchema,
+} from "@urqr/types";
 
 import type { BackendKitchenStatus } from "../../Table_Management/Types/Orders";
 import type {
@@ -233,6 +237,7 @@ export const WaiterMenuItemSchema = z.object({
   veg: z.boolean().nullable().optional(),
   isVeg: z.boolean().nullable().optional(),
   addons: z.array(WaiterMenuItemAddonSchema).optional(),
+  promo: PublicItemPromoEvaluationSchema.nullable().optional(),
 });
 
 export const WaiterMenuItemListSchema = z.array(WaiterMenuItemSchema);
@@ -249,6 +254,8 @@ export const WaiterOrderLineInputSchema = z.object({
   quantity: z.number().int().min(1).max(999),
   addonIds: z.array(z.string().trim().min(1)).max(40).optional(),
   notes: z.string().trim().max(500).optional(),
+  comboSelections: z.record(z.string(), z.string()).optional(),
+  expectedUnitPricePaise: z.number().int().nonnegative().optional(),
 });
 
 export const CreateWaiterOrderPayloadSchema = z
@@ -260,6 +267,7 @@ export const CreateWaiterOrderPayloadSchema = z
     chairCode: z.string().trim().min(1, "Chair code is required").max(32).optional(),
     tableCode: z.string().trim().min(1, "Chair code is required").max(32).optional(),
     orderType: z.enum(["DINE_IN", "TAKEAWAY"]).default("DINE_IN"),
+    couponCode: z.string().trim().max(24).optional(),
     payments: z
       .array(
         z.object({
@@ -299,6 +307,11 @@ export const WaiterKitchenTicketSchema = z.object({
   tableLabel: z.string().nullable().optional(),
   tableNumber: z.string().nullable().optional(),
   customerName: z.string().nullable().optional(),
+  etaMinMinutes: z.number().int().nonnegative().nullable().optional(),
+  etaMaxMinutes: z.number().int().nonnegative().nullable().optional(),
+  overdue: z.boolean().nullable().optional(),
+  overdueMinutes: z.number().int().positive().nullable().optional(),
+  serverTime: z.string().nullable().optional(),
 });
 
 export const WaiterKitchenTicketListSchema = z.array(WaiterKitchenTicketSchema);

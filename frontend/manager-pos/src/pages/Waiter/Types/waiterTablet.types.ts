@@ -1,4 +1,4 @@
-import type { KitchenOrderItem, KitchenStatus } from "@urqr/types";
+import type { KitchenOrderItem, KitchenStatus, PublicItemPromoEvaluation } from "@urqr/types";
 
 import type {
   BackendKitchenStatus,
@@ -129,6 +129,7 @@ export interface WaiterMenuItem {
   veg?: boolean | null;
   isVeg?: boolean | null;
   addons?: WaiterMenuItemAddon[];
+  promo?: PublicItemPromoEvaluation | null;
 }
 
 export interface WaiterOrderLineInput {
@@ -136,6 +137,8 @@ export interface WaiterOrderLineInput {
   quantity: number;
   addonIds?: string[];
   notes?: string;
+  comboSelections?: Record<string, string>;
+  expectedUnitPricePaise?: number;
 }
 
 export interface CreateWaiterOrderPayload {
@@ -143,6 +146,7 @@ export interface CreateWaiterOrderPayload {
   chairCode?: string;
   tableCode?: string;
   orderType?: "DINE_IN" | "TAKEAWAY";
+  couponCode?: string;
   payments?: Array<{
     method: "CASH" | "UPI" | "CARD";
     amount: number;
@@ -166,6 +170,10 @@ export interface WaiterKitchenTicket {
   tableLabel?: string | null;
   tableNumber?: string | null;
   customerName?: string | null;
+  etaMinMinutes?: number | null;
+  etaMaxMinutes?: number | null;
+  overdue?: boolean | null;
+  overdueMinutes?: number | null;
 }
 
 export interface WaiterFloorPageProps {
