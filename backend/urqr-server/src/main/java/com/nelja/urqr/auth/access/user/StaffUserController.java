@@ -7,6 +7,7 @@ import com.nelja.urqr.auth.audit.AuditService;
 import com.nelja.urqr.auth.security.CurrentHotel;
 import com.nelja.urqr.auth.security.RedisAuthStateService;
 import com.nelja.urqr.common.id.BusinessIdGenerator;
+import com.nelja.urqr.common.access.SaasCapacityGuard;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -49,16 +50,23 @@ public class StaffUserController {
     private final RedisAuthStateService authState;
     private final BusinessIdGenerator ids;
     private final com.nelja.urqr.common.access.HotelKitchenStationService stationService;
+    private final SaasCapacityGuard saasCapacity;
 
     public StaffUserController(StaffUserRepository users, RoleRepository roles, CurrentHotel tenant,
             PasswordEncoder encoder, AuditService audit, RedisAuthStateService authState, BusinessIdGenerator ids) {
-        this(users, roles, tenant, encoder, audit, authState, ids, null);
+        this(users, roles, tenant, encoder, audit, authState, ids, null, null);
+    }
+
+    public StaffUserController(StaffUserRepository users, RoleRepository roles, CurrentHotel tenant,
+            PasswordEncoder encoder, AuditService audit, RedisAuthStateService authState, BusinessIdGenerator ids,
+            com.nelja.urqr.common.access.HotelKitchenStationService stationService) {
+        this(users, roles, tenant, encoder, audit, authState, ids, stationService, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public StaffUserController(StaffUserRepository users, RoleRepository roles, CurrentHotel tenant,
             PasswordEncoder encoder, AuditService audit, RedisAuthStateService authState, BusinessIdGenerator ids,
-            com.nelja.urqr.common.access.HotelKitchenStationService stationService) {
+            com.nelja.urqr.common.access.HotelKitchenStationService stationService, SaasCapacityGuard saasCapacity) {
         this.users = users;
         this.roles = roles;
         this.tenant = tenant;
@@ -67,6 +75,7 @@ public class StaffUserController {
         this.authState = authState;
         this.ids = ids;
         this.stationService = stationService;
+        this.saasCapacity = saasCapacity;
     }
 
     @PostMapping
@@ -75,6 +84,7 @@ public class StaffUserController {
         String hotelId = tenant.hotelId(jwt);
         Role role = requestedRole(request.roleId(), hotelId);
         checkCanCreateRole(jwt, role);
+        if (saasCapacity != null) saasCapacity.assertCanAddStaff(hotelId, role.getName(), 1);
         if (request.password().length() < 8) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password must be at least 8 characters");
         }
@@ -126,6 +136,12 @@ public class StaffUserController {
         Role nextRole = request.roleId() == null ? previousRole : requestedRole(request.roleId(), hotelId);
         if (request.roleId() != null) {
             checkCanCreateRole(jwt, nextRole);
+            if (user.isActive()
+                    && (HotelStaffRole.MANAGER.name().equals(previousRole.getName())
+                            != HotelStaffRole.MANAGER.name().equals(nextRole.getName()))
+                    && saasCapacity != null) {
+                saasCapacity.assertCanAddStaff(hotelId, nextRole.getName(), 1);
+            }
         }
 
         if (!previousRole.getId().equals(nextRole.getId())
@@ -175,6 +191,9 @@ public class StaffUserController {
 
         String oldStatus = user.getStatus();
         boolean active = request.isActive();
+        if (active && !user.isActive() && saasCapacity != null) {
+            saasCapacity.assertCanAddStaff(hotelId, role.getName(), 1);
+        }
         user.setStatus(active ? "ACTIVE" : "SUSPENDED");
         users.save(user);
         authState.invalidateStaffAuthorization(hotelId, user.getId());

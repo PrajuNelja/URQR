@@ -28,6 +28,8 @@ interface PlanDraft {
   annualPrice: string;
   maxHotels: string;
   maxActiveChairsPerHotel: string;
+  maxManagersPerHotel: string;
+  maxStaffPerHotel: string;
   trialDays: string;
   enabledModules: string[];
 }
@@ -40,6 +42,8 @@ const emptyDraft: PlanDraft = {
   annualPrice: "",
   maxHotels: "",
   maxActiveChairsPerHotel: "",
+  maxManagersPerHotel: "",
+  maxStaffPerHotel: "",
   trialDays: "0",
   enabledModules: ["CUSTOMER_QR", "WAITER_MOBILE", "WAITER_TABLET", "KITCHEN_KDS", "MANAGER_POS"],
 };
@@ -80,6 +84,8 @@ function draftFromPlan(plan: SaasPlan): PlanDraft {
     annualPrice: toRupees(plan.annualPricePaise),
     maxHotels: plan.maxHotels?.toString() ?? "",
     maxActiveChairsPerHotel: plan.maxActiveChairsPerHotel?.toString() ?? "",
+    maxManagersPerHotel: plan.maxManagersPerHotel?.toString() ?? "",
+    maxStaffPerHotel: plan.maxStaffPerHotel?.toString() ?? "",
     trialDays: plan.trialDays.toString(),
     enabledModules: [...plan.enabledModules],
   };
@@ -151,6 +157,8 @@ export function PlatformSaasPlansPage() {
         annualPricePaise: parseRupees(draft.annualPrice, "Annual price", false),
         maxHotels: parsePositiveLimit(draft.maxHotels, "Hotel allowance"),
         maxActiveChairsPerHotel: parsePositiveLimit(draft.maxActiveChairsPerHotel, "Chair allowance per hotel"),
+        maxManagersPerHotel: parsePositiveLimit(draft.maxManagersPerHotel, "Manager allowance per hotel"),
+        maxStaffPerHotel: parsePositiveLimit(draft.maxStaffPerHotel, "Staff allowance per hotel"),
         trialDays,
         enabledModules: draft.enabledModules,
         published: publish,
@@ -239,7 +247,7 @@ export function PlatformSaasPlansPage() {
           <div className="mt-4 flex flex-col gap-2">
             {(plansQuery.data ?? []).map((plan) => <button key={plan.planCode} type="button" onClick={() => choosePlan(plan)} className={`rounded-xl border p-3 text-left ${selectedCode === plan.planCode ? "border-(--urqr-primary) bg-(--urqr-surface-alt) ring-1 ring-(--urqr-primary)" : "border-(--urqr-border) hover:border-(--urqr-primary)"}`}>
               <div className="flex items-center justify-between gap-2"><span className="font-bold">{plan.displayName}</span><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${plan.published ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"}`}>{plan.published ? plan.razorpayMonthlyPlanId && plan.razorpayConfigured ? "Published" : "Published · payment setup" : "Draft"}</span></div>
-              <p className="mt-1 text-[11px] text-(--urqr-text-muted)">{plan.planCode} · {plan.maxHotels == null ? "unlimited hotels" : `${plan.maxHotels} hotels`} · {plan.maxActiveChairsPerHotel == null ? "unlimited chairs per hotel" : `${plan.maxActiveChairsPerHotel} chairs per hotel`}</p>
+              <p className="mt-1 text-[11px] text-(--urqr-text-muted)">{plan.planCode} · {plan.maxHotels == null ? "unlimited hotels" : `${plan.maxHotels} hotels`} · {plan.maxActiveChairsPerHotel == null ? "unlimited chairs per hotel" : `${plan.maxActiveChairsPerHotel} chairs per hotel`} · {plan.maxManagersPerHotel == null ? "unlimited managers per hotel" : `${plan.maxManagersPerHotel} managers per hotel`} · {plan.maxStaffPerHotel == null ? "unlimited staff per hotel" : `${plan.maxStaffPerHotel} staff per hotel`}</p>
             </button>)}
             {!plansQuery.data?.length && <p className="rounded-lg bg-(--urqr-surface-alt) p-3 text-sm text-(--urqr-text-secondary)">No plans are configured yet.</p>}
           </div>
@@ -254,6 +262,8 @@ export function PlatformSaasPlansPage() {
             <Field label="Annual taxable price (₹), optional"><input inputMode="decimal" value={draft.annualPrice} onChange={(event) => updateDraft("annualPrice", event.target.value)} placeholder="Leave blank to disable annual billing" className={inputClass} /></Field>
             <Field label="Hotel allowance, blank = unlimited"><input inputMode="numeric" value={draft.maxHotels} onChange={(event) => updateDraft("maxHotels", event.target.value)} placeholder="e.g. 3" className={inputClass} /></Field>
             <Field label="Active chairs per hotel, blank = unlimited"><input inputMode="numeric" value={draft.maxActiveChairsPerHotel} onChange={(event) => updateDraft("maxActiveChairsPerHotel", event.target.value)} placeholder="e.g. 40" className={inputClass} /></Field>
+            <Field label="Active managers per hotel, blank = unlimited"><input inputMode="numeric" value={draft.maxManagersPerHotel} onChange={(event) => updateDraft("maxManagersPerHotel", event.target.value)} placeholder="e.g. 3" className={inputClass} /></Field>
+            <Field label="Active staff per hotel (excluding managers), blank = unlimited"><input inputMode="numeric" value={draft.maxStaffPerHotel} onChange={(event) => updateDraft("maxStaffPerHotel", event.target.value)} placeholder="e.g. 20" className={inputClass} /></Field>
             <Field label="Trial days (0–90)"><input inputMode="numeric" value={draft.trialDays} onChange={(event) => updateDraft("trialDays", event.target.value)} className={inputClass} /></Field>
             <Field label="Description"><input value={draft.description} onChange={(event) => updateDraft("description", event.target.value)} maxLength={500} className={inputClass} /></Field>
           </div>

@@ -309,6 +309,8 @@ export const SaasPlanSchema = z.object({
   annualPricePaise: z.number().nullable(),
   maxHotels: z.number().int().nullable(),
   maxActiveChairsPerHotel: z.number().int().nullable(),
+  maxManagersPerHotel: z.number().int().nullable().optional().default(null),
+  maxStaffPerHotel: z.number().int().nullable().optional().default(null),
   trialDays: z.number().int(),
   enabledModules: z.array(z.string()),
   razorpayMonthlyPlanId: z.string().nullable(),
@@ -431,6 +433,8 @@ export const SaasSubscriptionSchema = z.object({
   version: z.number().int(),
   maxHotels: z.number().int().nullable(),
   maxActiveChairsPerHotel: z.number().int().nullable(),
+  maxManagersPerHotel: z.number().int().nullable().optional().default(null),
+  maxStaffPerHotel: z.number().int().nullable().optional().default(null),
 });
 export type SaasSubscription = z.infer<typeof SaasSubscriptionSchema>;
 
@@ -442,6 +446,10 @@ export const SaasHotelQuotaSchema = z.object({
   chairAllowance: z.number().int().nullable(),
   softLockedChairs: z.number().int().nonnegative(),
   quotaMultiplier: z.number(),
+  activeManagers: z.number().int().nonnegative().optional().default(0),
+  managerAllowance: z.number().int().nullable().optional().default(null),
+  activeStaff: z.number().int().nonnegative().optional().default(0),
+  staffAllowance: z.number().int().nullable().optional().default(null),
 });
 export const SaasInvoiceSchema = z.object({
   id: z.string(),

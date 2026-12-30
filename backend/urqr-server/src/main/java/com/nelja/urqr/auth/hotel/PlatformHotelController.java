@@ -55,7 +55,7 @@ import org.springframework.web.server.ResponseStatusException;
 @SecurityRequirement(name = "bearerAuth")
 public class PlatformHotelController {
 
-    private static final List<String> DEFAULT_ROLES = List.of("MANAGER", "CASHIER", "COOK");
+    private static final List<String> DEFAULT_ROLES = List.of("MANAGER", "CASHIER", "COOK", "WAITER");
 
     private final HotelRepository hotels;
     private final RoleRepository roles;

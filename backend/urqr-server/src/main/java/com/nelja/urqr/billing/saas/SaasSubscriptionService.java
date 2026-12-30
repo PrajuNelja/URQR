@@ -117,9 +117,10 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
             jdbc.update("""
                     INSERT INTO saas_plan
                       (plan_code, display_name, description, monthly_price_paise, annual_price_paise,
-                       max_hotels, max_active_chairs_per_hotel, trial_days, enabled_modules,
+                       max_hotels, max_active_chairs_per_hotel, max_managers_per_hotel, max_staff_per_hotel,
+                       trial_days, enabled_modules,
                        razorpay_monthly_plan_id, razorpay_annual_plan_id, published, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, clock_timestamp())
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, clock_timestamp())
                     ON CONFLICT (plan_code) DO UPDATE SET
                       display_name = EXCLUDED.display_name,
                       description = EXCLUDED.description,
@@ -127,6 +128,8 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
                       annual_price_paise = EXCLUDED.annual_price_paise,
                       max_hotels = EXCLUDED.max_hotels,
                       max_active_chairs_per_hotel = EXCLUDED.max_active_chairs_per_hotel,
+                      max_managers_per_hotel = EXCLUDED.max_managers_per_hotel,
+                      max_staff_per_hotel = EXCLUDED.max_staff_per_hotel,
                       trial_days = EXCLUDED.trial_days,
                       enabled_modules = EXCLUDED.enabled_modules,
                       razorpay_monthly_plan_id = EXCLUDED.razorpay_monthly_plan_id,
@@ -135,7 +138,8 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
                       updated_at = clock_timestamp()
                     """, planCode, request.displayName().trim(), safeDescription(request.description()),
                     request.monthlyPricePaise(), request.annualPricePaise(), request.maxHotels(),
-                    request.maxActiveChairsPerHotel(), request.trialDays(), modules,
+                    request.maxActiveChairsPerHotel(), request.maxManagersPerHotel(), request.maxStaffPerHotel(),
+                    request.trialDays(), modules,
                     monthlyPlanId, annualPlanId, request.published());
             if (request.published() && monthlyPlanId != null && !monthlyPlanId.isBlank()) {
                 jdbc.update("""
@@ -188,7 +192,8 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
                            sub.current_period_start, sub.current_period_end,
                            sub.trial_ends_at, sub.grace_ends_at, sub.cancel_at_period_end,
                            sub.pending_plan_code, sub.pending_interval, sub.checkout_url, sub.version,
-                           plan.max_hotels, plan.max_active_chairs_per_hotel
+                           plan.max_hotels, plan.max_active_chairs_per_hotel,
+                           plan.max_managers_per_hotel, plan.max_staff_per_hotel
                       FROM saas_subscription sub JOIN saas_plan plan ON plan.plan_code = sub.plan_code
                      WHERE sub.hotel_group_id = ?
                     """, rs -> rs.next() ? subscription(rs) : null, groupId);
@@ -897,7 +902,7 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
     }
 
     private List<HotelQuotaView> loadHotelQuotas(String groupId, SubscriptionView subscription) {
-        return jdbc.query("""
+        List<HotelQuotaView> quotas = jdbc.query("""
                 SELECT hotel_row.id, hotel_row.name, hotel_row.status,
                        count(chair.id) FILTER (WHERE chair.active) AS active_chairs,
                        count(chair.id) FILTER (WHERE chair.active AND chair.saas_plan_locked) AS locked_chairs,
@@ -915,8 +920,32 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
                     .multiply(rs.getBigDecimal("multiplier")).setScale(0, RoundingMode.CEILING).intValue();
             return new HotelQuotaView(rs.getString("id"), rs.getString("name"), rs.getString("status"),
                     rs.getInt("active_chairs"), effective, rs.getInt("locked_chairs"),
-                    rs.getBigDecimal("multiplier"));
+                    rs.getBigDecimal("multiplier"), 0,
+                    subscription == null ? null : subscription.maxManagersPerHotel(), 0,
+                    subscription == null ? null : subscription.maxStaffPerHotel());
         }, groupId);
+
+        List<HotelQuotaView> complete = new ArrayList<>(quotas.size());
+        for (HotelQuotaView hotel : quotas) {
+            rls.bindHotel(hotel.hotelId());
+            int managers = jdbc.queryForObject("""
+                    SELECT count(*)
+                      FROM staff_user staff
+                      JOIN hotel_role role ON role.hotel_id = staff.hotel_id AND role.id = staff.role_id
+                     WHERE staff.hotel_id = ? AND staff.status = 'ACTIVE' AND role.name = 'MANAGER'
+                    """, Integer.class, hotel.hotelId());
+            int staff = jdbc.queryForObject("""
+                    SELECT count(*)
+                      FROM staff_user staff
+                      JOIN hotel_role role ON role.hotel_id = staff.hotel_id AND role.id = staff.role_id
+                     WHERE staff.hotel_id = ? AND staff.status = 'ACTIVE' AND role.name <> 'MANAGER'
+                    """, Integer.class, hotel.hotelId());
+            complete.add(new HotelQuotaView(hotel.hotelId(), hotel.hotelName(), hotel.hotelStatus(),
+                    hotel.activeChairs(), hotel.chairAllowance(), hotel.softLockedChairs(), hotel.quotaMultiplier(),
+                    managers, hotel.managerAllowance(), staff, hotel.staffAllowance()));
+        }
+        rls.bindHotelGroup(groupId);
+        return complete;
     }
 
     private SubscriptionView currentSubscription(String groupId) {
@@ -926,7 +955,8 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
                        sub.current_period_start, sub.current_period_end, sub.trial_ends_at,
                        sub.grace_ends_at, sub.cancel_at_period_end, sub.pending_plan_code,
                        sub.pending_interval, sub.checkout_url, sub.version,
-                       plan.max_hotels, plan.max_active_chairs_per_hotel
+                       plan.max_hotels, plan.max_active_chairs_per_hotel,
+                       plan.max_managers_per_hotel, plan.max_staff_per_hotel
                   FROM saas_subscription sub JOIN saas_plan plan ON plan.plan_code = sub.plan_code
                  WHERE sub.hotel_group_id = ?
                 """, rs -> rs.next() ? subscription(rs) : null, groupId);
@@ -1051,7 +1081,8 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
 
     private static String planSelect(String suffix) {
         return "SELECT plan_code, display_name, description, monthly_price_paise, annual_price_paise, "
-                + "max_hotels, max_active_chairs_per_hotel, trial_days, enabled_modules, "
+                + "max_hotels, max_active_chairs_per_hotel, max_managers_per_hotel, max_staff_per_hotel, "
+                + "trial_days, enabled_modules, "
                 + "razorpay_monthly_plan_id, razorpay_annual_plan_id, published FROM saas_plan " + suffix;
     }
 
@@ -1059,7 +1090,8 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
         return (rs, row) -> new PlanView(rs.getString("plan_code"), rs.getString("display_name"),
                 rs.getString("description"), nullableLong(rs, "monthly_price_paise"),
                 nullableLong(rs, "annual_price_paise"), nullableInteger(rs, "max_hotels"),
-                nullableInteger(rs, "max_active_chairs_per_hotel"), rs.getInt("trial_days"),
+                nullableInteger(rs, "max_active_chairs_per_hotel"), nullableInteger(rs, "max_managers_per_hotel"),
+                nullableInteger(rs, "max_staff_per_hotel"), rs.getInt("trial_days"),
                 enabledModules(rs.getString("enabled_modules")), rs.getString("razorpay_monthly_plan_id"),
                 rs.getString("razorpay_annual_plan_id"), rs.getBoolean("published"), gateway.isConfigured(),
                 manualPlanActivationEnabled);
@@ -1079,7 +1111,8 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
                 instant(rs, "trial_ends_at"), instant(rs, "grace_ends_at"),
                 rs.getBoolean("cancel_at_period_end"), rs.getString("pending_plan_code"),
                 rs.getString("pending_interval"), rs.getString("checkout_url"), rs.getLong("version"),
-                nullableInteger(rs, "max_hotels"), nullableInteger(rs, "max_active_chairs_per_hotel"));
+                nullableInteger(rs, "max_hotels"), nullableInteger(rs, "max_active_chairs_per_hotel"),
+                nullableInteger(rs, "max_managers_per_hotel"), nullableInteger(rs, "max_staff_per_hotel"));
     }
 
     private static WebhookSubscription webhookSubscription(java.sql.ResultSet rs) throws java.sql.SQLException {
@@ -1139,6 +1172,12 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
         if (request.maxHotels() != null && request.maxHotels() < 1) throw bad("Hotel quota must be positive");
         if (request.maxActiveChairsPerHotel() != null && request.maxActiveChairsPerHotel() < 1) {
             throw bad("Chair quota must be positive");
+        }
+        if (request.maxManagersPerHotel() != null && request.maxManagersPerHotel() < 1) {
+            throw bad("Manager quota must be positive");
+        }
+        if (request.maxStaffPerHotel() != null && request.maxStaffPerHotel() < 1) {
+            throw bad("Staff quota must be positive");
         }
         if (request.trialDays() < 0 || request.trialDays() > 90) throw bad("Trial length must be from 0 to 90 days");
     }
@@ -1279,6 +1318,42 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
     public void assertCanActivateChair(String hotelId) { assertCanAddChairs(hotelId, 1); }
 
     @Override
+    public void assertCanAddStaff(String hotelId, String roleName, int count) {
+        if (count < 1) return;
+        String groupId = groupForHotelInCurrentContext(hotelId);
+        if (groupId == null) return;
+        rls.bindHotelGroup(groupId);
+        QuotaSnapshot quota = lockQuota(groupId);
+        if (quota == null) {
+            rls.bindHotel(hotelId);
+            return;
+        }
+        if (!quota.newSetupAllowed()) {
+            throw conflict("Subscription grace period has ended; renew the plan before adding staff");
+        }
+
+        boolean manager = "MANAGER".equalsIgnoreCase(roleName);
+        Integer allowance = manager ? quota.maxManagers() : quota.maxStaff();
+        if (allowance == null) {
+            rls.bindHotel(hotelId);
+            return;
+        }
+        rls.bindHotel(hotelId);
+        String roleClause = manager ? "role.name = 'MANAGER'" : "role.name <> 'MANAGER'";
+        Integer active = jdbc.queryForObject("""
+                SELECT count(*)
+                  FROM staff_user staff
+                  JOIN hotel_role role ON role.hotel_id = staff.hotel_id AND role.id = staff.role_id
+                 WHERE staff.hotel_id = ? AND staff.status = 'ACTIVE' AND """ + roleClause,
+                Integer.class, hotelId);
+        if ((active == null ? 0 : active) + count > allowance) {
+            throw conflict(manager
+                    ? "Manager limit reached for this hotel under the current SaaS plan"
+                    : "Staff limit reached for this hotel under the current SaaS plan");
+        }
+    }
+
+    @Override
     public void assertCanStartChairOrder(String hotelId, String chairCode) {
         String groupId = groupForHotelInCurrentContext(hotelId);
         if (groupId == null) return;
@@ -1315,12 +1390,14 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
     private QuotaSnapshot lockQuota(String groupId) {
         return jdbc.query("""
                 SELECT sub.status, sub.grace_ends_at, sub.plan_code,
-                       plan.max_hotels, plan.max_active_chairs_per_hotel
+                      plan.max_hotels, plan.max_active_chairs_per_hotel,
+                      plan.max_managers_per_hotel, plan.max_staff_per_hotel
                   FROM saas_subscription sub JOIN saas_plan plan ON plan.plan_code = sub.plan_code
                  WHERE sub.hotel_group_id = ? FOR UPDATE OF sub
                 """, rs -> rs.next() ? new QuotaSnapshot(rs.getString("status"),
                 instant(rs, "grace_ends_at"), rs.getString("plan_code"),
-                nullableInteger(rs, "max_hotels"), nullableInteger(rs, "max_active_chairs_per_hotel")) : null,
+                nullableInteger(rs, "max_hotels"), nullableInteger(rs, "max_active_chairs_per_hotel"),
+                nullableInteger(rs, "max_managers_per_hotel"), nullableInteger(rs, "max_staff_per_hotel")) : null,
                 groupId);
     }
 
@@ -1340,11 +1417,13 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
 
     public record PlanView(String planCode, String displayName, String description,
             Long monthlyPricePaise, Long annualPricePaise, Integer maxHotels,
-            Integer maxActiveChairsPerHotel, int trialDays, List<String> enabledModules,
+            Integer maxActiveChairsPerHotel, Integer maxManagersPerHotel, Integer maxStaffPerHotel,
+            int trialDays, List<String> enabledModules,
             String razorpayMonthlyPlanId, String razorpayAnnualPlanId, boolean published,
             boolean razorpayConfigured, boolean manualPlanActivationEnabled) { }
     public record PlanConfigRequest(String displayName, String description, Long monthlyPricePaise,
             Long annualPricePaise, Integer maxHotels, Integer maxActiveChairsPerHotel,
+            Integer maxManagersPerHotel, Integer maxStaffPerHotel,
             int trialDays, List<String> enabledModules, boolean published) { }
     public record BillingProfileRequest(String legalName, String billingEmail, String phoneE164,
             String gstin, String addressLine, String stateCode, String postalCode) { }
@@ -1355,9 +1434,11 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
             java.time.Instant currentPeriodStart, java.time.Instant currentPeriodEnd,
             java.time.Instant trialEndsAt, java.time.Instant graceEndsAt, boolean cancelAtPeriodEnd,
             String pendingPlanCode, String pendingInterval, String checkoutUrl, long version,
-            Integer maxHotels, Integer maxActiveChairsPerHotel) { }
+            Integer maxHotels, Integer maxActiveChairsPerHotel,
+            Integer maxManagersPerHotel, Integer maxStaffPerHotel) { }
     public record HotelQuotaView(String hotelId, String hotelName, String hotelStatus, int activeChairs,
-            Integer chairAllowance, int softLockedChairs, BigDecimal quotaMultiplier) { }
+            Integer chairAllowance, int softLockedChairs, BigDecimal quotaMultiplier,
+            int activeManagers, Integer managerAllowance, int activeStaff, Integer staffAllowance) { }
     public record InvoiceView(String id, String invoiceNumber, String providerInvoiceId,
             String billingInterval, java.time.Instant periodStart, java.time.Instant periodEnd,
             long taxableAmountPaise, int gstRateBasisPoints, long gstAmountPaise,
@@ -1395,7 +1476,7 @@ public class SaasSubscriptionService implements SaasCapacityGuard, SaasEntitleme
     private record SubscriptionLimits(String status, java.time.Instant graceEndsAt, Integer maxChairs) { }
     private record OutletLimit(String hotelId, BigDecimal multiplier) { }
     private record QuotaSnapshot(String status, java.time.Instant graceEndsAt, String planCode,
-            Integer maxHotels, Integer maxChairs) {
+            Integer maxHotels, Integer maxChairs, Integer maxManagers, Integer maxStaff) {
         boolean newSetupAllowed() {
             return "ACTIVE".equals(status) || "TRIALING".equals(status)
                     || ("PAST_DUE".equals(status) && graceEndsAt != null && graceEndsAt.isAfter(java.time.Instant.now()));

@@ -6,6 +6,7 @@ import com.nelja.urqr.auth.audit.AuditService;
 import com.nelja.urqr.auth.hotel.HotelRepository;
 import com.nelja.urqr.auth.security.HotelRlsContext;
 import com.nelja.urqr.common.id.BusinessIdGenerator;
+import com.nelja.urqr.common.access.SaasCapacityGuard;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -42,9 +43,12 @@ public class PlatformHotelStaffController {
     private final HotelRlsContext rlsContext;
     private final AuditService audit;
     private final BusinessIdGenerator ids;
+    private final SaasCapacityGuard saasCapacity;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public PlatformHotelStaffController(HotelRepository hotels, RoleRepository roles, StaffUserRepository users,
-            PasswordEncoder passwordEncoder, HotelRlsContext rlsContext, AuditService audit, BusinessIdGenerator ids) {
+            PasswordEncoder passwordEncoder, HotelRlsContext rlsContext, AuditService audit, BusinessIdGenerator ids,
+            SaasCapacityGuard saasCapacity) {
         this.hotels = hotels;
         this.roles = roles;
         this.users = users;
@@ -52,6 +56,12 @@ public class PlatformHotelStaffController {
         this.rlsContext = rlsContext;
         this.audit = audit;
         this.ids = ids;
+        this.saasCapacity = saasCapacity;
+    }
+
+    public PlatformHotelStaffController(HotelRepository hotels, RoleRepository roles, StaffUserRepository users,
+            PasswordEncoder passwordEncoder, HotelRlsContext rlsContext, AuditService audit, BusinessIdGenerator ids) {
+        this(hotels, roles, users, passwordEncoder, rlsContext, audit, ids, null);
     }
 
     @PostMapping
@@ -73,6 +83,7 @@ public class PlatformHotelStaffController {
         }
 
         String roleName = request.role().name();
+        if (saasCapacity != null) saasCapacity.assertCanAddStaff(hotelId, roleName, 1);
         Role role = roles.findByHotelIdAndName(hotelId, roleName)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
                         "The requested hotel role is not configured"));

@@ -147,6 +147,8 @@ export function SaasBillingPage() {
                   <div className="mt-3 space-y-1 text-xs text-(--urqr-text-secondary)">
                     <p>{plan.maxHotels == null ? "Unlimited hotels" : `${plan.maxHotels} hotel${plan.maxHotels === 1 ? "" : "s"}`}</p>
                     <p>{plan.maxActiveChairsPerHotel == null ? "Unlimited chairs per hotel" : `${plan.maxActiveChairsPerHotel} chairs per hotel base quota`}</p>
+                    <p>{plan.maxManagersPerHotel == null ? "Unlimited managers per hotel" : `${plan.maxManagersPerHotel} active managers per hotel`}</p>
+                    <p>{plan.maxStaffPerHotel == null ? "Unlimited staff per hotel" : `${plan.maxStaffPerHotel} active staff per hotel, excluding managers`}</p>
                     <p>{plan.trialDays ? `${plan.trialDays}-day trial available` : "No trial"}</p>
                   </div>
                 </button>
@@ -181,12 +183,12 @@ export function SaasBillingPage() {
       </section>
 
       <section className="rounded-2xl border border-(--urqr-border) bg-(--urqr-surface) p-5 sm:p-6">
-        <div className="flex items-center gap-2"><Building2 className="h-5 w-5 text-(--urqr-primary)" /><h2 className="text-lg font-bold">Chair allowance by hotel</h2></div>
-        <p className="mt-1 text-sm text-(--urqr-text-secondary)">Over-limit chairs are soft-locked for new sessions. Existing orders and chair sessions are kept.</p>
+        <div className="flex items-center gap-2"><Building2 className="h-5 w-5 text-(--urqr-primary)" /><h2 className="text-lg font-bold">Usage and allowances by hotel</h2></div>
+        <p className="mt-1 text-sm text-(--urqr-text-secondary)">Chair, manager, and other staff allowances apply independently to each hotel. Staff limits count active accounts; Managers are counted separately. Lowering a plan keeps existing accounts active, but blocks new accounts, role changes into an over-limit category, or reactivation until usage is within the allowance. Over-limit chairs are soft-locked for new sessions.</p>
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[620px] text-left text-sm">
-            <thead><tr className="border-b border-(--urqr-border) text-xs uppercase tracking-wide text-(--urqr-text-muted)"><th className="pb-2">Hotel</th><th className="pb-2">Active chairs</th><th className="pb-2">Allowance</th><th className="pb-2">Soft-locked</th><th className="pb-2">Multiplier</th></tr></thead>
-            <tbody>{data.hotelQuotas.map((hotel) => <tr key={hotel.hotelId} className="border-b border-(--urqr-border)"><td className="py-3 font-semibold">{hotel.hotelName}<span className="ml-2 text-xs font-normal text-(--urqr-text-muted)">{hotel.hotelStatus}</span></td><td className="py-3 tabular-nums">{hotel.activeChairs}</td><td className="py-3 tabular-nums">{hotel.chairAllowance ?? "Unlimited"}</td><td className="py-3 tabular-nums">{hotel.softLockedChairs}</td><td className="py-3 tabular-nums">×{hotel.quotaMultiplier.toFixed(2)}</td></tr>)}</tbody>
+          <table className="w-full min-w-[920px] text-left text-sm">
+            <thead><tr className="border-b border-(--urqr-border) text-xs uppercase tracking-wide text-(--urqr-text-muted)"><th className="pb-2">Hotel</th><th className="pb-2">Active chairs</th><th className="pb-2">Chair allowance</th><th className="pb-2">Soft-locked</th><th className="pb-2">Managers / limit</th><th className="pb-2">Staff / limit</th><th className="pb-2">Multiplier</th></tr></thead>
+            <tbody>{data.hotelQuotas.map((hotel) => <tr key={hotel.hotelId} className="border-b border-(--urqr-border)"><td className="py-3 font-semibold">{hotel.hotelName}<span className="ml-2 text-xs font-normal text-(--urqr-text-muted)">{hotel.hotelStatus}</span></td><td className="py-3 tabular-nums">{hotel.activeChairs}</td><td className="py-3 tabular-nums">{hotel.chairAllowance ?? "Unlimited"}</td><td className="py-3 tabular-nums">{hotel.softLockedChairs}</td><td className="py-3 tabular-nums">{hotel.activeManagers} / {hotel.managerAllowance ?? "Unlimited"}</td><td className="py-3 tabular-nums">{hotel.activeStaff} / {hotel.staffAllowance ?? "Unlimited"}</td><td className="py-3 tabular-nums">{hotel.quotaMultiplier.toFixed(2)}</td></tr>)}</tbody>
           </table>
         </div>
       </section>

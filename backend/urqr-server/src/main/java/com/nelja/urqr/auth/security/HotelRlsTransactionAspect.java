@@ -35,14 +35,21 @@ public class HotelRlsTransactionAspect {
                 String hotelClaim = jwt.getToken().getClaimAsString("hotel_id");
                 if (hotelClaim != null && !hotelClaim.isBlank()) {
                     rlsContext.bindHotel(hotelClaim);
-                }
-                String tenantId = TenantContext.getTenantId();
-                if ((hotelClaim == null || hotelClaim.isBlank()) && tenantId != null && !tenantId.isBlank()) {
-                    rlsContext.bindHotel(tenantId);
-                }
-                String hotelGroupClaim = jwt.getToken().getClaimAsString("hotel_group_id");
-                if (hotelGroupClaim != null && !hotelGroupClaim.isBlank()) {
-                    rlsContext.bindHotelGroup(hotelGroupClaim);
+                } else {
+                    String tenantId = TenantContext.getTenantId();
+                    if (tenantId != null && !tenantId.isBlank()) {
+                        // Property Admin requests with X-Tenant-ID operate on one hotel.
+                        // Do not replace this scope with the owner's broader group scope:
+                        // hotel-scoped tables such as staff_user and hotel_role would then
+                        // be hidden by RLS and their list endpoints would incorrectly return [].
+                        rlsContext.bindHotel(tenantId);
+                    } else {
+                        String hotelGroupClaim = jwt.getToken().getClaimAsString("hotel_group_id");
+                        if (hotelGroupClaim != null && !hotelGroupClaim.isBlank()) {
+                            // Requests without a tenant header (billing/group directory) are group-scoped.
+                            rlsContext.bindHotelGroup(hotelGroupClaim);
+                        }
+                    }
                 }
             }
         }
