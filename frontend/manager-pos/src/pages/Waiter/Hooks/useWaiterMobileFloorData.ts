@@ -8,6 +8,7 @@ import { getReadyKitchenItems } from "../Services/WaiterMobileApi";
 import type {
   CustomerCallItem,
   FloorFilterTab,
+  LiveTableStatusDto,
 } from "../Types/waiterMobile.types";
 import {
   useWaiterTabletFloorData,
@@ -60,19 +61,40 @@ export function useWaiterMobileFloorData(params: UseWaiterMobileFloorDataParams)
 
   const filteredTables = useMemo(() => {
     const needle = params.searchQuery.trim().toLowerCase();
-    return base.liveTables.filter((table) => {
-      const hasCall = callsByTableCode.has(table.tableCode);
-      if (!matchesFloorFilter(table.floorState, params.filterTab, hasCall)) {
-        return false;
+    const seenGroups = new Set<string>();
+    const cards: LiveTableStatusDto[] = [];
+    for (const table of base.liveTables) {
+      const groupId = table.billGroupId;
+      const groupCodes = table.billGroupChairCodes ?? [];
+      let card = table;
+      if (groupId && groupCodes.length > 1) {
+        if (seenGroups.has(groupId)) continue;
+        seenGroups.add(groupId);
+        const groupMembers = base.liveTables.filter((member) => member.billGroupId === groupId);
+        const firstOrder = groupMembers.find((member) => member.orderId);
+        card = {
+          ...table,
+          floorState: table.billGroupFloorState ?? "FREE",
+          orderId: firstOrder?.orderId ?? null,
+          orderNumber: firstOrder?.orderNumber ?? null,
+          orderSource: firstOrder?.orderSource ?? null,
+          itemCount: table.billGroupItemCount ?? 0,
+          grandTotal: table.billGroupGrandTotal ?? 0,
+          balanceDue: table.billGroupBalanceDue ?? 0,
+          tableLabel: `Merged bill ${groupId.slice(0, 8)}`,
+        };
       }
+      const hasCall = callsByTableCode.has(card.tableCode);
+      if (!matchesFloorFilter(card.floorState, params.filterTab, hasCall)) continue;
       if (needle) {
-        const chairAliases = getWaiterFloorChairSearchText(table.tableCode);
-        const hay =
-          `${table.tableCode} ${chairAliases} ${table.tableLabel} ${table.orderNumber ?? ""}`.toLowerCase();
-        if (!hay.includes(needle)) return false;
+        const searchValues = groupId && groupCodes.length > 1
+          ? [...groupCodes, ...(card.billGroupWaiterNames ?? []), groupId]
+          : [card.tableCode, getWaiterFloorChairSearchText(card.tableCode), card.tableLabel, card.orderNumber ?? ""];
+        if (!searchValues.join(" ").toLowerCase().includes(needle)) continue;
       }
-      return true;
-    });
+      cards.push(card);
+    }
+    return cards;
   }, [base.liveTables, callsByTableCode, params.filterTab, params.searchQuery]);
 
   return {

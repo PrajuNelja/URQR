@@ -57,7 +57,16 @@ public class WaiterChairAssignmentGuard {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void assertChairAssignedForUpdate(String hotelId, String waiterId, String chairCode) {
-        List<String> assignments = jdbc.query("""
+        assertChairAssigned(hotelId, waiterId, chairCode, true);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public void assertChairAssigned(String hotelId, String waiterId, String chairCode) {
+        assertChairAssigned(hotelId, waiterId, chairCode, false);
+    }
+
+    private void assertChairAssigned(String hotelId, String waiterId, String chairCode, boolean lockChair) {
+        String sql = """
                 SELECT chair.assigned_waiter_id
                   FROM dining_chair chair
                   JOIN staff_user waiter
@@ -66,8 +75,9 @@ public class WaiterChairAssignmentGuard {
                     ON waiter_role.hotel_id = waiter.hotel_id AND waiter_role.id = waiter.role_id
                    AND waiter_role.name = 'WAITER'
                  WHERE chair.hotel_id = ? AND upper(chair.chair_code) = upper(?) AND chair.active = TRUE
-                 FOR UPDATE OF chair
-                """, (rs, rowNum) -> rs.getString("assigned_waiter_id"), waiterId, hotelId, chairCode);
+                """ + (lockChair ? " FOR UPDATE OF chair" : "");
+        List<String> assignments = jdbc.query(sql,
+                (rs, rowNum) -> rs.getString("assigned_waiter_id"), waiterId, hotelId, chairCode);
         if (assignments.isEmpty() || !waiterId.equals(assignments.getFirst())) {
             throw forbidden();
         }

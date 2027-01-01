@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -795,6 +796,7 @@ describe("KitchenBoardPage", () => {
       },
     ];
 
+    const client = new QueryClient();
     render(
       <KitchenBoardPage
         enableRealtime={false}
@@ -807,6 +809,7 @@ describe("KitchenBoardPage", () => {
         }}
         onUpdateStatus={onUpdateStatus}
       />,
+      { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> },
     );
 
     const expectBlockedBanner = async (btn: HTMLElement) => {

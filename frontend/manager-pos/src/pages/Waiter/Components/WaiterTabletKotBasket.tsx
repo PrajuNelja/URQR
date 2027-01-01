@@ -13,12 +13,17 @@ import {
 } from "../Config/WaiterTabletThemeConfig";
 import type { WaiterMenuItem } from "../Types/waiterTablet.types";
 import { WaiterQuantityStepper } from "./WaiterQuantityControls";
+import { OrderCourseSelector, OrderCourseStagingToggle } from "../../../components/Operations/OrderCourseAssignment";
 
 export interface WaiterTabletKotBasketProps {
   selectedEntries: Array<[string, number]>;
   selectedAddonIdsByItemId?: Record<string, string[]>;
   addonCountsByItemId?: Record<string, Record<string, number>>;
   notesByItemId?: Record<string, string>;
+  stageCourses?: boolean;
+  courseNumbersByItemId?: Record<string, number>;
+  onStageCoursesChange?: (checked: boolean) => void;
+  onCourseNumberChange?: (itemId: string, courseNumber: number) => void;
   totalSelectedCount: number;
   menuById: Map<string, WaiterMenuItem>;
   basketSubtotal: number;
@@ -37,6 +42,10 @@ export function WaiterTabletKotBasket({
   selectedAddonIdsByItemId = {},
   addonCountsByItemId = {},
   notesByItemId = {},
+  stageCourses = false,
+  courseNumbersByItemId = {},
+  onStageCoursesChange = () => undefined,
+  onCourseNumberChange = () => undefined,
   totalSelectedCount,
   menuById,
   basketSubtotal,
@@ -112,6 +121,7 @@ export function WaiterTabletKotBasket({
           </div>
         ) : (
           <div className="space-y-3 pb-1 min-w-0">
+            <OrderCourseStagingToggle checked={stageCourses} onChange={onStageCoursesChange} />
             {selectedEntries.map(([itemId, qty]) => {
               const item = menuById.get(itemId);
               if (!item) return null;
@@ -159,6 +169,15 @@ export function WaiterTabletKotBasket({
                     </span>
                   </div>
 
+                  {stageCourses && (
+                    <div className="border-t border-dashed border-[#DFCBB3] pt-2.5 dark:border-[#43352A]">
+                      <OrderCourseSelector
+                        itemName={item.name}
+                        value={courseNumbersByItemId[itemId] ?? 1}
+                        onChange={(courseNumber) => onCourseNumberChange(itemId, courseNumber)}
+                      />
+                    </div>
+                  )}
                   {/* Row 2: Unit Breakdown + Unified Boxed Stepper */}
                   <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-dashed border-[#DFCBB3] dark:border-[#43352A] min-w-0">
                     <p className="text-[11.5px] font-mono text-[#78695B] dark:text-[#BFAEA0] truncate min-w-0">

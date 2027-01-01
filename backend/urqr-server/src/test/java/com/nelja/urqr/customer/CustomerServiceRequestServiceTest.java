@@ -146,7 +146,7 @@ class CustomerServiceRequestServiceTest {
                 eq("h-1"), eq("ch-2")))
                 .thenReturn(List.of(openCoffee, attendedWater));
 
-        List<ServiceRequestResponse> list = chairService.listForChair("GRHA2", "tok-chair");
+        List<ServiceRequestResponse> list = chairService.listForChair("GRHA2", "tok-chair", null);
 
         assertThat(list).containsExactly(openCoffee, attendedWater);
         verify(rls).bindHotel("h-1");

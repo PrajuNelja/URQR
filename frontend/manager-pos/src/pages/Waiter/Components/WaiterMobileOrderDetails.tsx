@@ -1,3 +1,4 @@
+import { MergedBillChairs } from "./MergedBillChairs";
 import { useEffect } from "react";
 import {
   Armchair,
@@ -27,6 +28,9 @@ import {
   WaiterChairCancellationBanner,
   WaiterOrderGroupList,
 } from "./WaiterOrderGroupList";
+import { WaiterChairOperationsControl } from "./WaiterChairOperationsControl";
+import { OrderCourseControl } from "../../../components/Operations/OrderCourseControl";
+import { WaiterOrderItemCancelControl } from "../../../components/Operations/WaiterOrderItemCancelControl";
 import type {
   BackendKitchenStatus,
   BackendOrderSource,
@@ -41,6 +45,7 @@ import type {
 
 export interface WaiterMobileOrderDetailsProps {
   chair: LiveTableStatusDto;
+  assignedChairs?: LiveTableStatusDto[];
   activeCall: CustomerCallItem | null;
   chairCancellations?: WaiterChairCancellationNotice[];
   hasUnvacatedCancel?: boolean;
@@ -50,6 +55,9 @@ export interface WaiterMobileOrderDetailsProps {
     orderNumber: string;
     tickets: WaiterKitchenTicket[];
   }>;
+  separatePayment?: React.ReactNode;
+  courseOrders?: Array<{ id: string; orderNumber: string; items: OrderLineView[]; paymentStatus: "UNPAID" | "PARTIAL" | "PAID" }>;
+  heldItemIds?: ReadonlySet<string>;
   existingLines: OrderLineView[];
   shouldShowExistingLines: boolean;
   isOccupied: boolean;
@@ -78,6 +86,8 @@ export interface WaiterMobileOrderDetailsProps {
   isServingAll: boolean;
   submitError: string | null;
   onBackToFloor: () => void;
+  onSelectGroupChair?: (chairCode: string) => void;
+  onTransferComplete?: (targetChairCode: string) => void;
   onAddItems: () => void;
   onAttendCall?: (callId: string) => void;
   onServeItem: (ticketId: string, itemId: string) => void;
@@ -122,11 +132,15 @@ function renderLineKitchenBadge(status: BackendKitchenStatus | null) {
 
 export function WaiterMobileOrderDetails({
   chair,
+  assignedChairs = [],
   activeCall,
   chairCancellations = [],
   hasUnvacatedCancel = false,
   onDismissCancellation,
   groupedKitchenOrders,
+  separatePayment,
+  courseOrders = [],
+  heldItemIds,
   existingLines,
   shouldShowExistingLines,
   isOccupied,
@@ -148,6 +162,8 @@ export function WaiterMobileOrderDetails({
   isServingAll,
   submitError,
   onBackToFloor,
+  onSelectGroupChair,
+  onTransferComplete,
   onAddItems,
   onAttendCall,
   onServeItem,
@@ -289,9 +305,16 @@ export function WaiterMobileOrderDetails({
             className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold border inline-flex items-center gap-1 shrink-0 whitespace-nowrap leading-none ${stateMeta.badgeClass}`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${stateMeta.dotClass}`} />
-            {stateMeta.label}
+            {heldItemIds?.size && !hasCooking && effectiveFloorState !== "READY" ? "Held" : stateMeta.label}
           </span>
+          <WaiterChairOperationsControl
+            sourceChairCode={chair.tableCode}
+            assignedChairs={assignedChairs}
+            isOnline={!isOffline}
+            onTransferComplete={onTransferComplete}
+          />
         </div>
+        <MergedBillChairs table={chair} assigned={assignedChairs} onSelectGroupChair={onSelectGroupChair} />
       </header>
 
       {/* Inline Manager Order Cancellation Banner (persistent per chair, not toast) */}
@@ -397,6 +420,14 @@ export function WaiterMobileOrderDetails({
           )}
         </div>
 
+        {separatePayment}
+        {courseOrders.map((courseOrder) => (
+          <div key={courseOrder.id}>
+            <OrderCourseControl orderId={courseOrder.id} orderNumber={courseOrder.orderNumber} />
+            <WaiterOrderItemCancelControl order={courseOrder} />
+          </div>
+        ))}
+
         {hasOrders &&
         isLoading &&
         existingLines.length === 0 &&
@@ -444,7 +475,7 @@ export function WaiterMobileOrderDetails({
                   </p>
                 </div>
                 <div className="shrink-0">
-                  {renderLineKitchenBadge(resolvedKitchenStatus)}
+                  {heldItemIds?.has(line.id) ? "Held" : renderLineKitchenBadge(resolvedKitchenStatus)}
                 </div>
               </li>
             ))}

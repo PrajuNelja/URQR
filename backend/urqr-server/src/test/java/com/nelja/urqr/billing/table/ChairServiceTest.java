@@ -90,6 +90,8 @@ class ChairServiceTest {
         ChairService chairService = new ChairService(chairs, hotels, users, roles, rls, jdbc);
         DiningChair chair = new DiningChair("ch-1", HOTEL_ID, "ROYA1", "A", 1, "hash");
         when(chairs.findByHotelIdAndChairCode(HOTEL_ID, "ROYA1")).thenReturn(Optional.of(chair));
+        when(jdbc.queryForObject(Mockito.contains("FROM chair_bill_group_member"), eq(Boolean.class),
+                eq(HOTEL_ID), eq("ch-1"))).thenReturn(false);
         when(jdbc.queryForObject(Mockito.contains("kitchen_status NOT IN"), eq(Integer.class), eq(HOTEL_ID), eq("ch-1")))
                 .thenReturn(0);
         when(jdbc.queryForObject(Mockito.contains("payment_status <> 'PAID'"), eq(Integer.class), eq(HOTEL_ID), eq("ch-1")))

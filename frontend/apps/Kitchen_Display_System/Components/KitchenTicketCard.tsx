@@ -1,11 +1,8 @@
 import {
   ArrowRight, Check, Clock3, MessageSquareText, Play, Utensils, X,
 } from "lucide-react";
-import {
-  getServicePoint,
-  KITCHEN_AMBER_AFTER_MINUTES,
-  KITCHEN_URGENT_AFTER_MINUTES,
-} from "../Config/kitchenConfig";
+import { getServicePoint } from "../Config/kitchenConfig";
+import { kitchenSla, acknowledgeKitchenSla, needsAcknowledgement } from "../../../packages/ui/kitchenSla";
 import { MenuItemImage } from "./MenuItemImage";
 import type { KitchenTicket, KitchenLaneStatus, KitchenStatus } from "../Types/kitchen";
 
@@ -21,17 +18,6 @@ interface Props {
   onAdvanceTicket: (ticket: KitchenTicket, from: KitchenStatus, target: KitchenStatus) => void;
   onVanishItem: (ticketId: string, itemId: string) => void;
   onVanishAll: (ticketId: string) => void;
-}
-
-function elapsed(ticket: KitchenTicket, now: number) {
-  const created = new Date(ticket.createdAt).getTime();
-  const elapsedSeconds = Number.isFinite(created) ? Math.max(0, Math.floor((now - created) / 1000)) : 0;
-  const minutes = Math.floor(elapsedSeconds / 60);
-  const seconds = elapsedSeconds % 60;
-  return {
-    label: `${minutes}:${String(seconds).padStart(2, "0")}`,
-    level: minutes >= KITCHEN_URGENT_AFTER_MINUTES ? "urgent" : minutes >= KITCHEN_AMBER_AFTER_MINUTES ? "late" : "",
-  };
 }
 
 function parcelReadyCountdown(readySince: number, now: number) {
@@ -96,8 +82,6 @@ function groupKitchenDisplayItems(items: KitchenTicket["items"]): GroupedKitchen
         imageUrl: typeof item.imageUrl === "string" ? item.imageUrl : null,
         quantity: item.quantity,
         notes: item.notes,
-        imageUrl: item.imageUrl,
-        cancelReason: item.cancelReason,
         addonCounts,
         itemIds: item.id ? [item.id] : [],
         isCancelled: item.kitchenStatus === "CANCELLED",
@@ -123,9 +107,6 @@ function groupKitchenDisplayItems(items: KitchenTicket["items"]): GroupedKitchen
     imageUrl: g.imageUrl,
     quantity: g.quantity,
     notes: g.notes,
-    imageUrl: g.imageUrl,
-    isCancelled: g.itemIds.length > 0 && items.some((item) => item.id === g.itemIds[0] && item.kitchenStatus === "CANCELLED"),
-    cancelReason: g.cancelReason,
     addons: Array.from(g.addonCounts.entries()).map(([label, count]) =>
       g.quantity > 1 && count < g.quantity ? `${count}× ${label}` : label,
     ),
@@ -172,11 +153,12 @@ export function KitchenTicketCard(props: Props) {
     props.laneStatus === "READY" &&
     getServicePoint(ticket) === "PARCEL" &&
     ticket.parcelReadySince !== undefined;
+  const timer = kitchenSla(ticket, props.now, items);
   const age = ticket.cancelledMidPrep
     ? { label: "Cancelled", level: "urgent" }
     : isParcelReady
       ? parcelReadyCountdown(ticket.parcelReadySince!, props.now)
-      : elapsed(ticket, props.now);
+      : { label: timer.formatted, level: timer.severity === "red" ? "urgent" : timer.severity === "amber" ? "late" : "" };
   const role = props.role.trim().toUpperCase().replace(/^ROLE_/, "");
   const canCook = role === "COOK";
   const canServe = role === "WAITER";
@@ -211,8 +193,13 @@ export function KitchenTicketCard(props: Props) {
             <span>{orderSourceLabel(ticket)}</span>
           </p>
         </div>
-        <span className={"ticket-age " + age.level} title={isParcelReady ? "Parcel pickup time remaining" : "Minutes and seconds since the order was placed"}>
+        <span data-testid={"kitchen-timer-" + ticket.id} data-severity={timer.severity} className={"ticket-age " + age.level} title={isParcelReady ? "Parcel pickup time remaining" : timer.statusLabel}>
           <Clock3 size={14} />{age.label}
+          {needsAcknowledgement(timer.overdue) && (
+            <button type="button" aria-label="Acknowledge overdue ticket"
+              onClick={() => acknowledgeKitchenSla(timer.overdue)}
+              className="text-xs font-bold underline">Acknowledge</button>
+          )}
         </span>
       </header>
 

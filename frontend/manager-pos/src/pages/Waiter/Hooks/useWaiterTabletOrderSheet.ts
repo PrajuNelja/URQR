@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useAuthStore } from "../../../lib/authStore";
+import { listOrderCourses } from "../../Table_Management/Components/Operations/operationsApi";
 import { type OrderView } from "../../Table_Management/Types/Orders";
 import { useNetworkStatus } from "../../Table_Management/Hooks/useNetworkStatus";
 import { updateKitchenItemStatus } from "../../Kitchen/kitchenApi";
@@ -14,9 +15,13 @@ import {
   WAITER_TABLE_ORDERS_KEY,
   extractWaiterApiErrorMessage,
   fetchKitchenTickets,
-  fetchOpenTableOrders,
+  fetchOpenChairGroupOrders,
   fetchWaiterOrderDetail,
 } from "../Services/WaiterTabletApi";
+import {
+  fetchChairOperationSession,
+  WAITER_CHAIR_SESSION_KEY,
+} from "../Services/waiterChairOperationsApi";
 import {
   readWaiterOfflineCache,
   writeWaiterOfflineCache,
@@ -102,6 +107,24 @@ export function useWaiterTabletOrderSheet({
   const isOccupied = Boolean(table?.orderId && table.floorState !== "FREE");
   const orderId = isOccupied ? table?.orderId ?? null : null;
 
+  const chairSessionQuery = useQuery({
+    queryKey: [...WAITER_CHAIR_SESSION_KEY, table?.chairCode ?? "none"],
+    enabled: Boolean(table?.chairCode && isOnline),
+    networkMode: "offlineFirst",
+    queryFn: ({ signal }) => fetchChairOperationSession(table!.chairCode!, signal),
+    staleTime: 0,
+    refetchOnMount: isOnline ? "always" : false,
+    refetchOnWindowFocus: isOnline,
+    refetchOnReconnect: true,
+    refetchInterval: table?.chairCode && isOnline ? 2_000 : false,
+  });
+
+  const groupCodes = chairSessionQuery.data?.billGroupChairCodes;
+  const currentCode = table?.chairCode || table?.tableCode;
+  const billGroupChairCodes = chairSessionQuery.data?.billGroupId && groupCodes?.length
+    ? groupCodes
+    : currentCode ? [currentCode] : [];
+
   const orderDetailQuery = useQuery({
     queryKey: [...WAITER_ORDER_DETAIL_KEY, orderId],
     enabled: Boolean(orderId && isOnline),
@@ -123,11 +146,15 @@ export function useWaiterTabletOrderSheet({
   });
 
   const tableOrdersQuery = useQuery({
-    queryKey: [...WAITER_TABLE_ORDERS_KEY, table?.tableCode ?? "none"],
+    queryKey: [
+      ...WAITER_TABLE_ORDERS_KEY,
+      table?.tableCode ?? "none",
+      chairSessionQuery.data?.billGroupId ?? "single-chair",
+    ],
     enabled: Boolean(table?.tableCode && isOnline),
     networkMode: "offlineFirst",
     queryFn: async ({ signal }) => {
-      const orders = await fetchOpenTableOrders(table!.tableCode, signal);
+      const orders = await fetchOpenChairGroupOrders(billGroupChairCodes, signal);
       if (table?.tableCode) {
         writeWaiterOfflineCache(tenantId, {
           tableOrders: { [table.tableCode]: orders },
@@ -221,6 +248,24 @@ export function useWaiterTabletOrderSheet({
       ),
     [tableOrders, tableOrdersQuery.isSuccess],
   );
+  // Share the course control's cache. A held line is stored as QUEUED but is
+  // deliberately absent from both kitchen boards until it is released.
+  const courseQueries = useQueries({
+    queries: outstandingOrders.map((order) => ({
+      queryKey: ["order-courses", order.id],
+      queryFn: () => listOrderCourses(order.id),
+      enabled: isOnline,
+      staleTime: 10_000,
+    })),
+  });
+  const heldItemIds = new Set(outstandingOrders.flatMap((order, index) => {
+    const courses = courseQueries[index]?.data;
+    return order.items.filter((item) =>
+      !item.cancelledAt && courses?.some((course) =>
+        course.courseNumber === item.courseNumber && course.state === "HELD",
+      ),
+    ).map((item) => item.id);
+  }));
   const hasOutstandingTableBalance = outstandingOrders.length > 0;
   const isOccupiedChair =
     tableOrdersQuery.isSuccess
@@ -372,6 +417,9 @@ export function useWaiterTabletOrderSheet({
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
       queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY }),
+      ...tableOrders.map((order) =>
+        queryClient.invalidateQueries({ queryKey: ["order-courses", order.id] }),
+      ),
       queryClient.invalidateQueries({ queryKey: WAITER_READY_TICKETS_KEY }),
       queryClient.invalidateQueries({
         queryKey: [...WAITER_TABLE_ORDERS_KEY, table?.tableCode ?? "none"],
@@ -514,6 +562,7 @@ export function useWaiterTabletOrderSheet({
     chairBillItemCount,
     chairBillOrderNumbers,
     chairBillLines,
+    heldItemIds,
     chairBillPaymentStatus,
     serveItemMutation,
     serveAllMutation,

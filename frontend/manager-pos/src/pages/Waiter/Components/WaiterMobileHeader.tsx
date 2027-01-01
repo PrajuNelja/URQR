@@ -1,6 +1,7 @@
 import { LogOut, User, Utensils, Volume2, VolumeX, WifiOff } from "lucide-react";
 
 import { WAITER_ICON_SIZES, WAITER_TYPOGRAPHY } from "../Config/WaiterMobileConfig";
+import { CashierShiftControl } from "../../../components/Operations/CashierShiftControl";
 
 export interface WaiterMobileHeaderProps {
   hotelName: string;
@@ -60,6 +61,7 @@ export function WaiterMobileHeader({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <CashierShiftControl className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-[#E6DEC8] bg-[#FAF3E6] px-2 text-[10px] font-bold text-[#8A5634]" />
           <button
             type="button"
             data-testid="waiter-mobile-sound-toggle"

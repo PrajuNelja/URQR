@@ -20,6 +20,7 @@ import {
 } from "../Config/WaiterMobileConfig";
 import type { WaiterMenuItem } from "../Types/waiterMobile.types";
 import { WaiterQuantityStepper } from "./WaiterQuantityControls";
+import { OrderCourseSelector, OrderCourseStagingToggle } from "../../../components/Operations/OrderCourseAssignment";
 
 export interface WaiterMobileKotBasketProps {
   chairCode: string;
@@ -27,6 +28,10 @@ export interface WaiterMobileKotBasketProps {
   selectedAddonIdsByItemId?: Record<string, string[]>;
   addonCountsByItemId?: Record<string, Record<string, number>>;
   notesByItemId?: Record<string, string>;
+  stageCourses?: boolean;
+  courseNumbersByItemId?: Record<string, number>;
+  onStageCoursesChange?: (checked: boolean) => void;
+  onCourseNumberChange?: (itemId: string, courseNumber: number) => void;
   totalSelectedCount: number;
   menuById: Map<string, WaiterMenuItem>;
   basketSubtotal: number;
@@ -62,6 +67,10 @@ export function WaiterMobileKotBasket({
   selectedAddonIdsByItemId = {},
   addonCountsByItemId = {},
   notesByItemId = {},
+  stageCourses = false,
+  courseNumbersByItemId = {},
+  onStageCoursesChange = () => undefined,
+  onCourseNumberChange = () => undefined,
   totalSelectedCount,
   menuById,
   basketSubtotal,
@@ -148,6 +157,7 @@ export function WaiterMobileKotBasket({
           </div>
         ) : (
           <div className="w-full space-y-[12px] pb-[6px] min-w-0">
+            <OrderCourseStagingToggle checked={stageCourses} onChange={onStageCoursesChange} />
             <div className="w-full space-y-[10px] min-w-0">
               {selectedEntries.map(([itemId, qty]) => {
                 const item = menuById.get(itemId);
@@ -195,6 +205,16 @@ export function WaiterMobileKotBasket({
                         {formatInr(lineAmount)}
                       </span>
                     </div>
+
+                    {stageCourses && (
+                      <div className="border-t border-dashed border-[#DFCBB3] pt-2.5 dark:border-[#43352A]">
+                        <OrderCourseSelector
+                          itemName={item.name}
+                          value={courseNumbersByItemId[itemId] ?? 1}
+                          onChange={(courseNumber) => onCourseNumberChange(itemId, courseNumber)}
+                        />
+                      </div>
+                    )}
 
                     {/* Bottom Row: Unit Breakdown + Unified Boxed Stepper */}
                     <div className="flex items-center justify-between gap-2 pt-[8px] border-t border-dashed border-[#DFCBB3] dark:border-[#43352A] min-w-0">

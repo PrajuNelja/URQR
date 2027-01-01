@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Armchair, QrCode } from "lucide-react";
+import { Armchair, GitMerge, QrCode } from "lucide-react";
 
 import { Button } from "../../components/Buttons/Button";
 import { ChairsModal } from "../../components/Dashboard/ChairsModal";
@@ -23,6 +23,9 @@ import {
 } from "../../lib/chairsApi";
 import { useCentrifugoStore } from "../../lib/centrifugo/centrifugoStore";
 import { useKitchenRealtime } from "../Kitchen/Hooks/useKitchenRealtime";
+import { useNetworkStatus } from "./Hooks/useNetworkStatus";
+import { WaiterChairOperationsControl } from "../Waiter/Components/WaiterChairOperationsControl";
+import { ChairMergeApprovalInbox } from "../../components/Operations/ChairMergeApprovalInbox";
 import { useCentrifugo } from "./Hooks/useCentrifugo";
 import { WAITER_LIVE_TABLES_KEY } from "../Waiter/Services/WaiterTabletApi";
 import { formatInr } from "./Types/Orders";
@@ -194,6 +197,18 @@ export function TablesTrackerPage({
     () => liveChairsQuery.data ?? [],
     [liveChairsQuery.data],
   );
+  const isOnline = useNetworkStatus();
+  const operationChairs = useMemo(
+    () =>
+      liveChairs.map((chair) => ({
+        tableCode: chair.chairCode,
+        tableLabel: chair.chairCode,
+        active: chair.active,
+        floorState: chair.floorState,
+        itemCount: chair.itemCount,
+      })),
+    [liveChairs],
+  );
 
   const countByFilterTab = useMemo<Record<ChairFilterTab, number>>(() => {
     const counts: Record<ChairFilterTab, number> = {
@@ -212,16 +227,38 @@ export function TablesTrackerPage({
 
   const filteredChairs = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return liveChairs.filter((chair) => {
-      if (filterTab !== "ALL" && chair.floorState !== filterTab) {
-        return false;
+    const seenGroups = new Set<string>();
+    const cards: LiveChairStatusDto[] = [];
+    for (const chair of liveChairs) {
+      const groupId = chair.billGroupId;
+      const groupCodes = chair.billGroupChairCodes ?? [];
+      if (!groupId || groupCodes.length < 2) {
+        if (filterTab !== "ALL" && chair.floorState !== filterTab) continue;
+        if (query && !chair.chairCode.toLowerCase().includes(query)
+            && !(chair.orderNumber ?? "").toLowerCase().includes(query)) continue;
+        cards.push(chair);
+        continue;
       }
-      if (!query) return true;
-      return (
-        chair.chairCode.toLowerCase().includes(query) ||
-        (chair.orderNumber ?? "").toLowerCase().includes(query)
-      );
-    });
+      if (seenGroups.has(groupId)) continue;
+      seenGroups.add(groupId);
+      const groupState = chair.billGroupFloorState ?? "FREE";
+      if (filterTab !== "ALL" && groupState !== filterTab) continue;
+      if (query && !groupCodes.some((code) => code.toLowerCase().includes(query))
+          && !groupId.toLowerCase().includes(query)
+          && !(chair.billGroupWaiterNames ?? []).some((name) => name.toLowerCase().includes(query))) continue;
+      const groupMembers = liveChairs.filter((member) => member.billGroupId === groupId);
+      const firstOrder = groupMembers.find((member) => member.activeOrderId);
+      cards.push({
+        ...chair,
+        floorState: groupState,
+        activeOrderId: firstOrder?.activeOrderId ?? null,
+        orderNumber: firstOrder?.orderNumber ?? null,
+        itemCount: chair.billGroupItemCount ?? 0,
+        grandTotal: chair.billGroupGrandTotal ?? 0,
+        balanceDue: chair.billGroupBalanceDue ?? 0,
+      });
+    }
+    return cards;
   }, [liveChairs, filterTab, searchQuery]);
 
   const handleChairClick = (chair: LiveChairStatusDto) => {
@@ -272,6 +309,8 @@ export function TablesTrackerPage({
             Manage Chairs
           </Button>
         </div>
+
+        <ChairMergeApprovalInbox isOnline={isOnline} />
 
         {/* Filter Pills + Search */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -353,22 +392,25 @@ export function TablesTrackerPage({
             className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4"
           >
             {filteredChairs.map((chair) => {
+              const isMergedGroup = Boolean(chair.billGroupId && (chair.billGroupChairCodes?.length ?? 0) > 1);
               const meta = CHAIR_STATE_META[chair.floorState];
               const isOccupied =
-                Boolean(chair.activeOrderId) && chair.floorState !== "FREE";
+                isMergedGroup
+                  ? (chair.billGroupItemCount ?? 0) > 0 || (chair.billGroupBalanceDue ?? 0) > 0
+                  : Boolean(chair.activeOrderId) && chair.floorState !== "FREE";
               const displayAmount =
                 (chair.balanceDue ?? 0) > 0
                   ? chair.balanceDue!
                   : (chair.grandTotal ?? 0);
 
               return (
-                <button
-                  key={chair.chairId}
-                  type="button"
-                  data-testid={`pos-chair-card-${chair.chairCode}`}
-                  onClick={() => handleChairClick(chair)}
-                  className={`group relative overflow-hidden rounded-2xl border bg-[#FFFDF9] dark:bg-[#251D17] text-left shadow-xs transition hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[172px] ${meta.cardBorderClass}`}
-                >
+                <div key={chair.chairId} className="relative">
+                  <button
+                    type="button"
+                    data-testid={isMergedGroup ? `pos-bill-group-card-${chair.billGroupId}` : `pos-chair-card-${chair.chairCode}`}
+                    onClick={() => handleChairClick(chair)}
+                    className={`group relative w-full overflow-hidden rounded-2xl border bg-[#FFFDF9] dark:bg-[#251D17] text-left shadow-xs transition hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[172px] ${meta.cardBorderClass}`}
+                  >
                   <span
                     aria-hidden="true"
                     className={`absolute left-0 top-0 bottom-0 w-1.5 ${meta.stripeClass}`}
@@ -384,14 +426,14 @@ export function TablesTrackerPage({
                     </div>
 
                     <div className="flex flex-col items-center gap-1.5 my-1">
-                      <Armchair
-                        size={40}
-                        className={`w-10 h-10 ${meta.iconClass}`}
-                        aria-hidden="true"
-                      />
+                      {isMergedGroup
+                        ? <GitMerge size={38} className={`w-10 h-10 ${meta.iconClass}`} aria-hidden="true" />
+                        : <Armchair size={40} className={`w-10 h-10 ${meta.iconClass}`} aria-hidden="true" />}
                       <span className="text-lg font-extrabold tracking-tight text-[#2B1F17] dark:text-[#F5EEE0]">
-                        {chair.chairCode}
+                        {isMergedGroup ? `Merged bill · ${chair.billGroupId?.slice(0, 8)}` : chair.chairCode}
                       </span>
+                      {isMergedGroup && <span className="max-w-full truncate text-[11px] font-semibold text-[#78695B] dark:text-[#BFAEA0]">{chair.billGroupChairCodes?.join(" · ")}</span>}
+                      {isMergedGroup && (chair.billGroupWaiterNames?.length ?? 0) > 0 && <span className="max-w-full truncate text-[10px] text-[#78695B] dark:text-[#BFAEA0]">Waiters: {chair.billGroupWaiterNames?.join(", ")}</span>}
                     </div>
                   </div>
 
@@ -403,7 +445,7 @@ export function TablesTrackerPage({
                           : "text-[#78695B] dark:text-[#BFAEA0]"
                       }`}
                     >
-                      {meta.footerLabel}
+                      {isMergedGroup && !isOccupied ? "Grouped · waiting for orders" : meta.footerLabel}
                     </span>
                     <span className="font-mono font-extrabold text-[#2B1F17] dark:text-[#F5EEE0] tabular-nums">
                       {isOccupied && displayAmount > 0
@@ -411,7 +453,15 @@ export function TablesTrackerPage({
                         : "—"}
                     </span>
                   </div>
-                </button>
+                  </button>
+                  <div className="absolute left-3 top-3 z-10">
+                    <WaiterChairOperationsControl
+                      sourceChairCode={chair.chairCode}
+                      assignedChairs={operationChairs}
+                      isOnline={isOnline}
+                    />
+                  </div>
+                </div>
               );
             })}
           </div>

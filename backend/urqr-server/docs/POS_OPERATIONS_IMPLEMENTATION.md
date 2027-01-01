@@ -1,24 +1,48 @@
-# POS Operations Backend Implementation
+# URQR POS operations
 
-**Scope:** `backend/urqr-server` only  
-**Database changes:** `V59__pos_operations_foundation.sql` through `V62__link_kitchen_addon_items_to_inventory_lines.sql` (additive)  
-**Table ordering:** remains disabled by default; the new seating and bill operations are chair-scoped.
+The current specification covers 20 restaurant scenarios across Spring Boot, PostgreSQL, Manager POS, Waiter mobile and tablet, Customer QR, and both kitchen clients. Table-level ordering remains disabled. The January 2027 integration changes use additive migrations V65–V70 on top of the existing database.
 
-This document describes the backend implementation currently present in the working tree. It is not a release sign-off: the Maven build, database migration, Swagger calls, and race tests still need to be run in the project environment.
+## Rules that supersede the earlier brief and implementation notes
+
+- The previous 15-scenario checklist is superseded by the 20-scenario specification. Earlier API-only results do not establish browser coverage.
+- The former all-chairs assignment rule still applies to transfers and physical splits. For merges, the requesting Waiter must have at least one selected chair. Other assigned Waiters vote, while an unassigned chair needs no vote. Managers can merge directly.
+- A group may be formed before ordering. A target code is retained for compatibility with the command schema. It gives no QR priority. Each member QR uses the active server-side group.
+- Paying a separate order leaves seating intact. Separating chairs ends their shared bill. The old requirement for a free destination applies only to moving selected whole orders or transferring a visit.
+- The older optional cash-shift setting is retired. An open shift is mandatory for a cash sale or cash refund.
+- The Manager still authorizes a post-kitchen void. An assigned Waiter can now send the reason from the order screen. Timer thresholds are per-policy values. The example 8 and 15 minutes are configurable.
+
+## Findings and connected paths
+
+| Flow | Root cause and change |
+|---|---|
+| Seating | An active-session check blocked pre-order grouping. The floor and QR clients previously used one chair as the whole bill. Chair operations now attach sessions and preserve origin, orders and kitchen IDs. Transfer changes the serving chair, invalidates the old visit access and records history. The floor projects the group once and lets staff select a member for orders. |
+| Authorization | Assignment checks alone excluded other Waiters. A persistent hotel-scoped inbox records approvals, rejection, withdrawal, escalation and expiry. Locking and replay checks protect execution. The client refreshes pending requests on return. |
+| QR checkout | Independent chair queries could present a subset of a group. Server-side membership resolves the balance. Payment validation locks orders, rejects stale membership and reconciles individual payment allocations. Checkout closes visits so a later scan starts clean. |
+| Courses and kitchen | Held items and stale timers could be displayed as active work. Course state, server timestamps and the station policy drive both boards. Staff fire once and customer tracking reflects the state. The tablet sheet scrolls so course controls do not cover the service actions. |
+| Inventory and voids | Stock and menu visibility must follow order creation and kitchen state. Recipe reservations and add-ons follow the order transaction. Queued cancellation releases stock. A Manager-approved post-preparation void records waste. The Manager sees the pending reason on the order. |
+| Online refunds | A full refund lacked the confirming actor required by the order constraint. A read outside the tenant transaction could return a false missing result. Group member payment references also differed from the capture ID. Refunds resolve that ID through the captured group, check callback identity and amount, and retain the original payment and receipt. |
+| Drawer | Previously the optional shift setting permitted untracked sales and two operators could open one drawer. A partial unique index protects open drawers. Payment posting locks the shift, closing saves the report and reprints read that snapshot. |
+| Test infrastructure | Random three-letter prefixes collided in one shared test database. The application tests use sequential prefixes. A concurrent live recompilation also interfered with Spring test discovery, so server reloads and Maven test runs are separated. |
 
 ## Chair sessions, transfer, merge, and split
 
-The backend now models a live chair visit with `service_session`. Order IDs, receipts, payments, and order item IDs remain stable during a move. Chair operations require a Manager JWT and an `Idempotency-Key`.
+The backend now models a live chair visit with `service_session`. Order IDs, receipts, payments, and order item IDs remain stable during a move. Chair operations require a Manager or Waiter JWT and an `Idempotency-Key`. Waiters can request cross-assignment merges subject to the rules above. Managers may operate any chair in their hotel. Cashiers and customers cannot call these endpoints.
 
 | Endpoint | Body | Behavior |
 |---|---|---|
 | `GET /api/v1/chair-operations/{chairCode}` | None | Returns active session ID, session version, open order IDs, and bill-group ID. |
 | `POST /api/v1/chair-operations/{chairCode}/transfer` | `{"targetChairCode":"ROYA2","reason":"Guest moved"}` | Transfers an active session to a free chair, preserving the session and order identities. Rejects occupied/QR-locked destinations and live payment intents. |
-| `POST /api/v1/chair-operations/merge` | `{"chairCodes":["ROYA1","ROYA2"],"targetChairCode":"ROYA1","reason":"Combine party bill"}` | Links active chair sessions and their orders to a chair bill group. Source chairs, QR locks, sessions, and order chair codes are retained. |
+| POST /api/v1/chair-operations/merge-requests | chairCodes, targetChairCode, reason | Returns EXECUTED for direct merges or PENDING with a request ID. Can create empty visits. |
+| GET /api/v1/chair-operations/merge-requests | None | Role-scoped inbox, including pending requests after reconnect. |
+| POST /api/v1/chair-operations/merge-requests/{requestId}/respond | decision | Affected Waiter chooses ACCEPT or REJECT. |
+| POST /api/v1/chair-operations/merge-requests/{requestId}/cancel or /escalate | None | Requester withdraws a pending request or escalates a rejection. |
+| POST /api/v1/chair-operations/merge-requests/{requestId}/manager-decision | decision | Manager chooses APPROVE or REJECT. |
+| POST /api/v1/chair-operations/{chairCode}/split-bill | reason | Separate the merged chairs in place. |
 | `POST /api/v1/chair-operations/{chairCode}/split` | `{"targetChairCode":"ROYA3","orderIds":["ORD-..."],"reason":"Separate guest bill"}` | Moves selected whole orders from the source chair session to another chair. Only open, fully unpaid orders without payment history can move. |
 
 Each command is performed in a transaction and records audit and outbox entries. A split or transfer does not create a table-level order: moved order rows have `table_id = NULL` and retain the destination `chair_id`.
 The existing grouped customer payment flow now accepts orders on multiple chairs when every selected chair belongs to the same active merged chair bill group. The server still validates each order tracking token, current chair group membership, order eligibility, and total. Grouped cash confirmation uses the same order set and checks waiter assignment for every member.
+RLS on the chair-operation tables remains hotel-scoped. Waiter assignment is checked in the application service using the locked chair rows and the shared active-Waiter assignment guard.
 
 ## Hold and fire courses
 
@@ -62,7 +86,7 @@ The database stores cashier shifts, cash movements, payment-to-shift links, and 
 | `GET /api/v1/cashier-shifts/{shiftId}/z-report.csv` | None; downloads itemized CSV |
 | `GET /api/v1/cashier-shifts/{shiftId}/z-report/print` | None; returns UTF-8 plain text for the local print client |
 
-For backwards compatibility, `app.features.cashier-shifts-required` defaults to `false`. Cash payments continue to work without a shift until the cashier/Waiter shift workflow is deployed; set it to `true` to require an open shift for cash payments. Staff-entered cash, card, and UPI payments are attributed to the active operator shift; only cash sales alter expected drawer cash.
+An open operator shift is required for cash. Staff-entered cash, card, and UPI payments are attributed to the active operator shift; only cash sales alter expected drawer cash.
 
 The saved snapshot includes payment-method totals, allocated CGST/SGST/VAT, refund states, item-level paid allocations, and cash-movement rows. It can be read as JSON or exported as CSV. The plain-text print endpoint returns a printer-friendly report for the local print client/bridge; the API does not control the local printer.
 
@@ -78,11 +102,11 @@ Online full and partial refunds are Manager-only and must refer to a captured Ra
 | `POST /api/v1/manager/void-pin` | `{"pin":"123456","currentPin":null}` for first setup; rotation requires current PIN |
 | `POST /api/v1/manager/void-pin/approvals` | `{"orderId":"...","itemId":"...","pin":"123456","reason":"Quality issue"}` |
 
-The void approval is hashed at rest, expires after two minutes, is bound to one item, reason, Manager, and kitchen-state snapshot, and can be used once. The item-cancel request must provide the returned token in `X-Manager-Void-Approval` when cancelling an unpaid item in `PREPARING` or `READY`. Waiter cancellation remains limited to queued items on assigned chairs. Ordinary whole-order cancellation cannot bypass the post-kitchen Manager item approval.
+An assigned Waiter posts a reason to POST /api/v1/orders/{orderId}/items/{itemId}/void-request. A Manager reads GET /api/v1/orders/{orderId}/void-requests. The void approval is hashed at rest, expires after two minutes, is bound to one item, reason, Manager, and kitchen-state snapshot, and can be used once. The item-cancel request must provide the returned token in `X-Manager-Void-Approval` when cancelling an unpaid item in `PREPARING` or `READY`. Waiter cancellation remains limited to queued items on assigned chairs. Ordinary whole-order cancellation cannot bypass the post-kitchen Manager item approval.
 
 ## Shared Kitchen SLA policy
 
-`GET /api/v1/kitchen/sla-policy?station=ALL` is available to Managers and Cooks. Managers update a hotel-wide or station policy using:
+`GET /api/v1/kitchen/sla-policy?stationCode=ALL` is available to Managers and Cooks. Managers update a hotel-wide or station policy using:
 
 ```json
 {
@@ -112,18 +136,39 @@ Redis outages are handled as cache failures so reads fall through to PostgreSQL 
 
 Table ordering stays controlled by `app.features.table-level-ordering-enabled` and remains off by default. Physical table association is descriptive layout data for chairs; order placement, assignment, transfer, merge, and split remain chair-level.
 
+V65 and V66 support separating bill groups and replaying split commands. V67 preserves order origin. V68 adds kitchen timer completion policy. V69 adds merge requests and approval rows with forced RLS. V70 makes the normalized drawer code unique among open shifts within a hotel. Before deployment, check existing open shifts for duplicate drawer codes ignoring case and surrounding spaces. Resolve duplicates by reconciling and closing the relevant shifts. The migration fails on a conflict and never closes or discards anyone's shift.
+
+## End-to-end scenario results
+
+- 1 Same waiter merge — PASS — browser run 2027-01-01T11-12-54, merged once.
+- 2 Cross waiter accept — PASS — browser run 2027-01-01T11-12-54, approved and executed once.
+- 3 Rejection then Manager approval — PASS — browser run 2027-01-01T11-12-54.
+- 4 Manager rejection — PASS — browser run 2027-01-01T11-12-54, chair state unchanged.
+- 5 Three chairs and multiple waiter approvals — PASS — browser run 2027-01-01T11-12-54.
+- 6 Concurrent QR orders — PASS — browser run 2027-01-01T11-12-54, one bill without duplicate orders.
+- 7 Competing merged payment intents — PASS — browser run 2027-01-01T11-12-54, one accepted and the competing request rejected.
+- 8 Merged floor card — PASS — browser run 2027-01-01T11-12-54, one card with the combined total.
+- 9 Chair split — PASS — browser run 2027-01-01T11-12-54, independent bills.
+- 10 Chair transfer — PASS — browser run 2027-01-01T11-12-54, serving chair and kitchen ticket preserved.
+- 11 Hold, fire, kitchen SLA, pay and checkout — PASS — browser run 2027-01-01T11-12-54.
+- 12 Inventory reserve, waiter void request, Manager approval, waste and refund — PASS — browser run 2027-01-01T11-12-54.
+- 13 Cash shift, merged settlement, refund and Z report — PASS — browser run 2027-01-01T11-12-54.
+- 14 Payment versus merge race — PASS — browser run 2027-01-01T11-12-54, no partial result.
+- 15 Competing orders for last stock — PASS — browser run 2027-01-01T11-12-54, one order accepted.
+- 16 Duplicate refund callback — PASS — browser run 2027-01-01T11-12-54, one refund row and one success audit.
+- 17 Offline Waiter return — PASS — browser run 2027-01-01T11-12-54, pending request appeared after reconnect.
+- 18 Assignment changed before approval — PASS — browser run 2027-01-01T11-12-54, approval requirements refreshed.
+- 19 Cross hotel access — PASS — browser run 2027-01-01T11-12-54, access rejected.
+- 20 Checkout and fresh independent QR visits — PASS — browser run 2027-01-01T11-12-54.
+- 21 Four chair physical split and settlement — PASS — browser run 2027-01-01T11-12-54.
+- 22 Held course transfer and fire — PASS — browser run 2027-01-01T11-12-54.
+- 23 Separate payment for one order on a merged bill — PASS — browser run 2027-01-01T11-12-54.
+- 24 Requester withdraws and a late accept is ignored — PASS — browser run 2027-01-01T11-12-54.
+- 25 Partial refunds after merged checkout, retry and over-refund guard — PASS — browser run 2027-01-01T11-35-19.
+- 26 Merge an unassigned chair without extra approval — PASS — browser run 2027-01-01T11-35-19.
+
+Evidence JSON, screenshots, database snapshots and traffic capture are under test-results/pos-operations/2027-01-01T11-12-54 and test-results/pos-operations/2027-01-01T11-35-19.
+
 ## Verification status
 
-The working tree now includes ticket-scoped add-on inventory consumption, refund reconciliation, and Z-report export/print payload gaps described above. IntelliJ's backend project build reports success with no problems. Maven tests and database-backed tests have not run in this pass: the terminal runner failed during setup before Maven could start, and Docker-backed PostgreSQL/Redis end-to-end verification is pending the user's Docker reinstall.
-
-The plain-text print endpoint supplies report content only. A local Manager client must send it to the installed print bridge; physical printer output has not been verified.
-
-## Verification commands
-
-Run from the repository root after the environment is ready:
-
-```powershell
-.\backend\urqr-server\mvnw.cmd -B -f .\backend\urqr-server\pom.xml test
-```
-
-Then start the backend with PostgreSQL and Redis, inspect `/v3/api-docs`, and execute the chair transfer/merge/split, held-course, stock-reservation, shift close, refund webhook, and void-PIN flows against disposable test data. For inventory, append two kitchen rounds to one order, advance each add-on ticket to `PREPARING` separately, and verify each transition consumes only its own reserved ingredient quantity. Include concurrent stock reservation, payment-versus-chair-move, and shift-close-versus-cash-payment cases before release.
+The disposable database uses the urqr_app role for evidence reads with transaction-local hotel context. The Edge harness signs in separate Waiter, Manager, Cook and kitchen display contexts and opens customer devices for QR flows. Browser actions drive the workflows. Fixture creation, signed payment events, replay and negative checks also use HTTP. The development gateway simulates Razorpay. No real funds or physical printer were used. Scenario 25 verified merged-payment partial refunds with the development gateway. The full-suite p95 result during concurrent E2E load is preserved as a failed run even though its isolated rerun passed.

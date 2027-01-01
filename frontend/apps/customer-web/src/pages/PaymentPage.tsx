@@ -254,11 +254,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
       entry.order.orderId !== orderId &&
       entry.order.kitchenStatus !== "CANCELLED" &&
       !isOrderSettledPaid(entry.order) &&
-      !settledOrderIds.includes(entry.order.orderId) &&
-      (!order?.chairCode ||
-        !entry.order.chairCode ||
-        entry.order.chairCode.trim().toUpperCase() ===
-          order.chairCode.trim().toUpperCase()),
+      !settledOrderIds.includes(entry.order.orderId),
   );
 
   const isCurrentOrderPaid = Boolean(
@@ -319,12 +315,12 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     .join(",");
 
   useEffect(() => {
-    if (!selectedOrderIdsKey) return;
+    if (effectiveHotelCode === CHAIR_ROUTE_SENTINEL || !selectedOrderIdsKey) return;
     const ids = selectedOrderIdsKey.split(",").filter(Boolean);
     if (ids.length > 1) {
       savePendingBillBatch(ids);
     }
-  }, [savePendingBillBatch, selectedOrderIdsKey]);
+  }, [effectiveHotelCode, savePendingBillBatch, selectedOrderIdsKey]);
 
   useEffect(() => {
     if (!orderId || !trackingToken) return;
@@ -581,7 +577,7 @@ export function PaymentPage({ orderId, searchToken }: PaymentPageProps) {
     const activeHotelCode = sessionSnapshot.hotelCode;
     const activeTableCode = sessionSnapshot.tableCode;
     const unsettledHistoryIds =
-      activeHotelCode && activeTableCode
+      activeHotelCode && activeHotelCode !== CHAIR_ROUTE_SENTINEL && activeTableCode
         ? sessionSnapshot.orderHistory
             .filter(
               (entry) =>

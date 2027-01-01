@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Activity, Armchair, ArrowLeft, Building2, ClipboardList, Search, ShoppingBag, Wifi } from "lucide-react";
 import { platformAdminApi, getPlatformApiError } from "../Services/platformAdminApi";
 import { EmptyState, ErrorPanel, LoadingPanel, StatCard, StatusPill } from "./PlatformAdminPrimitives";
-import { formatDate, formatNumber } from "./platformAdminFormatters";
+import { formatDate, formatNumber } from "./PlatformAdminFormatters";
 import type { AuditQuery, PlatformHotelSummary } from "../Types/platformAdmin.types";
 import type { PlatformAdminSection } from "../Config/platformAdminNavigation";
 

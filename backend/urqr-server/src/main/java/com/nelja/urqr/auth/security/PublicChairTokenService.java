@@ -29,6 +29,16 @@ public class PublicChairTokenService {
 
     @Transactional(readOnly = true)
     public ResolvedChair resolveChair(String chairCode, String secret) {
+        return resolve(chairCode, secret, false);
+    }
+
+    /** A moved guest can continue without learning the destination's permanent printed QR secret. */
+    @Transactional(readOnly = true)
+    public ResolvedChair resolveSession(String chairCode, String sessionToken) {
+        return resolve(chairCode, sessionToken, true);
+    }
+
+    private ResolvedChair resolve(String chairCode, String secret, boolean session) {
         String code = chairCode == null ? "" : chairCode.trim().toUpperCase(Locale.ROOT);
         if (!code.matches("[A-Z]{4}[1-9][0-9]{0,4}") || secret == null || secret.isBlank()
                 || secret.length() > 128 || secret.chars().anyMatch(Character::isISOControl)) {
@@ -42,9 +52,10 @@ public class PublicChairTokenService {
         List<ResolvedChair> found = jdbc.query("""
                 SELECT c.id AS chair_id, c.chair_code
                   FROM dining_chair c
-                 WHERE c.hotel_id = ? AND c.chair_code = ? AND c.qr_token_hash = ?
+                 WHERE c.hotel_id = ? AND c.chair_code = ? AND %s = ?
                    AND c.active = TRUE
-                """, (rs, rowNum) -> new ResolvedChair(hotel.getId(), rs.getString("chair_id"),
+                """.formatted(session ? "c.active_session_token_hash" : "c.qr_token_hash"),
+                (rs, rowNum) -> new ResolvedChair(hotel.getId(), rs.getString("chair_id"),
                 rs.getString("chair_code")), hotel.getId(), code, secretHash);
         return found.stream().findFirst().orElseThrow(PublicChairTokenService::chairNotFound);
     }

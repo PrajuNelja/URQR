@@ -31,6 +31,7 @@ import { LIVE_CHAIRS_KEY, getLiveChairs } from "../../../../lib/chairsApi";
 import { useCentrifugo } from "../../Hooks/useCentrifugo";
 import { WAITER_LIVE_TABLES_KEY } from "../../../Waiter/waiterApi";
 import { expandOrderItemsWithAddonCounts } from "../../../Waiter/Services/WaiterTabletApiHelpers";
+import { applyOrderCourseAssignment } from "../../../../components/Operations/applyOrderCourseAssignment";
 import { useAuthStore } from "../../../../lib/authStore";
 import { useMenuCategorySyncStore } from "../../../../lib/menuCategorySyncStore";
 import { fetchCategories } from "./catalogApi";
@@ -96,11 +97,15 @@ export default function Billing() {
   const isOnline = useNetworkStatus();
   const tenantId = useAuthStore((state) => state.tenantId);
   const token = useAuthStore((state) => state.accessToken);
+  const userRole = useAuthStore((state) => state.user?.role?.trim().toUpperCase() ?? "");
   const setLiveCategories = useMenuCategorySyncStore((s) => s.setLiveCategories);
   const { isPrinting: isReprinting, reprintReceipt } = useReceiptReprint();
   const { hotelName, hotelUpiId } = useHotelProfile();
 
   const [orderType, setOrderType] = useState<PosOrderType>("DINE_IN");
+  const [stageCourses, setStageCourses] = useState(false);
+  const [courseNumbersByDishId, setCourseNumbersByDishId] = useState<Record<string, number>>({});
+  const canStageOrderCourses = ["MANAGER", "ROLE_MANAGER", "WAITER", "ROLE_WAITER"].includes(userRole);
   const [selectedChairCode, setSelectedChairCode] = useState<string>(() => {
     if (typeof window === "undefined") return "";
     const params = new URLSearchParams(window.location.search);
@@ -437,19 +442,24 @@ export default function Billing() {
             items: totals.items.flatMap(({ dish, quantity, notes }) => {
               const id = String(dish.id);
               const explicitCounts = selectedAddonCountsByDishId[id];
-              if (explicitCounts && Object.keys(explicitCounts).length > 0) {
-                return expandOrderItemsWithAddonCounts(id, quantity, explicitCounts, notes);
-              }
               const addonIds = selectedAddonIdsByDishId[id];
               const cleanNote = notes?.trim();
-              return [
-                {
-                  menuItemId: id,
-                  quantity,
-                  ...(addonIds && addonIds.length > 0 ? { addonIds } : {}),
-                  ...(cleanNote ? { notes: cleanNote } : {}),
-                },
-              ];
+              const lines =
+                explicitCounts && Object.keys(explicitCounts).length > 0
+                  ? expandOrderItemsWithAddonCounts(id, quantity, explicitCounts, notes)
+                  : [
+                      {
+                        menuItemId: id,
+                        quantity,
+                        ...(addonIds && addonIds.length > 0 ? { addonIds } : {}),
+                        ...(cleanNote ? { notes: cleanNote } : {}),
+                      },
+                    ];
+              return applyOrderCourseAssignment(
+                lines,
+                canStageOrderCourses && stageCourses,
+                courseNumbersByDishId[id] ?? 1,
+              );
             }),
             payments: [],
           },
@@ -458,6 +468,8 @@ export default function Billing() {
           },
         );
         clearCart();
+        setStageCourses(false);
+        setCourseNumbersByDishId({});
         const placedChair = selectedChairCode;
         setSelectedChairCode("");
         void queryClient.invalidateQueries({ queryKey: LIVE_CHAIRS_KEY });
@@ -897,6 +909,13 @@ export default function Billing() {
             orderId={resolvedBackendOrderNumber ?? null}
 
             items={totals.items}
+            canStageCourses={canStageOrderCourses && orderType === "DINE_IN" && !billingLocked}
+            stageCourses={stageCourses}
+            courseNumbersByDishId={courseNumbersByDishId}
+            onStageCoursesChange={setStageCourses}
+            onCourseNumberChange={(dishId, courseNumber) =>
+              setCourseNumbersByDishId((previous) => ({ ...previous, [dishId]: courseNumber }))
+            }
 
             activeDishId={resolvedActiveItem?.dish.id ?? null}
 

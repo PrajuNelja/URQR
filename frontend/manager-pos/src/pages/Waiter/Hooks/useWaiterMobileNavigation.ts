@@ -68,7 +68,7 @@ export function useWaiterMobileNavigation(
         hasPendingCancel ||
         Boolean(
           matched &&
-            (matched.floorState !== "FREE" || Boolean(matched.orderId)),
+            (matched.floorState !== "FREE" || Boolean(matched.orderId || matched.billGroupId)),
         );
 
       if (hasPlacedOrder) {

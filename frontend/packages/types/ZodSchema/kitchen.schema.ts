@@ -38,6 +38,13 @@ export const KitchenOrderItemSchema = z.object({
   addons: z.array(z.string()).nullable().optional(),
   kitchenStatus: KitchenStatusSchema.optional(),
   kitchenUpdatedAt: z.string().nullable().optional(),
+  courseNumber: z.number().int().optional(),
+  courseState: z.string().optional(),
+  courseFiredAt: z.string().nullable().optional(),
+  slaStartedAt: z.string().nullable().optional(),
+  slaWarningSeconds: z.number().positive().optional(),
+  slaOverdueSeconds: z.number().positive().optional(),
+  slaCompletionState: z.enum(["READY", "SERVED"]).optional(),
 });
 
 export type KitchenOrderItem = z.infer<typeof KitchenOrderItemSchema>;
@@ -46,6 +53,8 @@ export const KitchenOrderTicketSchema = z.object({
   id: z.string().min(1),
   orderId: z.string().min(1).optional(),
   roundNumber: z.number().int().positive().optional(),
+  serverTime: z.string().optional(),
+  receivedAt: z.number().optional(),
   orderNumber: z.string().min(1),
   kitchenStatus: KitchenStatusSchema,
   status: z.enum(["OPEN", "COMPLETED", "CANCELLED"]).nullable().optional(),

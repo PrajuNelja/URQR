@@ -3,6 +3,7 @@ import {
   BellRing,
   ChefHat,
   Flame,
+  GitMerge,
   Receipt,
   Search,
   X,
@@ -207,6 +208,7 @@ export function WaiterMobileFloorGrid({
             className="grid grid-cols-2 gap-2.5 items-stretch"
           >
             {filteredTables.map((table) => {
+              const isMergedGroup = Boolean(table.billGroupId && (table.billGroupChairCodes?.length ?? 0) > 1);
               const stateMeta = FLOOR_STATE_META[table.floorState];
               const isFree = table.floorState === "FREE";
               const activeCall = callsByTableCode.get(table.tableCode);
@@ -219,7 +221,9 @@ export function WaiterMobileFloorGrid({
               const chairCancellations =
                 cancellationsByChairCode?.get(table.tableCode) ?? [];
               const hasCancellationNotice = chairCancellations.length > 0;
-              const chairDisplay = formatWaiterFloorChairLabel(table.tableCode);
+              const chairDisplay = isMergedGroup
+                ? `Merged bill · ${table.billGroupId?.slice(0, 8)}`
+                : formatWaiterFloorChairLabel(table.tableCode);
               const iconColorClass =
                 showActiveCall && callMeta
                   ? callMeta.floorIconClass
@@ -237,7 +241,7 @@ export function WaiterMobileFloorGrid({
                 <button
                   key={table.tableId}
                   type="button"
-                  data-testid={`waiter-mobile-chair-card-${table.tableCode}`}
+                  data-testid={isMergedGroup ? `waiter-mobile-bill-group-${table.billGroupId}` : `waiter-mobile-chair-card-${table.tableCode}`}
                   onClick={() => onSelectChair(table.tableCode)}
                   className={`group relative overflow-hidden cursor-pointer bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl border shadow-xs active:scale-[0.98] transition-all text-left flex flex-col justify-between min-w-0 h-full min-h-[146px] ${
                     hasCancellationNotice
@@ -278,6 +282,7 @@ export function WaiterMobileFloorGrid({
                           QR
                         </span>
                       )}
+                      {isMergedGroup && <span className="px-1.5 py-0.5 rounded bg-[#FAF3E6] border border-[#E6DEC8] text-[9px] font-extrabold text-[#8A5634] shrink-0 leading-none">MERGED</span>}
                     </div>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border shrink-0 leading-tight whitespace-nowrap ${stateMeta.badgeClass}`}
@@ -287,22 +292,21 @@ export function WaiterMobileFloorGrid({
                   </div>
 
                   <div className="pl-3 pr-2 py-3 flex flex-col items-center justify-center gap-1.5 min-w-0">
-                    <Armchair
-                      size={40}
-                      strokeWidth={2}
-                      className={`transition ${iconColorClass}`}
-                      aria-hidden="true"
-                    />
+                    {isMergedGroup
+                      ? <GitMerge size={38} strokeWidth={2} className={`transition ${iconColorClass}`} aria-hidden="true" />
+                      : <Armchair size={40} strokeWidth={2} className={`transition ${iconColorClass}`} aria-hidden="true" />}
                     <span className="text-lg font-extrabold tracking-tight text-[#2B1F17] dark:text-[#F5EEE0] truncate max-w-full">
                       {chairDisplay}
                     </span>
+                    {isMergedGroup && <span className="max-w-full truncate text-[10px] font-semibold text-[#78695B] dark:text-[#BFAEA0]">{table.billGroupChairCodes?.join(" · ")}</span>}
+                    {isMergedGroup && (table.billGroupWaiterNames?.length ?? 0) > 0 && <span className="max-w-full truncate text-[9px] text-[#78695B] dark:text-[#BFAEA0]">{table.billGroupWaiterNames?.join(", ")}</span>}
                   </div>
 
                   <div className="pl-3 pr-2.5 py-2 bg-[#FAF3E6]/70 dark:bg-[#2E241C]/70 border-t border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-1 text-[11px] min-w-0">
                     <div className="min-w-0">
                       {isFree ? (
                         <span className="text-[10px] text-[#9E8E7E] truncate block">
-                          Empty
+                          {isMergedGroup ? "Grouped · waiting for orders" : "Empty"}
                         </span>
                       ) : (
                         <span
@@ -328,7 +332,7 @@ export function WaiterMobileFloorGrid({
                     </div>
 
                     <span className="font-mono font-extrabold text-xs text-[#2B1F17] dark:text-[#F5EEE0] shrink-0 tabular-nums">
-                      {isFree ? "—" : formatInr(table.grandTotal)}
+                      {isFree && !isMergedGroup ? "—" : formatInr(isMergedGroup ? (table.billGroupBalanceDue ?? table.billGroupGrandTotal ?? 0) : table.grandTotal)}
                     </span>
                   </div>
                 </button>

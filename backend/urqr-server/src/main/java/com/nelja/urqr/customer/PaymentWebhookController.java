@@ -89,7 +89,7 @@ public class PaymentWebhookController {
         String providerRefundId = text(entity, "id");
         JsonNode amountNode = entity.get("amount");
         long amountPaise = amountNode != null && amountNode.canConvertToLong() ? amountNode.asLong() : 0L;
-        return refunds.handleProviderWebhook(receipt, providerRefundId, amountPaise,
+        return refunds.handleProviderWebhook(receipt, providerRefundId, text(entity, "payment_id"), amountPaise,
                 !"refund.failed".equals(event));
     }
 

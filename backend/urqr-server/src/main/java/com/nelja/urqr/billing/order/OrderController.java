@@ -45,6 +45,17 @@ public class OrderController {
      if(Boolean.TRUE.equals(x.noRefund()))return service.cancel(hotelId,userId,id,x.reason(),refundConfirmed,true);
      return service.cancel(hotelId,userId,id,x.reason(),refundConfirmed);
  }
+ @PostMapping("/{id}/items/{itemId}/void-request")
+ @PreAuthorize("hasRole('WAITER')")
+ public PosOrderService.VoidRequest requestVoid(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
+         @PathVariable String itemId, @Valid @RequestBody ItemCancelRequest body) {
+     return service.requestVoid(tenant.hotelId(jwt), tenant.userId(jwt), id, itemId, body.reason());
+ }
+ @GetMapping("/{id}/void-requests")
+ @PreAuthorize("hasRole('MANAGER')")
+ public List<PosOrderService.VoidRequest> voidRequests(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+     return service.voidRequests(tenant.hotelId(jwt), id);
+ }
  @PostMapping("/{id}/items/{itemId}/cancel")
  @PreAuthorize("hasAnyRole('MANAGER','WAITER')")
  public PosOrderService.OrderView cancelItem(@AuthenticationPrincipal Jwt jwt,@PathVariable String id,

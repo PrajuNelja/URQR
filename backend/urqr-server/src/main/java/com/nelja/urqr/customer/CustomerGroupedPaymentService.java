@@ -109,7 +109,7 @@ public class CustomerGroupedPaymentService {
         boolean consistentBillGroup = true;
         long amountPaise = 0;
         for (OrderForCreation order : orders) {
-            releaseExpiredReservationIfNeeded(hotelId, order.orderId());
+            assertOrderNotReserved(hotelId, order.orderId(), null);
             boolean customerAccessible = "QR_CUSTOMER".equals(order.orderSource())
                     || (order.chairId() != null && !order.chairId().isBlank());
             if (!customerAccessible || !"OPEN".equals(order.status())
@@ -147,6 +147,7 @@ public class CustomerGroupedPaymentService {
         }
         String chairBillGroupId = chairScoped != null && chairScoped && consistentBillGroup
                 ? expectedBillGroupId : null;
+        assertCompleteMergedBill(hotelId, chairBillGroupId, orderIds);
         if (amountPaise <= 0) throw conflict("A zero-value order group does not need a payment");
         if (hasRecordedPayments(hotelId, orderIds)) {
             throw conflict("Orders with recorded payments cannot start a grouped customer payment");
@@ -203,8 +204,7 @@ public class CustomerGroupedPaymentService {
                     UPDATE pos_order
                        SET active_customer_payment_id = ?, active_customer_payment_expires_at = ?
                      WHERE hotel_id = ? AND id = ?
-                       AND (active_customer_payment_id IS NULL
-                            OR active_customer_payment_id LIKE 'pi\\_%' ESCAPE '\\')
+                       AND active_customer_payment_id IS NULL
                     """, groupId, Timestamp.from(expiresAt), hotelId, order.orderId());
             if (reserved != 1) throw conflict("A selected order was reserved by another payment");
         }
@@ -428,6 +428,13 @@ public class CustomerGroupedPaymentService {
     /** Prevent the legacy single-order intent path from competing with a live grouped intent. */
     @Transactional
     public void assertOrderNotReserved(String hotelId, String orderId, String allowedPaymentId) {
+        assertOrderNotReserved(hotelId, orderId, allowedPaymentId, false);
+    }
+
+    /** A fresh single-order intent may replace an older single intent; capture rechecks the active ID. */
+    @Transactional
+    public void assertOrderNotReserved(String hotelId, String orderId, String allowedPaymentId,
+            boolean allowSingleIntentReplacement) {
         List<GroupPaymentReservation> reservations = jdbc.query("""
                 SELECT o.active_customer_payment_id,
                        COALESCE(o.active_customer_payment_expires_at, payment_group.expires_at) AS expires_at,
@@ -447,13 +454,11 @@ public class CustomerGroupedPaymentService {
         GroupPaymentReservation reservation = reservations.getFirst();
         if (reservation.groupId() == null) return;
         if (reservation.groupId().equals(allowedPaymentId)) return;
-        boolean isGroupedReservation = reservation.groupId().startsWith("gpi_")
-                || reservation.status() != null;
-        boolean liveGrouped = isGroupedReservation
-                && (reservation.status() == null || PENDING_STATUSES.contains(reservation.status()))
-                && reservation.expiresAt() != null && reservation.expiresAt().isAfter(Instant.now());
-        if (liveGrouped) {
-            throw conflict("Order is reserved by an active grouped customer payment");
+        if (allowSingleIntentReplacement && reservation.status() == null
+                && reservation.groupId().startsWith("pi_")) return;
+        boolean pending = reservation.status() == null || PENDING_STATUSES.contains(reservation.status());
+        if (pending && (reservation.expiresAt() == null || reservation.expiresAt().isAfter(Instant.now()))) {
+            throw conflict("Order is reserved by an active customer payment");
         }
         releaseReservation(hotelId, reservation.groupId(),
                 reservation.status() != null && PENDING_STATUSES.contains(reservation.status()));
@@ -514,28 +519,6 @@ public class CustomerGroupedPaymentService {
             return loadGroup(group.hotelId(), group.id(), false);
         }
         return current;
-    }
-
-    private void releaseExpiredReservationIfNeeded(String hotelId, String orderId) {
-        List<GroupPaymentReservation> reservations = jdbc.query("""
-                SELECT o.active_customer_payment_id,
-                       COALESCE(o.active_customer_payment_expires_at, payment_group.expires_at) AS expires_at,
-                       payment_group.status
-                  FROM pos_order o
-                  LEFT JOIN customer_payment_group payment_group
-                    ON payment_group.hotel_id = o.hotel_id
-                   AND payment_group.id = o.active_customer_payment_id
-                 WHERE o.hotel_id = ? AND o.id = ?
-                """, (rs, row) -> {
-            Timestamp expiry = rs.getTimestamp("expires_at");
-            return new GroupPaymentReservation(rs.getString("active_customer_payment_id"),
-                    rs.getString("status"), expiry == null ? null : expiry.toInstant());
-        }, hotelId, orderId);
-        if (reservations.isEmpty()) throw notFound();
-        GroupPaymentReservation reservation = reservations.getFirst();
-        if (reservation.groupId() == null) return;
-        boolean pending = reservation.status() == null || PENDING_STATUSES.contains(reservation.status());
-        releaseReservation(hotelId, reservation.groupId(), pending);
     }
 
     private void releaseReservation(String hotelId, String groupId, boolean expired) {
@@ -655,6 +638,28 @@ public class CustomerGroupedPaymentService {
         return groups.stream().findFirst().orElse(null);
     }
 
+    // Called after locking the requested orders. A merge may have committed while
+    // the guest was reviewing the previous amount on the payment screen.
+    void assertSingleOrderIsCurrentBill(String hotelId, String chairId, String orderId) {
+        if (chairId != null) {
+            assertCompleteMergedBill(hotelId, activeBillGroupForChair(hotelId, chairId), List.of(orderId));
+        }
+    }
+
+    private void assertCompleteMergedBill(String hotelId, String groupId, List<String> orderIds) {
+        if (groupId == null) return;
+        List<String> current = jdbc.query("""
+                SELECT o.id
+                  FROM chair_bill_group_order m
+                  JOIN pos_order o ON o.hotel_id = m.hotel_id AND o.id = m.order_id
+                 WHERE m.hotel_id = ? AND m.bill_group_id = ? AND m.active
+                   AND o.status = 'OPEN' AND o.payment_status <> 'PAID' AND o.vacated_at IS NULL
+                """, (rs, row) -> rs.getString(1), hotelId, groupId);
+        if (current.size() != orderIds.size() || !current.containsAll(orderIds)) {
+            throw conflict("The merged bill has changed. Refresh the bill before paying.");
+        }
+    }
+
     private String activeBillGroupForChair(String hotelId, String chairId) {
         List<String> ids = jdbc.query("""
                 SELECT bill_group.id
@@ -686,6 +691,7 @@ public class CustomerGroupedPaymentService {
                    )
                 """, hotelId, billGroupId);
         if (closed == 1) {
+            com.nelja.urqr.common.access.ChairBillMembership.releaseUnusedVisits(jdbc, hotelId, billGroupId);
             jdbc.update("""
                     UPDATE chair_bill_group_order
                        SET active = FALSE, removed_at = clock_timestamp()

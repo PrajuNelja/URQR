@@ -260,6 +260,11 @@ function normalizeRequestOptions(
   return signalOrOptions as PublicTableRequestOptions;
 }
 
+function chairSessionHeaders(chair: string) {
+  const token = useSessionStore.getState().getChairSessionToken(chair);
+  return token ? { "X-Chair-Session": token } : undefined;
+}
+
 function resolveActiveQrToken(
   hotelCode: string,
   tableCode: string,
@@ -865,6 +870,7 @@ export async function createCustomerServiceRequest(
       body,
       {
         params: qrToken ? (isChairRequest ? { t: qrToken } : { qr_token: qrToken }) : undefined,
+        headers: isChairRequest && !qrToken ? chairSessionHeaders(cleanTable) : undefined,
         signal,
       },
     );
@@ -915,6 +921,7 @@ export async function fetchCustomerServiceRequests(
         : `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests`,
       {
         params: qrToken ? (isChairRequest ? { t: qrToken } : { qr_token: qrToken }) : undefined,
+        headers: isChairRequest && !qrToken ? chairSessionHeaders(cleanTable) : undefined,
         signal,
       },
     );
@@ -972,6 +979,7 @@ export async function fetchCustomerServiceRequestStatus(
         : `/public/h/${encodeURIComponent(cleanHotel)}/t/${encodeURIComponent(cleanTable)}/service-requests/${encodeURIComponent(cleanRequestId)}`,
       {
         params: qrToken ? (isChairRequest ? { t: qrToken } : { qr_token: qrToken }) : undefined,
+        headers: isChairRequest && !qrToken ? chairSessionHeaders(cleanTable) : undefined,
         signal,
       },
     );
@@ -1097,6 +1105,7 @@ export async function createPublicOrder(
         tableCode: cleanTable,
         tableLabel,
         trackingToken,
+        orderSource: "QR_CUSTOMER",
         data: PublicOrderTrackingExtendedSchema.parse({
           orderId,
           orderNumber,
@@ -1717,6 +1726,7 @@ export async function fetchPublicChairActiveOrders(
   chairCode: string,
   signal?: AbortSignal,
   explicitQrToken?: string,
+  movedSession?: string,
 ): Promise<ActiveChairOrdersResponse> {
   try {
     const cleanChair = chairCode.trim();
@@ -1725,7 +1735,8 @@ export async function fetchPublicChairActiveOrders(
       for (const record of mockOrdersById.values()) {
         if (
           record.tableCode === cleanChair &&
-          (record.orderSource === "WAITER" || record.orderSource === "POS") &&
+          record.hotelCode === CHAIR_ROUTE_SENTINEL &&
+          record.orderSource &&
           record.data.kitchenStatus !== "CANCELLED"
         ) {
           orders.push({
@@ -1752,15 +1763,13 @@ export async function fetchPublicChairActiveOrders(
       cleanChair,
       explicitQrToken,
     );
-    const sessionToken = useSessionStore
-      .getState()
-      .getChairSessionToken(cleanChair);
+    const sessionToken = movedSession ?? useSessionStore.getState().getChairSessionToken(cleanChair);
     const response = await publicApiClient.get<unknown>(
       `/public/c/${encodeURIComponent(cleanChair)}/active-orders`,
       {
         signal,
         withCredentials: true,
-        ...(qrSecret ? { params: { t: qrSecret } } : {}),
+        ...(qrSecret && !movedSession ? { params: { t: qrSecret } } : {}),
         ...(sessionToken
           ? { headers: { "X-Chair-Session": sessionToken } }
           : {}),

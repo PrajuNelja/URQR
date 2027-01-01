@@ -19,6 +19,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -37,6 +38,14 @@ public class PaymentController {
         this.tenant = tenant;
     }
 
+    @GetMapping("/orders/{orderId}/payments")
+    @PreAuthorize("hasRole('MANAGER')")
+    @Operation(summary = "List payment rows for a Manager reviewing an order refund")
+    public List<PosOrderService.RefundablePaymentView> listForRefund(@AuthenticationPrincipal Jwt jwt,
+            @PathVariable String orderId) {
+        return service.listPaymentsForRefund(tenant.hotelId(jwt), tenant.userId(jwt), tenant.role(jwt), orderId);
+    }
+
     @PostMapping("/orders/{orderId}/payments")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER')")
@@ -45,6 +54,18 @@ public class PaymentController {
             @Valid @RequestBody PaymentRequest request) {
         return service.recordPayment(tenant.hotelId(jwt), tenant.userId(jwt), tenant.role(jwt), orderId,
                 request.method(), request.amount(), request.referenceNo());
+    }
+
+    @PostMapping("/orders/group-payments")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('MANAGER','CASHIER','WAITER')")
+    @Operation(summary = "Settle a combined chair bill in one transaction",
+            description = "The server verifies assignment, bill scope, service status, and each remaining balance. "
+                    + "All selected orders are recorded together or none are.")
+    public List<PosOrderService.PaymentView> payGroup(@AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody GroupPaymentRequest request) {
+        return service.recordGroupedPayment(tenant.hotelId(jwt), tenant.userId(jwt), tenant.role(jwt),
+                request.orderIds(), request.method(), request.referenceNo());
     }
 
     @PostMapping("/orders/{orderId}/payments/items")
@@ -63,6 +84,11 @@ public class PaymentController {
             @Size(max = 120) @Pattern(regexp = "^[A-Za-z0-9_-]+$") String referenceNo) { }
 
     public record ItemPaymentRequest(@NotEmpty @Size(max = 100) List<@NotBlank @Size(max = 96) String> itemIds,
+            @NotNull PaymentMethod method,
+            @Size(max = 120) @Pattern(regexp = "^[A-Za-z0-9_-]+$") String referenceNo) { }
+
+    public record GroupPaymentRequest(@NotEmpty @Size(min = 2, max = 100)
+            List<@NotBlank @Size(max = 96) String> orderIds,
             @NotNull PaymentMethod method,
             @Size(max = 120) @Pattern(regexp = "^[A-Za-z0-9_-]+$") String referenceNo) { }
 }

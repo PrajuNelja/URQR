@@ -32,7 +32,7 @@ export interface WaiterTabletOrderPipelineProps {
     orderNumber: string,
     items: Array<{ ticketId: string; itemId: string }>,
   ) => void;
-  renderLineKitchenBadge: () => React.ReactNode;
+  renderLineKitchenBadge: (line: OrderLineView) => React.ReactNode;
 }
 
 export function WaiterTabletOrderPipeline({
@@ -174,7 +174,7 @@ export function WaiterTabletOrderPipeline({
                   {formatInr(line.lineTotal)}
                 </p>
               </div>
-              <div className="shrink-0">{renderLineKitchenBadge()}</div>
+              <div className="shrink-0">{renderLineKitchenBadge(line)}</div>
             </li>
           ))}
         </ul>

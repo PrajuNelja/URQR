@@ -73,7 +73,7 @@ public class InventoryController {
     public List<InventoryService.RecipeLine> replaceRecipe(@AuthenticationPrincipal Jwt jwt,
             @PathVariable String menuItemId, @Valid @RequestBody ReplaceRecipeRequest request) {
         List<InventoryService.RecipeLine> components = request.components().stream()
-                .map(component -> new InventoryService.RecipeLine(component.ingredientId(), component.quantityPerUnit()))
+                .map(component -> new InventoryService.RecipeLine(component.ingredientId(), component.quantityPerUnit(), component.unit()))
                 .toList();
         return inventory.replaceRecipe(tenant.hotelId(jwt), tenant.userId(jwt), menuItemId, components);
     }
@@ -90,7 +90,7 @@ public class InventoryController {
     public List<InventoryService.RecipeLine> replaceAddonRecipe(@AuthenticationPrincipal Jwt jwt,
             @PathVariable String addonId, @Valid @RequestBody ReplaceRecipeRequest request) {
         List<InventoryService.RecipeLine> components = request.components().stream()
-                .map(component -> new InventoryService.RecipeLine(component.ingredientId(), component.quantityPerUnit()))
+                .map(component -> new InventoryService.RecipeLine(component.ingredientId(), component.quantityPerUnit(), component.unit()))
                 .toList();
         return inventory.replaceAddonRecipe(tenant.hotelId(jwt), tenant.userId(jwt), addonId, components);
     }
@@ -102,5 +102,5 @@ public class InventoryController {
             @NotBlank @Size(max = 500) String reason) { }
     public record ReplaceRecipeRequest(@NotNull @Size(max = 100) List<@Valid RecipeComponentRequest> components) { }
     public record RecipeComponentRequest(@NotBlank @Size(max = 96) String ingredientId,
-            @NotNull @DecimalMin(value = "0.001") BigDecimal quantityPerUnit) { }
+            @NotNull @DecimalMin(value = "0.001") BigDecimal quantityPerUnit, @Size(max = 16) String unit) { }
 }

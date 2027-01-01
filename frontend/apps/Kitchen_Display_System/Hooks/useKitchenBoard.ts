@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { notifyKitchenOverdue } from "../../../packages/ui/kitchenSla";
 import { useKitchenRealtime } from "./useKitchenRealtime";
 import {
   KITCHEN_FALLBACK_POLL_INTERVAL_MS,
@@ -169,14 +170,14 @@ function storeParcelReadySince(ticketId: string, readySince: number): void {
   }
 }
 
-function getTicketCacheKey(station: KitchenStation) {
-  return `urqr_kds_tickets_v1_${station}`;
+function getTicketCacheKey(station: KitchenStation, tenantId?: string) {
+  return `urqr_kds_tickets_v2_${tenantId ?? "default"}_${station}`;
 }
 
-function readCachedTickets(station: KitchenStation): KitchenTicket[] {
+function readCachedTickets(station: KitchenStation, tenantId?: string): KitchenTicket[] {
   try {
     if (typeof window === "undefined" || typeof window.localStorage === "undefined") return [];
-    const raw = window.localStorage.getItem(getTicketCacheKey(station));
+    const raw = window.localStorage.getItem(getTicketCacheKey(station, tenantId));
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed) ? (parsed as KitchenTicket[]) : [];
@@ -185,10 +186,10 @@ function readCachedTickets(station: KitchenStation): KitchenTicket[] {
   }
 }
 
-function writeCachedTickets(station: KitchenStation, tickets: KitchenTicket[]) {
+function writeCachedTickets(station: KitchenStation, tickets: KitchenTicket[], tenantId?: string) {
   try {
     if (typeof window === "undefined" || typeof window.localStorage === "undefined") return;
-    window.localStorage.setItem(getTicketCacheKey(station), JSON.stringify(tickets));
+    window.localStorage.setItem(getTicketCacheKey(station, tenantId), JSON.stringify(tickets));
   } catch {
     // Ignore storage quota errors
   }
@@ -205,7 +206,7 @@ export function useKitchenBoard(
 ) {
   const [tickets, setTickets] = useState<KitchenTicket[]>(() =>
     enabled
-      ? [...readCachedTickets(station), ...readCancelledTickets(tenantId, station).map((entry) => entry.ticket)]
+      ? [...readCachedTickets(station, tenantId), ...readCancelledTickets(tenantId, station).map((entry) => entry.ticket)]
           .filter((ticket, index, all) => all.findIndex((candidate) => candidate.id === ticket.id) === index)
       : [],
   );
@@ -215,6 +216,11 @@ export function useKitchenBoard(
   const [updatingKeys, setUpdatingKeys] = useState<Set<string>>(() => new Set());
   const [now, setNow] = useState(Date.now());
   const [parcelReadySinceByTicket, setParcelReadySinceByTicket] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (soundEnabled && enabled && isOnline) {
+      notifyKitchenOverdue(tickets, now, playKitchenChime);
+    }
+  }, [enabled, isOnline, soundEnabled, tickets, now]);
   const [searchQuery, setSearchQuery] = useState("");
   const [cancelledAlert, setCancelledAlert] = useState<KitchenCancelledAlert | null>(() =>
     (() => {
@@ -390,14 +396,6 @@ export function useKitchenBoard(
         return items.length > 0 ? [{ ...displayTicket, items }] : [];
       }
       return [displayTicket];
-    }).flatMap((ticket) => {
-      if (dismissedCancelledKeys.size === 0) return [ticket];
-      const items = ticket.items.filter(
-        (item) =>
-          !(item.kitchenStatus === "CANCELLED" && item.id && dismissedCancelledKeys.has(`${ticket.id}:${item.id}`)),
-      );
-      const hasVisibleItems = items.some((item) => item.kitchenStatus !== "SERVED");
-      return hasVisibleItems ? [{ ...ticket, items }] : [];
     });
 
     for (const [ticketId, snapshot] of Object.entries(snapshots)) {
@@ -410,7 +408,7 @@ export function useKitchenBoard(
       });
     }
     return visible;
-  }, [dismissedCancelledKeys, now, parcelReadySinceByTicket, station, tickets]);
+  }, [now, parcelReadySinceByTicket, station, tickets]);
 
   const refresh = useCallback(async (signal?: AbortSignal, queueIfInFlight = false) => {
     if (signal?.aborted) return;
@@ -435,7 +433,7 @@ export function useKitchenBoard(
       notifyIncomingOrders(fetched, requestedStation);
       currentTickets.current = next;
       setTickets(next);
-      writeCachedTickets(requestedStation, next);
+      writeCachedTickets(requestedStation, next, tenantId);
       setError("");
     } catch (fetchError) {
       if (!signal?.aborted) {
@@ -469,7 +467,7 @@ export function useKitchenBoard(
     }
     boardActive.current = true;
     const cancelled = readCancelledTickets(tenantId, station);
-    const cached = [...cancelled.map((entry) => entry.ticket), ...readCachedTickets(station)]
+    const cached = [...cancelled.map((entry) => entry.ticket), ...readCachedTickets(station, tenantId)]
         .filter((ticket, index, all) => all.findIndex((candidate) => candidate.id === ticket.id) === index);
     if (cancelled.length > 0) setCancelledAlert(cancelled[cancelled.length - 1]?.alert ?? null);
     if (cached.length > 0) {

@@ -35,6 +35,10 @@ export const orderLineViewSchema = z.object({
   sgst: z.number(),
   vat: z.number(),
   lineTotal: z.number(),
+  courseNumber: z.number().int().positive().optional(),
+  kitchenStatus: z.string().nullable().optional(),
+  cancelReason: z.string().nullable().optional(),
+  cancelledAt: z.string().datetime({ offset: true }).nullable().optional(),
   addons: z.array(z.string()).optional(),
 });
 

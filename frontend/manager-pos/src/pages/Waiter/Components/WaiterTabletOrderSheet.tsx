@@ -1,3 +1,5 @@
+import { SeparateOrderPayment } from "./SeparateOrderPayment";
+import { MergedBillChairs } from "./MergedBillChairs";
 import { useEffect } from "react";
 import { Armchair, ArrowLeft, Banknote, BellRing, CreditCard, Smartphone, Wallet } from "lucide-react";
 
@@ -17,6 +19,9 @@ import type {
   WaiterOrderSheetProps,
 } from "../Types/waiterTablet.types";
 import { WaiterMenuView } from "./WaiterTabletMenuView";
+import { WaiterChairOperationsControl } from "./WaiterChairOperationsControl";
+import { OrderCourseControl } from "../../../components/Operations/OrderCourseControl";
+import { WaiterOrderItemCancelControl } from "../../../components/Operations/WaiterOrderItemCancelControl";
 import { WaiterChairCancellationBanner } from "./WaiterOrderGroupList";
 import { WaiterTabletOrderPipeline } from "./WaiterTabletOrderPipeline";
 import { WaiterTabletPaymentPanel } from "./WaiterTabletPaymentPanel";
@@ -32,7 +37,9 @@ export function WaiterOrderSheet({
   hasUnvacatedCancel = false,
   onDismissCancellation,
   onClose,
+  onSelectGroupChair,
   onVacateTable,
+  onTransferComplete,
   onAttendCall,
   autoOpenPaymentMode = null,
   onAutoOpenPaymentHandled,
@@ -155,12 +162,12 @@ export function WaiterOrderSheet({
     state.resolvedKitchenStatus !== "SERVED" &&
     (state.kitchenTicketsQuery.isSuccess || state.kitchenTicketsQuery.isError);
 
-  const renderLineKitchenBadge = () => {
+  const renderLineKitchenBadge = (line: { id: string }) => {
     switch (state.resolvedKitchenStatus) {
       case "QUEUED":
         return (
           <span className="px-2.5 py-1 rounded-lg bg-[#FFFDF9] dark:bg-[#251D17] text-[#78695B] border border-[#E6DEC8] dark:border-[#43352A] text-[11px] font-bold">
-            Queued in Kitchen
+            {state.heldItemIds.has(line.id) ? "Held" : "Queued in Kitchen"}
           </span>
         );
       case "PREPARING":
@@ -243,11 +250,18 @@ export function WaiterOrderSheet({
               className={`inline-flex items-center gap-1.5 px-2 lg:px-2.5 xl:px-3 py-1 rounded-full border text-[10px] lg:text-[11px] xl:text-xs font-bold leading-none shrink-0 whitespace-nowrap ${stateMeta.badgeClass}`}
             >
               <span className={`h-1.5 w-1.5 rounded-full ${stateMeta.dotClass}`} />
-              {stateMeta.label}
+              {state.heldItemIds.size > 0 && !hasCookingOrders && !hasReadyOrders ? "Held" : stateMeta.label}
             </span>
+            <WaiterChairOperationsControl
+              sourceChairCode={table.tableCode}
+              assignedChairs={liveTables}
+              isOnline={state.isOnline}
+              onTransferComplete={onTransferComplete}
+            />
           </div>
+          <MergedBillChairs table={table} assigned={liveTables} onSelectGroupChair={onSelectGroupChair} />
 
-          <div className="flex flex-col flex-1 min-h-0">
+          <div className="flex-1 min-h-0 overflow-y-auto">
             <WaiterChairCancellationBanner
               cancellations={chairCancellations}
               onDismiss={onDismissCancellation}
@@ -311,6 +325,18 @@ export function WaiterOrderSheet({
               </section>
             )}
 
+            {(state.tableOrdersQuery.data ?? []).map((order) => (
+              <div key={order.id}>
+                <OrderCourseControl orderId={order.id} orderNumber={order.orderNumber} />
+                <WaiterOrderItemCancelControl order={order} />
+              </div>
+            ))}
+            {state.isOnline && state.allTableOrdersServed && !isBusy && !state.showPaymentModal && (
+              <SeparateOrderPayment
+                orders={state.outstandingOrders}
+                onSelect={(id) => state.openCompleteTablePayment(undefined, id)}
+              />
+            )}
             <WaiterTabletOrderPipeline
               isOccupied={state.isOccupied}
               isLoading={

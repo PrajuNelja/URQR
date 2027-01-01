@@ -22,12 +22,13 @@ public record KitchenOrderItemDto(
         Instant courseFiredAt,
         Instant slaStartedAt,
         int slaWarningSeconds,
-        int slaOverdueSeconds) {
+        int slaOverdueSeconds,
+        String slaCompletionState) {
 
     public KitchenOrderItemDto(String id, String name, int quantity, String notes, List<String> addons,
             KitchenStatus kitchenStatus, Instant kitchenUpdatedAt, String imageUrl) {
         this(id, name, quantity, notes, addons, kitchenStatus, kitchenUpdatedAt, imageUrl,
-                1, "FIRED", null, kitchenUpdatedAt, 300, 720);
+                1, "FIRED", null, kitchenUpdatedAt, 300, 720, "READY");
     }
 
     public KitchenOrderItemDto(String id, String name, int quantity, String notes, List<String> addons,

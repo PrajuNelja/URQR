@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { notifyKitchenOverdue } from "../../../../../packages/ui/kitchenSla";
 
 import { useAuthStore } from "../../../lib/authStore";
 import { useCentrifugoStore } from "../../../lib/centrifugo/centrifugoStore";
@@ -610,6 +611,11 @@ export function useKitchenBoard({
   const [parcelReadySinceByTicket, setParcelReadySinceByTicket] = useState<Record<string, number>>({});
   const toast: KitchenToastState | null = null;
   const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (soundEnabled && shouldUseLiveApi && hasInitialLoaded) {
+      notifyKitchenOverdue(tickets, nowMs, playKitchenChime);
+    }
+  }, [shouldUseLiveApi, hasInitialLoaded, soundEnabled, tickets, nowMs]);
 
   const guardKitchenAction = useCallback((targetStatus?: KitchenStatus): boolean => {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -751,11 +757,12 @@ export function useKitchenBoard({
   }, []);
 
   useEffect(() => {
+    const timers = takeawayHoldTimersRef.current;
     return () => {
-      for (const timerId of takeawayHoldTimersRef.current.values()) {
+      for (const timerId of timers.values()) {
         window.clearTimeout(timerId);
       }
-      takeawayHoldTimersRef.current.clear();
+      timers.clear();
     };
   }, []);
 
@@ -1229,7 +1236,7 @@ export function useKitchenBoard({
         setUpdatingTicketIds((prev) => prev.filter((id) => id !== ticketId));
       }
     },
-    [guardKitchenAction, resolvedUpdateStatus, selectedStation, soundEnabled, tenantId],
+    [guardKitchenAction, holdCompletedTakeawayTicket, resolvedUpdateStatus, selectedStation, soundEnabled, tenantId],
   );
 
   const advanceItem = useCallback(
@@ -1360,7 +1367,7 @@ export function useKitchenBoard({
         setUpdatingItemKeys((prev) => prev.filter((key) => key !== updatingKey));
       }
     },
-    [guardKitchenAction, resolvedUpdateItemStatus, selectedStation, soundEnabled, tenantId],
+    [guardKitchenAction, holdCompletedTakeawayTicket, resolvedUpdateItemStatus, selectedStation, soundEnabled, tenantId],
   );
 
   const undoLastCompleted = useCallback(() => {

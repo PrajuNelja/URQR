@@ -91,8 +91,9 @@ public class OrderCourseService implements com.nelja.urqr.common.access.OrderCou
         if ("FIRED".equals(selected.state()) || "COMPLETED".equals(selected.state())) return selected;
         if (selected.itemCount() == 0) throw conflict("An empty course cannot be fired");
         Boolean previousIncomplete = jdbc.queryForObject("""
-                SELECT EXISTS (SELECT 1 FROM order_course
-                 WHERE hotel_id = ? AND order_id = ? AND course_number < ? AND state <> 'COMPLETED')
+                SELECT EXISTS (SELECT 1 FROM order_item
+                 WHERE hotel_id = ? AND order_id = ? AND course_number < ?
+                   AND kitchen_status NOT IN ('SERVED', 'CANCELLED'))
                 """, Boolean.class, hotelId, orderId, courseNumber);
         if (Boolean.TRUE.equals(previousIncomplete)) {
             throw conflict("Previous courses must be fully served or cancelled before this course is fired");
@@ -103,6 +104,10 @@ public class OrderCourseService implements com.nelja.urqr.common.access.OrderCou
                        version = version + 1, updated_at = ?
                  WHERE hotel_id = ? AND order_id = ? AND course_number = ? AND state = 'HELD'
                 """, Timestamp.from(firedAt), userId, Timestamp.from(firedAt), hotelId, orderId, courseNumber);
+        jdbc.update("""
+                UPDATE order_item SET kitchen_queued_at = ?, kitchen_updated_at = ?
+                 WHERE hotel_id = ? AND order_id = ? AND course_number = ? AND kitchen_status = 'QUEUED'
+                """, Timestamp.from(firedAt), Timestamp.from(firedAt), hotelId, orderId, courseNumber);
         List<Map<String, Object>> items = jdbc.query("""
                 SELECT id, name_snapshot, quantity, customer_note, addons::text AS addons
                   FROM order_item WHERE hotel_id = ? AND order_id = ? AND course_number = ?

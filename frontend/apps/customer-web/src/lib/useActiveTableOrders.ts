@@ -103,7 +103,7 @@ export function useActiveTableOrders(
     enabled: Boolean(
       isChairSession &&
         cleanChairCode &&
-        (isMockApiEnabled() || Boolean(qrToken?.trim())),
+        (isMockApiEnabled() || Boolean(qrToken?.trim() || useSessionStore.getState().getChairSessionToken(cleanChairCode))),
     ),
     staleTime: 7_000,
     refetchInterval: (query) => {
@@ -162,6 +162,13 @@ export function useActiveTableOrders(
       return;
     }
     const storeState = useSessionStore.getState();
+    // A split can reduce a previously shared bill to a single order. Only an
+    // unpaid server snapshot can replace the batch saved for a future receipt.
+    const snapshot = chairOrdersByToken ?? chairActiveOrders;
+    const unpaidIds = snapshot?.orders
+      .filter((entry) => entry.kitchenStatus !== "CANCELLED" && entry.paymentStatus !== "PAID")
+      .map((entry) => entry.orderId) ?? [];
+    if (unpaidIds.includes(sourceOrderId)) storeState.savePendingBillBatch(unpaidIds);
     const existingIds = new Set(
       storeState.orderHistory.map((entry) => entry.orderId),
     );
@@ -196,6 +203,7 @@ export function useActiveTableOrders(
     chairOrdersByToken,
     cleanChairCode,
     isChairSession,
+    sourceOrderId,
     setActiveOrder,
   ]);
 
@@ -204,14 +212,42 @@ export function useActiveTableOrders(
     const tCode = tableCode?.trim();
     if (!hCode || !tCode) return [];
 
+    if (isChairSession && (chairActiveOrders || chairOrdersByToken)) {
+      const currentChairOrders = new Map<
+        string,
+        { orderId: string; trackingToken: string }
+      >();
+      const chairOrderSnapshot = chairOrdersByToken ?? chairActiveOrders;
+      for (const entry of chairOrderSnapshot?.orders ?? []) {
+        const trackingToken = entry.trackingToken?.trim();
+        if (!trackingToken || entry.kitchenStatus === "CANCELLED") continue;
+        currentChairOrders.set(entry.orderId, { orderId: entry.orderId, trackingToken });
+      }
+      return Array.from(currentChairOrders.values())
+        .filter(
+          (entry) =>
+            entry.orderId !== excludeOrderId &&
+            !settledOrderIds.includes(entry.orderId),
+        );
+    }
+
     return orderHistory.filter(
       (entry) =>
         entry.hotelCode === hCode &&
         entry.tableCode === tCode &&
         entry.orderId !== excludeOrderId &&
         !settledOrderIds.includes(entry.orderId),
-    );
-  }, [excludeOrderId, hotelCode, orderHistory, settledOrderIds, tableCode]);
+    ).map((entry) => ({ orderId: entry.orderId, trackingToken: entry.trackingToken }));
+  }, [
+    chairActiveOrders,
+    chairOrdersByToken,
+    excludeOrderId,
+    hotelCode,
+    isChairSession,
+    orderHistory,
+    settledOrderIds,
+    tableCode,
+  ]);
 
   const candidatesKey = useMemo(
     () => candidates.map((entry) => `${entry.orderId}:${entry.trackingToken}`).join("|"),

@@ -17,6 +17,7 @@ import { useAuthStore } from "../../../lib/authStore";
 import { useCentrifugoStore } from "../../../lib/centrifugo/centrifugoStore";
 import type { OrderView } from "../../Table_Management/Types/Orders";
 import * as waiterApi from "../Services/WaiterTabletApi";
+import { WaiterChairOperationsControl } from "./WaiterChairOperationsControl";
 import { WaiterFloorPage } from "./WaiterTabletFloorPage";
 
 function createWrapper(client: QueryClient) {
@@ -197,6 +198,82 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     vi.restoreAllMocks();
     queryClient.clear();
     useAuthStore.getState().clearAuth();
+  });
+
+  it("keeps existing members selected when a waiter extends a pre-order shared bill", async () => {
+    const chairs = makeLiveTables();
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/chair-operations/T01") {
+        return {
+          data: {
+            chairCode: "T01",
+            sessionId: "session-1",
+            active: true,
+            version: 1,
+            orderIds: [],
+            billGroupId: "bill-1",
+            billGroupChairCodes: ["T01", "T02"],
+          },
+        };
+      }
+      throw new Error("Unexpected GET " + url);
+    });
+    const postSpy = vi.spyOn(apiClient, "post").mockResolvedValue({
+      data: {
+        requestId: null,
+        state: "EXECUTED",
+        operation: {
+          operation: "MERGE",
+          sourceChairCodes: ["T01", "T02", "T03"],
+          targetChairCode: "T01",
+          sessionIds: ["session-1", "session-2", "session-3"],
+          orderIds: [],
+          billGroupId: "bill-1",
+          completedAt: TIMESTAMP,
+        },
+      },
+    } as never);
+
+    render(
+      <WaiterChairOperationsControl
+        sourceChairCode="T01"
+        assignedChairs={chairs}
+        isOnline
+      />,
+      { wrapper: createWrapper(queryClient) },
+    );
+
+    fireEvent.click(screen.getByTestId("waiter-chair-actions-open"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /^Merge$/i }),
+    );
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("checkbox", { name: /Patio 2/ }),
+      ).toBeChecked(),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("checkbox", { name: /Booth 3/ }),
+    );
+    fireEvent.change(
+      within(dialog).getByPlaceholderText("Customer requested a chair change"),
+      { target: { value: "Add a chair before ordering" } },
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Merge chairs" }),
+    );
+
+    await waitFor(() => expect(postSpy).toHaveBeenCalledTimes(1));
+    expect(postSpy).toHaveBeenCalledWith(
+      "/chair-operations/merge-requests",
+      {
+        chairCodes: ["T01", "T02", "T03"],
+        targetChairCode: "T01",
+        reason: "Add a chair before ordering",
+      },
+      { headers: { "Idempotency-Key": expect.any(String) } },
+    );
   });
 
   it("renders live tables from /tables/live, filters by All/Free/Cooking/Ready/Bill Due, and works at 360px & 820px", async () => {
@@ -1341,6 +1418,33 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     });
 
     const postSpy = vi.spyOn(apiClient, "post").mockImplementation(async (url) => {
+      if (url === "/orders/group-payments") {
+        const paidOrderIds = ["ord-4", "ord-5"];
+        const paidOrders = currentOrders.filter((order) => paidOrderIds.includes(order.id));
+        currentOrders = currentOrders.map((order) =>
+          paidOrderIds.includes(order.id)
+            ? { ...order, paymentStatus: "PAID", paidAmount: order.grandTotal, balanceDue: 0 }
+            : order,
+        );
+        const paidAmount = paidOrders.reduce((total, order) => total + order.grandTotal, 0);
+        tables = tables.map((table) =>
+          table.tableCode === "T04"
+            ? { ...table, floorState: "VACATE_PENDING", paymentStatus: "PAID", paidAmount, balanceDue: 0 }
+            : table,
+        );
+        return {
+          data: paidOrders.map((order, index) => ({
+            id: `pay-${order.id}`,
+            orderId: order.id,
+            method: "UPI",
+            amount: order.grandTotal,
+            referenceNo: index === 0 ? "UTR123" : "UTR123-2",
+            createdAt: TIMESTAMP,
+            paymentStatus: "PAID",
+            openCashDrawer: false,
+          })),
+        };
+      }
       const paidOrderId = url.match(/^\/orders\/([^/]+)\/payments$/)?.[1];
       if (paidOrderId) {
         const paidOrder = currentOrders.find((order) => order.id === paidOrderId)!;
@@ -1471,17 +1575,12 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
     });
     fireEvent.click(within(modal).getByTestId("waiter-confirm-payment-btn"));
 
-    await waitFor(() => expect(postSpy).toHaveBeenCalledTimes(2));
-    expect(postSpy).toHaveBeenCalledWith(
-      "/orders/ord-4/payments",
-      { method: "UPI", amount: 94.5, referenceNo: "UTR123" },
-      { headers: { "Idempotency-Key": expect.any(String) } },
-    );
-    expect(postSpy).toHaveBeenCalledWith(
-      "/orders/ord-5/payments",
-      { method: "UPI", amount: 63, referenceNo: "UTR123-2" },
-      { headers: { "Idempotency-Key": expect.any(String) } },
-    );
+    await waitFor(() => expect(postSpy).toHaveBeenCalledTimes(1));
+    expect(postSpy).toHaveBeenCalledWith("/orders/group-payments", {
+      orderIds: ["ord-4", "ord-5"],
+      method: "UPI",
+      referenceNo: "UTR123",
+    });
     // Stays in chair workspace after payment so Waiter can click Vacate Chair explicitly
     const sheetAfterPay = await screen.findByTestId("waiter-order-sheet");
     expect(within(sheetAfterPay).queryByTestId("waiter-payment-modal")).toBeNull();
@@ -1498,8 +1597,7 @@ describe("WaiterFloorPage & WaiterOrderSheet", () => {
       expect(screen.getByTestId("waiter-table-card-T04").textContent).toContain("Free");
     });
     expect(postSpy.mock.calls.map(([url]) => url)).toEqual([
-      "/orders/ord-4/payments",
-      "/orders/ord-5/payments",
+      "/orders/group-payments",
       "/chairs/T04/vacate",
     ]);
   });

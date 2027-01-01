@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.nelja.urqr.analytics.DailySalesService;
 import com.nelja.urqr.auth.security.HotelRlsContext;
+import com.nelja.urqr.auth.security.PublicTableTokenService;
 import com.nelja.urqr.billing.order.PosOrderService.LineInput;
 import com.nelja.urqr.billing.order.PosOrderService;
 import com.nelja.urqr.billing.outbox.OutboxWriter;
@@ -26,6 +27,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -39,6 +41,7 @@ import java.util.Locale;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -130,6 +133,9 @@ class UrqrServerApplicationTests {
     @Autowired
     private HotelRlsContext rlsContext;
 
+    @Autowired
+    private PublicTableTokenService publicTableTokens;
+
 
     @Autowired
     private MockMvc mockMvc;
@@ -168,6 +174,7 @@ class UrqrServerApplicationTests {
         registry.add("CENTRIFUGO_TOKEN_SECRET", () -> CENTRIFUGO_TOKEN_SECRET);
         registry.add("OUTBOX_ENABLED", () -> "true");
         registry.add("OUTBOX_POLL_DELAY_MS", () -> "25");
+        registry.add("app.security.rate-limit.login-per-minute", () -> "500");
     }
 
     @Test
@@ -228,6 +235,592 @@ class UrqrServerApplicationTests {
                 }
             });
         });
+        JsonNode groupedPaymentOperation = paths.path("/api/v1/orders/group-payments").path("post");
+        assertTrue(groupedPaymentOperation.hasNonNull("requestBody"),
+                "Swagger must publish the combined-payment request body");
+        assertTrue(groupedPaymentOperation.path("security").toString().contains("bearerAuth"),
+                "Swagger must secure the combined-payment route");
+    }
+
+    @Test
+    void inventoryStockAdjustmentReplayIsIdempotentAndRejectsKeyReuse() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String managerUsername = "inventory-manager-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", managerUsername,
+                                "password", managerPassword,
+                                "role", "MANAGER"))))
+                .andExpect(status().isCreated());
+        String managerAuth = "Bearer " + loginStaff(managerUsername, managerPassword);
+
+        MvcResult createdIngredient = mockMvc.perform(post("/api/v1/inventory/ingredients")
+                        .header("Authorization", managerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Replay flour " + suffix,
+                                "baseUnit", "g",
+                                "initialQuantity", new BigDecimal("100.000")))))
+                .andExpect(status().isOk()).andReturn();
+        String ingredientId = objectMapper.readTree(createdIngredient.getResponse().getContentAsString())
+                .path("id").asText();
+        String key = "inventory-replay-" + suffix;
+        String adjustment = objectMapper.writeValueAsString(Map.of(
+                "quantityDelta", new BigDecimal("25.000"),
+                "reason", "delivery received"));
+
+        mockMvc.perform(post("/api/v1/inventory/ingredients/{ingredientId}/adjustments", ingredientId)
+                        .header("Authorization", managerAuth)
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(adjustment))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableQuantity").value(125.0));
+        mockMvc.perform(post("/api/v1/inventory/ingredients/{ingredientId}/adjustments", ingredientId)
+                        .header("Authorization", managerAuth)
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(adjustment))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableQuantity").value(125.0));
+
+        mockMvc.perform(post("/api/v1/inventory/ingredients/{ingredientId}/adjustments", ingredientId)
+                        .header("Authorization", managerAuth)
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "quantityDelta", new BigDecimal("5.000"),
+                                "reason", "same key with another adjustment"))))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void cashierShiftMovementReplayIsIdempotentAndConflictingReuseIsRejected() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String username = "shift-manager-" + suffix + "@example.test";
+        String password = "ManagerPassword@123";
+        mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                        .header("Authorization", "Bearer " + platformToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", username,
+                                "password", password,
+                                "role", "MANAGER"))))
+                .andExpect(status().isCreated());
+        String auth = "Bearer " + loginStaff(username, password);
+
+        MvcResult opened = mockMvc.perform(post("/api/v1/cashier-shifts")
+                        .header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "drawerCode", "MAIN",
+                                "openingFloat", new BigDecimal("1000.00")))))
+                .andExpect(status().isOk()).andReturn();
+        String shiftId = objectMapper.readTree(opened.getResponse().getContentAsString()).path("id").asText();
+        String key = "shift-movement-" + suffix;
+        String movement = objectMapper.writeValueAsString(Map.of(
+                "type", "PAID_IN",
+                "amount", new BigDecimal("600.00"),
+                "reason", "change float"));
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mockMvc.perform(post("/api/v1/cashier-shifts/{shiftId}/movements", shiftId)
+                            .header("Authorization", auth)
+                            .header("Idempotency-Key", key)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(movement))
+                    .andExpect(status().isOk());
+        }
+        mockMvc.perform(post("/api/v1/cashier-shifts/{shiftId}/movements", shiftId)
+                        .header("Authorization", auth)
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "type", "PAID_IN",
+                                "amount", new BigDecimal("700.00"),
+                                "reason", "different amount"))))
+                .andExpect(status().isConflict());
+
+        MvcResult closed = mockMvc.perform(post("/api/v1/cashier-shifts/{shiftId}/close", shiftId)
+                        .header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "countedCash", new BigDecimal("1600.00"),
+                                "reason", "end of shift"))))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode report = objectMapper.readTree(closed.getResponse().getContentAsString());
+        assertEquals(0, new BigDecimal("1600.00").compareTo(report.path("expectedCash").decimalValue()));
+        assertEquals(0, new BigDecimal("0.00").compareTo(report.path("variance").decimalValue()));
+    }
+
+    @Test
+    void chairOperationsAllowManagersAndAssignedWaitersOnlyAndAreSecuredInSwagger() throws Exception {
+        String hotelId = UUID.randomUUID().toString();
+        insertHotelWithStaffRoles(hotelId);
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+
+        MvcResult platformLogin = mockMvc.perform(post("/api/v1/platform/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", platformAdminUsername,
+                                "password", "test-only-platform-admin-password"))))
+                .andExpect(status().isOk()).andReturn();
+        String platformToken = objectMapper.readTree(platformLogin.getResponse().getContentAsString())
+                .path("accessToken").asText();
+        String managerUsername = "chair-rbac-manager-" + suffix + "@example.test";
+        String cashierUsername = "chair-rbac-cashier-" + suffix + "@example.test";
+        String managerPassword = "ManagerPassword@123";
+        String cashierPassword = "CashierPassword@123";
+        for (Map<String, String> account : List.of(
+                Map.of("username", managerUsername, "password", managerPassword, "role", "MANAGER"),
+                Map.of("username", cashierUsername, "password", cashierPassword, "role", "CASHIER"))) {
+            mockMvc.perform(post("/api/v1/platform/hotels/{hotelId}/users", hotelId)
+                            .header("Authorization", "Bearer " + platformToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(account)))
+                    .andExpect(status().isCreated());
+        }
+        String managerAuth = "Bearer " + loginStaff(managerUsername, managerPassword);
+        String cashierAuth = "Bearer " + loginStaff(cashierUsername, cashierPassword);
+
+        MvcResult waiterRole = mockMvc.perform(post("/api/v1/roles")
+                        .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "WAITER"))))
+                .andExpect(status().isOk()).andReturn();
+        String waiterRoleId = objectMapper.readTree(waiterRole.getResponse().getContentAsString())
+                .path("id").asText();
+        String waiterOneUsername = "chair-rbac-waiter-one-" + suffix + "@example.test";
+        String waiterTwoUsername = "chair-rbac-waiter-two-" + suffix + "@example.test";
+        String waiterOnePassword = "WaiterPassword#2026";
+        String waiterTwoPassword = "WaiterPassword#2026";
+        MvcResult waiterOne = mockMvc.perform(post("/api/v1/users")
+                        .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", waiterOneUsername,
+                                "password", waiterOnePassword, "roleId", waiterRoleId))))
+                .andExpect(status().isCreated()).andReturn();
+        MvcResult waiterTwo = mockMvc.perform(post("/api/v1/users")
+                        .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", waiterTwoUsername,
+                                "password", waiterTwoPassword, "roleId", waiterRoleId))))
+                .andExpect(status().isCreated()).andReturn();
+        String waiterOneId = objectMapper.readTree(waiterOne.getResponse().getContentAsString()).path("id").asText();
+        String waiterTwoId = objectMapper.readTree(waiterTwo.getResponse().getContentAsString()).path("id").asText();
+        String waiterOneAuth = "Bearer " + loginStaff(waiterOneUsername, waiterOnePassword);
+        String waiterTwoAuth = "Bearer " + loginStaff(waiterTwoUsername, waiterTwoPassword);
+
+        mockMvc.perform(post("/api/v1/hotel/chair-code").header("Authorization", managerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("chairCode", nextChairPrefix()))))
+                .andExpect(status().isOk());
+        MvcResult chairBatch = mockMvc.perform(post("/api/v1/chairs/bulk")
+                        .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("section", "A",
+                                "firstNumber", 1, "lastNumber", 8))))
+                .andExpect(status().isCreated()).andReturn();
+        List<String> chairCodes = new ArrayList<>();
+        objectMapper.readTree(chairBatch.getResponse().getContentAsString())
+                .forEach(chair -> chairCodes.add(chair.path("chairCode").asText()));
+        assertEquals(8, chairCodes.size());
+        String transferSource = chairCodes.get(0);
+        String transferTarget = chairCodes.get(1);
+        String mergeSourceOne = chairCodes.get(2);
+        String mergeSourceTwo = chairCodes.get(3);
+        String splitTarget = chairCodes.get(4);
+        String otherWaiterSource = chairCodes.get(5);
+        String otherWaiterTarget = chairCodes.get(6);
+        String postOrderExtensionChair = chairCodes.get(7);
+        for (String chairCode : List.of(transferSource, transferTarget, mergeSourceOne, mergeSourceTwo, splitTarget,
+                postOrderExtensionChair)) {
+            assignChairToWaiter(managerAuth, chairCode, waiterOneId);
+        }
+        assignChairToWaiter(managerAuth, otherWaiterSource, waiterTwoId);
+        assignChairToWaiter(managerAuth, otherWaiterTarget, waiterTwoId);
+
+        MvcResult category = mockMvc.perform(post("/api/v1/menu/categories")
+                        .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Chair RBAC " + suffix))))
+                .andExpect(status().isOk()).andReturn();
+        String categoryId = objectMapper.readTree(category.getResponse().getContentAsString()).path("id").asText();
+        MvcResult menuItem = mockMvc.perform(post("/api/v1/menu/items")
+                        .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("categoryId", categoryId,
+                                "name", "Chair RBAC Item " + suffix, "price", new BigDecimal("100.00")))))
+                .andExpect(status().isOk()).andReturn();
+        String menuItemId = objectMapper.readTree(menuItem.getResponse().getContentAsString()).path("id").asText();
+        String transferOrder = createKitchenTestOrder(managerAuth, menuItemId, "chair-rbac-transfer-" + suffix,
+                transferSource);
+        clearOrderServiceSession(hotelId, transferOrder);
+        createKitchenTestOrder(managerAuth, menuItemId, "chair-rbac-manager-" + suffix, otherWaiterSource);
+
+        JsonNode transferOpenApi = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs"))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .path("paths").path("/api/v1/chair-operations/{chairCode}/transfer").path("post");
+        assertTrue(transferOpenApi.path("security").toString().contains("bearerAuth"),
+                "Chair operation routes must be documented as bearer-authenticated in Swagger");
+        assertTrue(objectMapper.readTree(mockMvc.perform(get("/v3/api-docs"))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .path("paths").path("/api/v1/chair-operations/merge").path("post").isObject());
+        assertTrue(objectMapper.readTree(mockMvc.perform(get("/v3/api-docs"))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .path("paths").path("/api/v1/chair-operations/merge-requests").path("post").isObject());
+        assertTrue(objectMapper.readTree(mockMvc.perform(get("/v3/api-docs"))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .path("paths").path("/api/v1/chair-operations/{chairCode}/split-bill").path("post").isObject());
+
+        mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", transferSource)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
+        mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", otherWaiterSource)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", otherWaiterSource)
+                        .header("Authorization", managerAuth))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", transferSource)
+                        .header("Authorization", cashierAuth))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", transferSource))
+                .andExpect(status().isUnauthorized());
+
+        Map<String, Object> transferRequest = Map.of("targetChairCode", otherWaiterTarget,
+                "reason", "Waiter cannot move another waiter's chair");
+        mockMvc.perform(post("/api/v1/chair-operations/{chairCode}/transfer", transferSource)
+                        .header("Authorization", waiterOneAuth).header("Idempotency-Key", "chair-rbac-denied-xfer-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(transferRequest)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/chair-operations/{chairCode}/transfer", transferSource)
+                        .header("Authorization", waiterTwoAuth).header("Idempotency-Key", "chair-rbac-other-xfer-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("targetChairCode", transferTarget,
+                                "reason", "Waiter cannot move another waiter's chair"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/chair-operations/{chairCode}/transfer", transferSource)
+                        .header("Authorization", cashierAuth).header("Idempotency-Key", "chair-rbac-cash-xfer-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("targetChairCode", transferTarget,
+                                "reason", "Cashier is not authorized"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/chair-operations/{chairCode}/transfer", transferSource)
+                        .header("Authorization", waiterOneAuth).header("Idempotency-Key", "chair-rbac-ok-xfer-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("targetChairCode", transferTarget,
+                                "reason", "Guest requested a chair move"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.operation").value("TRANSFER"))
+                .andExpect(jsonPath("$.orderIds[0]").value(transferOrder));
+        mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", transferSource)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", transferTarget)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.orderIds[0]").value(transferOrder));
+        mockMvc.perform(get("/api/v1/orders/{id}", transferOrder)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.chairCode").value(transferTarget))
+                .andExpect(jsonPath("$.tableId").value((Object) null));
+
+        mockMvc.perform(post("/api/v1/chair-operations/merge")
+                        .header("Authorization", waiterOneAuth).header("Idempotency-Key", "chair-rbac-denied-merge-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("chairCodes",
+                                List.of(otherWaiterSource, otherWaiterTarget), "targetChairCode", otherWaiterSource,
+                                "reason", "Waiter cannot merge another waiter's chairs"))))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/v1/chair-operations/merge")
+                        .header("Authorization", cashierAuth).header("Idempotency-Key", "chair-rbac-cash-merge-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("chairCodes",
+                                List.of(mergeSourceOne, mergeSourceTwo), "targetChairCode", mergeSourceOne,
+                                "reason", "Cashier is not authorized"))))
+                .andExpect(status().isForbidden());
+
+        MvcResult crossWaiterRequest = mockMvc.perform(post("/api/v1/chair-operations/merge-requests")
+                        .header("Authorization", waiterOneAuth)
+                        .header("Idempotency-Key", "chair-rbac-cross-merge-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("chairCodes",
+                                List.of(mergeSourceOne, otherWaiterSource), "targetChairCode", mergeSourceOne,
+                                "reason", "Guests requested one bill"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("PENDING"))
+                .andExpect(jsonPath("$.requestId").isNotEmpty()).andReturn();
+        String crossRequestId = objectMapper.readTree(crossWaiterRequest.getResponse().getContentAsString())
+                .path("requestId").asText();
+        mockMvc.perform(get("/api/v1/chair-operations/merge-requests")
+                        .header("Authorization", waiterTwoAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].canRespond").value(true));
+        mockMvc.perform(post("/api/v1/chair-operations/merge-requests/{requestId}/respond", crossRequestId)
+                        .header("Authorization", waiterTwoAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("decision", "ACCEPT"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("EXECUTED"));
+        mockMvc.perform(post("/api/v1/chair-operations/merge-requests/{requestId}/respond", crossRequestId)
+                        .header("Authorization", waiterTwoAuth).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("decision", "ACCEPT"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("EXECUTED"));
+        mockMvc.perform(post("/api/v1/chair-operations/{chairCode}/split-bill", mergeSourceOne)
+                        .header("Authorization", managerAuth)
+                        .header("Idempotency-Key", "chair-rbac-reset-cross-merge-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Reset approval test chairs"))))
+                .andExpect(status().isOk());
+
+        MvcResult initialChairMerge = mockMvc.perform(post("/api/v1/chair-operations/merge")
+                        .header("Authorization", waiterOneAuth).header("Idempotency-Key", "chair-rbac-ok-merge-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("chairCodes",
+                                List.of(mergeSourceOne, mergeSourceTwo), "targetChairCode", mergeSourceOne,
+                                "reason", "Guests requested one bill"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.operation").value("MERGE"))
+                .andExpect(jsonPath("$.billGroupId").isNotEmpty()).andReturn();
+        String initialChairBillGroupId = objectMapper.readTree(initialChairMerge.getResponse().getContentAsString())
+                .path("billGroupId").asText();
+        mockMvc.perform(post("/api/v1/chair-operations/merge")
+                        .header("Authorization", waiterOneAuth)
+                        .header("Idempotency-Key", "chair-rbac-extend-preorder-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("chairCodes",
+                                List.of(mergeSourceOne, mergeSourceTwo, splitTarget), "targetChairCode", mergeSourceOne,
+                                "reason", "Add one more chair before ordering"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.billGroupId").value(initialChairBillGroupId));
+
+        JsonNode liveFloor = objectMapper.readTree(mockMvc.perform(get("/api/v1/chairs/live")
+                        .header("Authorization", managerAuth))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode mergedFloorCard = null;
+        for (JsonNode row : liveFloor) {
+            if (mergeSourceOne.equals(row.path("chairCode").asText())) mergedFloorCard = row;
+        }
+        assertNotNull(mergedFloorCard);
+        assertEquals(initialChairBillGroupId, mergedFloorCard.path("billGroupId").asText());
+        assertEquals(3, mergedFloorCard.path("billGroupChairCodes").size());
+        assertEquals(0, mergedFloorCard.path("billGroupItemCount").asInt());
+        assertEquals("FREE", mergedFloorCard.path("billGroupFloorState").asText());
+
+        mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", mergeSourceOne)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.billGroupId").isNotEmpty())
+                .andExpect(jsonPath("$.billGroupChairCodes.length()").value(3))
+                .andExpect(jsonPath("$.orderIds").isEmpty());
+        mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", mergeSourceTwo)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.billGroupId").isNotEmpty())
+                .andExpect(jsonPath("$.orderIds").isEmpty());
+
+        String mergeOrderOne = createKitchenTestOrder(managerAuth, menuItemId, "chair-rbac-merge-one-" + suffix,
+                mergeSourceOne);
+        String mergeOrderTwo = createKitchenTestOrder(managerAuth, menuItemId, "chair-rbac-merge-two-" + suffix,
+                mergeSourceTwo);
+        mockMvc.perform(post("/api/v1/chair-operations/merge")
+                        .header("Authorization", waiterOneAuth)
+                        .header("Idempotency-Key", "chair-rbac-extend-after-orders-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("chairCodes",
+                                List.of(mergeSourceOne, mergeSourceTwo, splitTarget, postOrderExtensionChair),
+                                "targetChairCode", mergeSourceOne, "reason", "Add another chair to the open bill"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.billGroupId").value(initialChairBillGroupId));
+        MvcResult groupedChairView = mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", mergeSourceTwo)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.billGroupId").isNotEmpty())
+                .andExpect(jsonPath("$.orderIds[0]").value(mergeOrderTwo))
+                .andExpect(jsonPath("$.billGroupChairCodes.length()").value(4)).andReturn();
+        mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", mergeSourceOne)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.orderIds[0]").value(mergeOrderOne));
+        String activeBillGroupId = objectMapper.readTree(groupedChairView.getResponse().getContentAsString())
+                .path("billGroupId").asText();
+        assertTrue(!activeBillGroupId.isBlank(), "Pre-order merge must stay active after orders are placed");
+        mockMvc.perform(post("/api/v1/chair-operations/{chairCode}/split-bill", mergeSourceOne)
+                        .header("Authorization", waiterTwoAuth)
+                        .header("Idempotency-Key", "chair-rbac-other-split-bill-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Not assigned"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/chair-operations/{chairCode}/split-bill", mergeSourceOne)
+                        .header("Authorization", cashierAuth)
+                        .header("Idempotency-Key", "chair-rbac-cash-split-bill-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Cashier is not authorized"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/chair-operations/{chairCode}/split-bill", mergeSourceOne)
+                        .header("Authorization", waiterOneAuth)
+                        .header("Idempotency-Key", "chair-rbac-ok-split-bill-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("reason", "Guests want separate bills"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.operation").value("SPLIT"))
+                .andExpect(jsonPath("$.orderIds.length()").value(2));
+        mockMvc.perform(get("/api/v1/orders/{id}", mergeOrderOne)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.chairCode").value(mergeSourceOne));
+        mockMvc.perform(get("/api/v1/orders/{id}", mergeOrderTwo)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.chairCode").value(mergeSourceTwo));
+        mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", mergeSourceOne)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.billGroupId").value((Object) null));
+        mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", mergeSourceTwo)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.billGroupId").value((Object) null));
+
+        mockMvc.perform(post("/api/v1/chair-operations/{chairCode}/split", mergeSourceOne)
+                        .header("Authorization", waiterOneAuth).header("Idempotency-Key", "chair-rbac-denied-split-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("targetChairCode", otherWaiterSource,
+                                "orderIds", List.of(mergeOrderOne), "reason", "Waiter cannot split to another waiter's chair"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/chair-operations/{chairCode}/split", mergeSourceOne)
+                        .header("Authorization", cashierAuth).header("Idempotency-Key", "chair-rbac-cash-split-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("targetChairCode", splitTarget,
+                                "orderIds", List.of(mergeOrderOne), "reason", "Cashier is not authorized"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/chair-operations/{chairCode}/split", mergeSourceOne)
+                        .header("Authorization", waiterOneAuth).header("Idempotency-Key", "chair-rbac-ok-split-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("targetChairCode", splitTarget,
+                                "orderIds", List.of(mergeOrderOne), "reason", "Guests requested separate bills"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.operation").value("SPLIT"))
+                .andExpect(jsonPath("$.orderIds[0]").value(mergeOrderOne));
+
+        mockMvc.perform(post("/api/v1/chair-operations/merge")
+                        .header("Authorization", waiterOneAuth)
+                        .header("Idempotency-Key", "chair-rbac-checkout-merge-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("chairCodes",
+                                List.of(mergeSourceTwo, splitTarget), "targetChairCode", mergeSourceTwo,
+                                "reason", "Guests want one shared payment"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.operation").value("MERGE"))
+                .andExpect(jsonPath("$.billGroupId").isNotEmpty());
+        markOrdersServed(hotelId, List.of(mergeOrderOne, mergeOrderTwo));
+        String mergeOrderOneToken = waiterChairTrackingToken(hotelId, mergeOrderOne);
+        String mergeOrderTwoToken = waiterChairTrackingToken(hotelId, mergeOrderTwo);
+        MvcResult sharedCustomerOrders = mockMvc.perform(get("/api/v1/public/orders/{orderId}/chair-orders",
+                                mergeOrderOne)
+                        .param("token", mergeOrderOneToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.orders.length()").value(2)).andReturn();
+        JsonNode sharedOrders = objectMapper.readTree(sharedCustomerOrders.getResponse().getContentAsString())
+                .path("orders");
+        assertTrue(java.util.stream.StreamSupport.stream(sharedOrders.spliterator(), false)
+                .anyMatch(order -> mergeOrderOne.equals(order.path("orderId").asText())));
+        assertTrue(java.util.stream.StreamSupport.stream(sharedOrders.spliterator(), false)
+                .anyMatch(order -> mergeOrderTwo.equals(order.path("orderId").asText())));
+        mockMvc.perform(post("/api/v1/orders/group-payments")
+                        .header("Authorization", waiterTwoAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("orderIds",
+                                List.of(mergeOrderOne, mergeOrderTwo), "method", "CASH"))))
+                .andExpect(status().isForbidden());
+        openTestShift(waiterOneAuth);
+        mockMvc.perform(post("/api/v1/orders/group-payments")
+                        .header("Authorization", waiterOneAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("orderIds",
+                                List.of(mergeOrderOne, mergeOrderTwo), "method", "CASH"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$[0].paymentStatus").value("PAID"))
+                .andExpect(jsonPath("$[1].paymentStatus").value("PAID"));
+        mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", mergeSourceTwo)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.billGroupId").value((Object) null));
+        mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", splitTarget)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.billGroupId").value((Object) null));
+        mockMvc.perform(get("/api/v1/orders/{id}", mergeOrderOne)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.chairCode").value(splitTarget));
+        mockMvc.perform(get("/api/v1/orders/{id}", mergeOrderTwo)
+                        .header("Authorization", waiterOneAuth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.chairCode").value(mergeSourceTwo));
+
+        for (String paidChair : List.of(mergeSourceTwo, splitTarget)) {
+            for (int retry = 0; retry < 2; retry++) {
+                mockMvc.perform(post("/api/v1/chairs/{chairCode}/vacate", paidChair)
+                                .header("Authorization", waiterOneAuth))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.floorState").value("FREE"));
+            }
+            mockMvc.perform(get("/api/v1/chair-operations/{chairCode}", paidChair)
+                            .header("Authorization", waiterOneAuth))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        }
+        mockMvc.perform(post("/api/v1/chair-operations/{chairCode}/transfer", otherWaiterSource)
+                        .header("Authorization", managerAuth).header("Idempotency-Key", "chair-rbac-manager-xfer-" + suffix)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("targetChairCode", otherWaiterTarget,
+                                "reason", "Manager handled a chair move"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.operation").value("TRANSFER"));
+    }
+
+    private void markOrdersServed(String hotelId, List<String> orderIds) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement update = owner.prepareStatement("""
+                        UPDATE pos_order
+                           SET kitchen_status = 'SERVED', kitchen_updated_at = clock_timestamp(),
+                               updated_at = clock_timestamp()
+                         WHERE hotel_id = ? AND id = ?
+                        """)) {
+            for (String orderId : orderIds) {
+                update.setString(1, hotelId);
+                update.setString(2, orderId);
+                assertEquals(1, update.executeUpdate(), "Test order must be present before serving it");
+            }
+        }
+    }
+
+    private void clearOrderServiceSession(String hotelId, String orderId) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement update = owner.prepareStatement(
+                        "UPDATE pos_order SET service_session_id = NULL WHERE hotel_id = ? AND id = ?")) {
+            update.setString(1, hotelId);
+            update.setString(2, orderId);
+            assertEquals(1, update.executeUpdate(), "Test order must be present before clearing its legacy session");
+        }
+    }
+
+    private String waiterChairTrackingToken(String hotelId, String orderId) throws Exception {
+        try (Connection owner = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                PreparedStatement query = owner.prepareStatement(
+                        "SELECT created_at FROM pos_order WHERE hotel_id = ? AND id = ?")) {
+            query.setString(1, hotelId);
+            query.setString(2, orderId);
+            try (var rows = query.executeQuery()) {
+                assertTrue(rows.next(), "Test order must exist to issue its chair tracking token");
+                Instant createdAt = rows.getTimestamp("created_at").toInstant()
+                        .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+                return publicTableTokens.issueTrackingToken(hotelId, orderId, createdAt, "chair:" + orderId);
+            }
+        }
     }
 
     @Test
@@ -637,7 +1230,7 @@ class UrqrServerApplicationTests {
 
         mockMvc.perform(post("/api/v1/hotel/chair-code").header("Authorization", managerAuth)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("chairCode", randomChairPrefix()))))
+                        .content(objectMapper.writeValueAsString(Map.of("chairCode", nextChairPrefix()))))
                 .andExpect(status().isOk());
         MvcResult chairResult = mockMvc.perform(post("/api/v1/chairs/bulk")
                         .header("Authorization", managerAuth).contentType(MediaType.APPLICATION_JSON)
@@ -870,6 +1463,7 @@ class UrqrServerApplicationTests {
         assertEquals("UPI", upiPaidEvent.path("paymentMethod").asText());
         assertEquals(false, upiPaidEvent.path("openCashDrawer").asBoolean());
 
+        openTestShift(auth);
         String cashBody = objectMapper.writeValueAsString(Map.of("items", lines.get("items"), "orderType", "TAKEAWAY",
                 "payments", List.of(
                 Map.of("method", "CASH", "amount", new BigDecimal("105.00"), "reference", "CASH-DAY8"))));
@@ -991,10 +1585,17 @@ class UrqrServerApplicationTests {
         return objectMapper.readTree(result.getResponse().getContentAsString()).path("id").asText();
     }
 
+    private void openTestShift(String authorization) throws Exception {
+        mockMvc.perform(post("/api/v1/cashier-shifts").header("Authorization", authorization)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("drawerCode", "MAIN", "openingFloat", 100))))
+                .andExpect(status().isOk());
+    }
+
     private String createTestChair(String authorization) throws Exception {
         mockMvc.perform(post("/api/v1/hotel/chair-code").header("Authorization", authorization)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("chairCode", randomChairPrefix()))))
+                        .content(objectMapper.writeValueAsString(Map.of("chairCode", nextChairPrefix()))))
                 .andExpect(status().isOk());
         MvcResult chairs = mockMvc.perform(post("/api/v1/chairs/bulk")
                         .header("Authorization", authorization).contentType(MediaType.APPLICATION_JSON)
@@ -1004,12 +1605,21 @@ class UrqrServerApplicationTests {
         return objectMapper.readTree(chairs.getResponse().getContentAsString()).get(0).path("chairCode").asText();
     }
 
-    private static String randomChairPrefix() {
-        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-        String hex = UUID.randomUUID().toString().replace("-", "");
-        return new String(new char[] {alphabet.charAt(Character.digit(hex.charAt(0), 16)),
-                alphabet.charAt(Character.digit(hex.charAt(1), 16)),
-                alphabet.charAt(Character.digit(hex.charAt(2), 16))});
+    private void assignChairToWaiter(String managerAuthorization, String chairCode, String waiterId)
+            throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/v1/chairs/{chairCode}/assignment", chairCode)
+                        .header("Authorization", managerAuthorization).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("waiterId", waiterId))))
+                .andExpect(status().isOk());
+    }
+
+    // The test class shares a database and each hotel must own a unique three-letter prefix.
+    private static final AtomicInteger CHAIR_PREFIX_SEQUENCE = new AtomicInteger();
+
+    private static String nextChairPrefix() {
+        int index = CHAIR_PREFIX_SEQUENCE.getAndIncrement();
+        return new String(new char[] {'Z', (char) ('A' + index / 26), (char) ('A' + index % 26)});
     }
 
     private static int countPayments(String hotelId, String orderId, String method) throws Exception {
@@ -1610,7 +2220,9 @@ class UrqrServerApplicationTests {
                 .connectTimeout(Duration.ofSeconds(3))
                 .build();
         List<Long> samplesNanos = new ArrayList<>();
-        for (int sample = 0; sample < 33; sample++) {
+        int warmupSamples = 10;
+        int measuredSamples = 30;
+        for (int sample = 0; sample < warmupSamples + measuredSamples; sample++) {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create("http://127.0.0.1:" + localServerPort + path))
                     .timeout(Duration.ofSeconds(10))
@@ -1628,7 +2240,7 @@ class UrqrServerApplicationTests {
                 assertEquals("gzip", response.headers().firstValue("Content-Encoding").orElse(""),
                         "Kitchen responses should use negotiated gzip compression");
             }
-            if (sample >= 3) samplesNanos.add(elapsed);
+            if (sample >= warmupSamples) samplesNanos.add(elapsed);
         }
         samplesNanos.sort(Long::compareTo);
         int p95Index = (int) Math.ceil(samplesNanos.size() * 0.95) - 1;

@@ -1022,6 +1022,32 @@ describe("WaiterMobileFloorPage", () => {
     });
 
     const postSpy = vi.spyOn(apiClient, "post").mockImplementation(async (url) => {
+      if (url === "/orders/group-payments") {
+        const paidOrderIds = ["ord-a", "ord-b"];
+        const paidOrders = chairOrders.filter((order) => paidOrderIds.includes(order.id));
+        chairOrders = chairOrders.map((order) =>
+          paidOrderIds.includes(order.id)
+            ? { ...order, status: "COMPLETED", paymentStatus: "PAID", paidAmount: order.grandTotal, balanceDue: 0 }
+            : order,
+        );
+        chairs = chairs.map((chair) =>
+          chair.chairCode === "GRAA1"
+            ? { ...chair, floorState: "VACATE_PENDING", paymentStatus: "PAID", balanceDue: 0 }
+            : chair,
+        );
+        return {
+          data: paidOrders.map((order, index) => ({
+            id: `pay-${order.id}`,
+            orderId: order.id,
+            method: "UPI",
+            amount: order.grandTotal,
+            referenceNo: index === 0 ? "UTR555" : "UTR555-2",
+            createdAt: TIMESTAMP,
+            paymentStatus: "PAID",
+            openCashDrawer: false,
+          })),
+        };
+      }
       const paidId = url.match(/^\/orders\/([^/]+)\/payments$/)?.[1];
       if (paidId) {
         const paidOrder = chairOrders.find((o) => o.id === paidId)!;
@@ -1130,17 +1156,12 @@ describe("WaiterMobileFloorPage", () => {
       within(paymentScreen).getByTestId("waiter-mobile-confirm-payment-btn"),
     );
 
-    await waitFor(() => expect(postSpy).toHaveBeenCalledTimes(2));
-    expect(postSpy).toHaveBeenCalledWith(
-      "/orders/ord-a/payments",
-      { method: "UPI", amount: 252, referenceNo: "UTR555" },
-      { headers: { "Idempotency-Key": expect.any(String) } },
-    );
-    expect(postSpy).toHaveBeenCalledWith(
-      "/orders/ord-b/payments",
-      { method: "UPI", amount: 168, referenceNo: "UTR555-2" },
-      { headers: { "Idempotency-Key": expect.any(String) } },
-    );
+    await waitFor(() => expect(postSpy).toHaveBeenCalledTimes(1));
+    expect(postSpy).toHaveBeenCalledWith("/orders/group-payments", {
+      orderIds: ["ord-a", "ord-b"],
+      method: "UPI",
+      referenceNo: "UTR555",
+    });
 
     // Stays on Order Details after paying -> click Vacate Chair -> returns to Floor with Free status, then simulate brand-new order ORD-3003 on GRAA1 -> must NOT include paid 420.00
     const detailsAfterBatch = await screen.findByTestId("waiter-mobile-order-details");

@@ -28,6 +28,9 @@ const LazyDashboard = lazy(
 const LazyMenuManagementPage = lazy(
   () => import("./pages/Table_Management/Components/MenuManagement/MenuManagementPage"),
 );
+const LazyInventoryManagementPage = lazy(
+  () => import("./pages/Table_Management/Components/Operations/InventoryManagementPage"),
+);
 const LazyKitchenBoardPage = lazy(
   () => import("./pages/Kitchen/KitchenBoardPage"),
 );
@@ -326,6 +329,28 @@ const menuRoute = createRoute({
   },
 });
 
+const inventoryRoute = createRoute({
+  getParentRoute: () => posRoute,
+  path: "inventory",
+  component: () => (
+    <Suspense fallback={<div role="status" aria-busy="true" className="p-6 text-sm text-text-secondary">Loading inventory...</div>}>
+      <LazyInventoryManagementPage />
+    </Suspense>
+  ),
+  errorComponent: ({ error, reset }) => (
+    <RouteErrorFallback error={error} reset={reset} title="Inventory Error" />
+  ),
+  beforeLoad: ({ location }) => {
+    const auth = useAuthStore.getState();
+    if (!auth.isAuthenticated()) {
+      throw redirect({ to: "/login", search: { redirect: location.href } });
+    }
+    if (!isManagerRole(auth.user?.role)) {
+      throw redirect({ to: getDefaultRouteForRole(auth.user?.role) });
+    }
+  },
+});
+
 const tablesRoute = createRoute({
   getParentRoute: () => posRoute,
   path: "tables",
@@ -512,7 +537,7 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
   legacyDashboardRoute,
-  posRoute.addChildren([billingRoute, dashboardRoute, menuRoute, tablesRoute, staffRoute, messagesRoute]),
+  posRoute.addChildren([billingRoute, dashboardRoute, menuRoute, inventoryRoute, tablesRoute, staffRoute, messagesRoute]),
   kitchenLayoutRoute.addChildren([kitchenRoute]),
   waiterRoute,
   waiterMobileRoute,

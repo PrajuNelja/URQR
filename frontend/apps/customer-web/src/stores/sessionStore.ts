@@ -319,7 +319,11 @@ export const useSessionStore = create<SessionState>()(
           });
           if (unchanged) return state;
           const nextPendingBatches = { ...state.pendingBillBatches };
+          // Remove obsolete reverse links when a bill is split or re-grouped.
           for (const id of batchIds) {
+            for (const previous of state.pendingBillBatches[id] ?? []) {
+              if (!batchIds.includes(previous)) delete nextPendingBatches[previous];
+            }
             nextPendingBatches[id] = batchIds;
           }
           return { pendingBillBatches: nextPendingBatches };

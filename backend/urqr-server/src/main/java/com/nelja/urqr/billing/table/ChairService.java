@@ -4,6 +4,8 @@ import com.nelja.urqr.auth.access.role.Role;
 import com.nelja.urqr.auth.access.role.RoleRepository;
 import com.nelja.urqr.auth.access.user.StaffUser;
 import com.nelja.urqr.auth.access.user.StaffUserRepository;
+import com.nelja.urqr.auth.audit.AuditService;
+import com.nelja.urqr.billing.outbox.OutboxWriter;
 import com.nelja.urqr.auth.hotel.Hotel;
 import com.nelja.urqr.auth.hotel.HotelRepository;
 import com.nelja.urqr.auth.security.HotelRlsContext;
@@ -41,11 +43,14 @@ public class ChairService implements WaiterChairSubscriptionProvider {
     private final HotelRlsContext rls;
     private final JdbcTemplate jdbc;
     private final WaiterChairAssignmentGuard waiterAssignments;
+    private final AuditService audit;
+    private final OutboxWriter outbox;
 
     @org.springframework.beans.factory.annotation.Autowired
     public ChairService(DiningChairRepository chairs, HotelRepository hotels,
             StaffUserRepository users, RoleRepository roles, HotelRlsContext rls, JdbcTemplate jdbc,
-            WaiterChairAssignmentGuard waiterAssignments) {
+            WaiterChairAssignmentGuard waiterAssignments,
+            AuditService audit, OutboxWriter outbox) {
         this.chairs = chairs;
         this.hotels = hotels;
         this.users = users;
@@ -53,12 +58,14 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         this.rls = rls;
         this.jdbc = jdbc;
         this.waiterAssignments = waiterAssignments;
+        this.audit = audit;
+        this.outbox = outbox;
     }
 
     /** Compatibility constructor for existing focused service tests. */
     public ChairService(DiningChairRepository chairs, HotelRepository hotels,
             StaffUserRepository users, RoleRepository roles, HotelRlsContext rls, JdbcTemplate jdbc) {
-        this(chairs, hotels, users, roles, rls, jdbc, new WaiterChairAssignmentGuard(jdbc));
+        this(chairs, hotels, users, roles, rls, jdbc, new WaiterChairAssignmentGuard(jdbc), null, null);
     }
 
     @Transactional
@@ -144,6 +151,7 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         String sql = """
                 SELECT c.id AS chair_id, c.chair_code, c.active,
                        CASE
+                         WHEN bill_group.id IS NOT NULL THEN bill_group.floor_state
                          WHEN active_order.id IS NULL THEN 'FREE'
                          WHEN active_order.kitchen_status = 'READY' THEN 'READY'
                          WHEN active_order.kitchen_status IN ('QUEUED', 'PREPARING') THEN 'COOKING'
@@ -155,6 +163,13 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                        active_order.payment_status,
                        COALESCE(active_order.item_count, 0) AS item_count,
                        active_order.grand_total, active_order.balance_due,
+                       bill_group.id AS bill_group_id,
+                       COALESCE(bill_group.chair_codes, ARRAY[]::TEXT[]) AS bill_group_chair_codes,
+                       COALESCE(bill_group.floor_state, 'FREE') AS bill_group_floor_state,
+                       bill_group.grand_total AS bill_group_grand_total,
+                       bill_group.balance_due AS bill_group_balance_due,
+                       COALESCE(bill_group.item_count, 0) AS bill_group_item_count,
+                       COALESCE(bill_group.waiter_names, ARRAY[]::TEXT[]) AS bill_group_waiter_names,
                        COALESCE(active_order.updated_at, c.updated_at) AS updated_at
                   FROM dining_chair c
                   LEFT JOIN LATERAL (
@@ -196,6 +211,60 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                          ) ord
                        HAVING COUNT(*) > 0
                   ) active_order ON TRUE
+                 LEFT JOIN LATERAL (
+                       SELECT bg.id,
+                              ARRAY_AGG(DISTINCT member_chair.chair_code ORDER BY member_chair.chair_code) AS chair_codes,
+                              CASE
+                                WHEN COALESCE(metrics.has_ready, FALSE) THEN 'READY'
+                                WHEN COALESCE(metrics.has_cooking, FALSE) THEN 'COOKING'
+                                WHEN COALESCE(metrics.balance_due, 0) > 0 THEN 'BILL_DUE'
+                                ELSE 'FREE'
+                              END AS floor_state,
+                              COALESCE(metrics.grand_total, 0) AS grand_total,
+                              COALESCE(metrics.balance_due, 0) AS balance_due,
+                              COALESCE(metrics.item_count, 0) AS item_count,
+                              ARRAY_REMOVE(ARRAY_AGG(DISTINCT assigned_waiter.username
+                                  ORDER BY assigned_waiter.username), NULL) AS waiter_names
+                         FROM chair_bill_group_member anchor_member
+                         JOIN chair_bill_group bg ON bg.hotel_id = anchor_member.hotel_id
+                              AND bg.id = anchor_member.bill_group_id AND bg.status = 'OPEN'
+                         JOIN chair_bill_group_member member ON member.hotel_id = bg.hotel_id
+                              AND member.bill_group_id = bg.id AND member.active = TRUE
+                         JOIN dining_chair member_chair ON member_chair.hotel_id = member.hotel_id
+                              AND member_chair.id = member.chair_id
+                         LEFT JOIN staff_user assigned_waiter ON assigned_waiter.hotel_id = member_chair.hotel_id
+                              AND assigned_waiter.id = member_chair.assigned_waiter_id
+                         LEFT JOIN LATERAL (
+                              SELECT COALESCE(SUM(order_row.grand_total), 0) AS grand_total,
+                                     COALESCE(SUM(GREATEST(order_row.grand_total - payment_total.amount, 0)), 0)
+                                         AS balance_due,
+                                     COALESCE(SUM(item_total.quantity), 0)::INTEGER AS item_count,
+                                     BOOL_OR(order_row.kitchen_status = 'READY') AS has_ready,
+                                     BOOL_OR(order_row.kitchen_status IN ('QUEUED', 'PREPARING')) AS has_cooking
+                                FROM chair_bill_group_order group_order
+                                JOIN pos_order order_row ON order_row.hotel_id = group_order.hotel_id
+                                     AND order_row.id = group_order.order_id
+                                LEFT JOIN LATERAL (
+                                     SELECT COALESCE(SUM(payment.amount), 0) AS amount
+                                       FROM payment
+                                      WHERE payment.hotel_id = order_row.hotel_id
+                                        AND payment.order_id = order_row.id AND payment.refund_status = 'NONE'
+                                ) payment_total ON TRUE
+                                LEFT JOIN LATERAL (
+                                     SELECT COALESCE(SUM(item.quantity), 0)::INTEGER AS quantity
+                                       FROM order_item item
+                                      WHERE item.hotel_id = order_row.hotel_id AND item.order_id = order_row.id
+                                        AND item.kitchen_status <> 'CANCELLED'
+                                ) item_total ON TRUE
+                               WHERE group_order.hotel_id = bg.hotel_id AND group_order.bill_group_id = bg.id
+                                 AND group_order.active = TRUE AND order_row.status <> 'CANCELLED'
+                                 AND order_row.vacated_at IS NULL
+                         ) metrics ON TRUE
+                        WHERE anchor_member.hotel_id = c.hotel_id AND anchor_member.chair_id = c.id
+                          AND anchor_member.active = TRUE
+                        GROUP BY bg.id, metrics.has_ready, metrics.has_cooking, metrics.grand_total,
+                                 metrics.balance_due, metrics.item_count
+                 ) bill_group ON TRUE
                  WHERE c.hotel_id = ? AND c.active = TRUE
                 """
                 + (filterByWaiter ? "   AND c.assigned_waiter_id = ?\n" : "")
@@ -211,8 +280,22 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                 rs.getBoolean("active"), rs.getString("floor_state"), rs.getString("active_order_id"),
                 rs.getString("order_number"), rs.getString("order_source"), rs.getString("kitchen_status"),
                 rs.getString("payment_status"), rs.getInt("item_count"), rs.getBigDecimal("grand_total"),
-                rs.getBigDecimal("balance_due"), updatedTs != null ? updatedTs.toInstant() : Instant.now());
+                rs.getBigDecimal("balance_due"), rs.getString("bill_group_id"),
+                stringArray(rs, "bill_group_chair_codes"), rs.getString("bill_group_floor_state"),
+                rs.getBigDecimal("bill_group_grand_total"), rs.getBigDecimal("bill_group_balance_due"),
+                rs.getInt("bill_group_item_count"), stringArray(rs, "bill_group_waiter_names"),
+                updatedTs != null ? updatedTs.toInstant() : Instant.now());
     };
+
+    private static List<String> stringArray(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
+        java.sql.Array value = rs.getArray(column);
+        if (value == null) return List.of();
+        Object raw = value.getArray();
+        if (!(raw instanceof Object[] values)) return List.of();
+        List<String> result = new ArrayList<>(values.length);
+        for (Object entry : values) if (entry != null) result.add(entry.toString());
+        return List.copyOf(result);
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -366,6 +449,14 @@ public class ChairService implements WaiterChairSubscriptionProvider {
         rls.bindHotel(hotelId);
         DiningChair chair = chair(hotelId, chairCode);
         if (isWaiter(role)) waiterAssignments.assertChairAssignedForUpdate(hotelId, userId, chairCode);
+        // A new order cannot take this chair between the balance check and checkout.
+        jdbc.query("SELECT id FROM dining_chair WHERE hotel_id = ? AND id = ? FOR UPDATE",
+                (rs, row) -> rs.getString(1), hotelId, chair.getId());
+        Boolean grouped = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM chair_bill_group_member
+                 WHERE hotel_id = ? AND chair_id = ? AND active)
+                """, Boolean.class, hotelId, chair.getId());
+        if (Boolean.TRUE.equals(grouped)) throw conflict("Settle or split the shared bill before checkout");
         Integer unservedCount = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM pos_order
                  WHERE hotel_id = ? AND chair_id = ?
@@ -405,8 +496,21 @@ public class ChairService implements WaiterChairSubscriptionProvider {
                        updated_at = NOW()
                  WHERE hotel_id = ? AND id = ?
                 """, hotelId, chair.getId());
+        List<String> closed = jdbc.query("""
+                UPDATE service_session SET state = 'CLOSED', closed_at = clock_timestamp(),
+                       updated_at = clock_timestamp(), version = version + 1
+                 WHERE hotel_id = ? AND chair_id = ? AND state = 'ACTIVE'
+                 RETURNING id
+                """, (rs, row) -> rs.getString(1), hotelId, chair.getId());
+        for (String sessionId : closed) {
+            audit.record(hotelId, userId, "CHAIR_CHECKED_OUT", "ServiceSession", sessionId,
+                    chair.getChairCode() + " ACTIVE", "CLOSED");
+            outbox.enqueue(hotelId, "CHAIR_CHECKED_OUT", "ServiceSession", sessionId,
+                    java.util.Map.of("chairCode", chair.getChairCode(), "sessionId", sessionId));
+        }
         return new LiveChairStatusDto(chair.getId(), chair.getChairCode(), chair.isActive(),
-                "FREE", null, null, null, null, null, 0, null, null, Instant.now());
+                "FREE", null, null, null, null, null, 0, null, null, null, List.of(), "FREE", null, null,
+                0, List.of(), Instant.now());
     }
 
     @Transactional
@@ -445,7 +549,10 @@ public class ChairService implements WaiterChairSubscriptionProvider {
     private record ParsedCode(String prefix, int number) { }
     public record LiveChairStatusDto(String chairId, String chairCode, boolean active, String floorState,
             String activeOrderId, String orderNumber, String orderSource, String kitchenStatus,
-            String paymentStatus, int itemCount, BigDecimal grandTotal, BigDecimal balanceDue, Instant updatedAt) { }
+            String paymentStatus, int itemCount, BigDecimal grandTotal, BigDecimal balanceDue,
+            String billGroupId, List<String> billGroupChairCodes, String billGroupFloorState,
+            BigDecimal billGroupGrandTotal, BigDecimal billGroupBalanceDue, int billGroupItemCount,
+            List<String> billGroupWaiterNames, Instant updatedAt) { }
     public record BulkCreateRequest(String section, int firstNumber, int lastNumber) { }
     public record RangeAssignmentRequest(String fromChairCode, String toChairCode, String waiterId) { }
     public record ChairResponse(String id, String chairCode, boolean active, String assignedWaiterId,

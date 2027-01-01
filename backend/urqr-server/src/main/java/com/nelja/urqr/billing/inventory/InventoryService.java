@@ -140,9 +140,11 @@ public class InventoryService implements InventoryOrderLifecycle {
                         "Order stock reserved", actorId);
             }
         }
-        for (OrderLine line : lines) {
-            refreshMenuAvailability(hotelId, List.of(line.menuItemId()));
-        }
+        // Another dish or add-on may depend on the same last portion.
+        List<String> affected = demandByIngredient.keySet().stream()
+                .flatMap(id -> recipeMenuItemsForIngredient(hotelId, id).stream())
+                .distinct().sorted().toList();
+        refreshMenuAvailability(hotelId, affected);
     }
 
     @Override
@@ -386,7 +388,21 @@ public class InventoryService implements InventoryOrderLifecycle {
                 VALUES (?, ?, ?, 'ADJUSTMENT', ?, ?, ?, ?) ON CONFLICT (hotel_id,idempotency_key) DO NOTHING
                 """, UUID.randomUUID().toString(), hotelId, ingredientId, delta, normalizedReason,
                 actorId, key);
-        if (inserted == 0) return ingredient(hotelId, ingredientId);
+        if (inserted == 0) {
+            List<MovementReplay> racedReplay = jdbc.query("""
+                    SELECT ingredient_id, quantity_delta FROM inventory_movement
+                     WHERE hotel_id = ? AND idempotency_key = ?
+                    """, (rs, row) -> new MovementReplay(
+                    rs.getString("ingredient_id"), rs.getBigDecimal("quantity_delta")), hotelId, key);
+            if (racedReplay.isEmpty()) {
+                throw conflict("Stock adjustment could not be confirmed; retry with the same Idempotency-Key");
+            }
+            MovementReplay prior = racedReplay.getFirst();
+            if (!ingredientId.equals(prior.ingredientId()) || delta.compareTo(prior.delta()) != 0) {
+                throw conflict("Idempotency-Key was already used for another inventory adjustment");
+            }
+            return ingredient(hotelId, ingredientId);
+        }
         jdbc.update("""
                 UPDATE inventory_balance SET available_quantity = ?, version = version + 1,
                        updated_at = clock_timestamp() WHERE hotel_id = ? AND ingredient_id = ?
@@ -406,21 +422,7 @@ public class InventoryService implements InventoryOrderLifecycle {
         Boolean itemExists = jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM menu_item WHERE hotel_id=? AND id=?)",
                 Boolean.class, hotelId, menuItemId);
         if (!Boolean.TRUE.equals(itemExists)) throw missing("Menu item not found");
-        Map<String, BigDecimal> components = new java.util.TreeMap<>();
-        for (RecipeLine line : requested) {
-            if (line == null || line.ingredientId() == null || line.quantityPerUnit() == null
-                    || line.quantityPerUnit().signum() <= 0 || line.quantityPerUnit().scale() > 3) {
-                throw bad("Recipe ingredient and positive quantity are required");
-            }
-            components.merge(line.ingredientId(), line.quantityPerUnit(), (left, right) -> {
-                throw bad("Duplicate ingredients are not allowed in a recipe");
-            });
-        }
-        List<String> valid = components.isEmpty() ? List.of() : jdbc.query(
-                "SELECT id FROM inventory_ingredient WHERE hotel_id=? AND active=TRUE AND id IN ("
-                        + String.join(",", java.util.Collections.nCopies(components.size(), "?")) + ") ORDER BY id",
-                (rs, row) -> rs.getString(1), combine(hotelId, new ArrayList<>(components.keySet())).toArray());
-        if (valid.size() != components.size()) throw bad("One or more recipe ingredients are not active in this hotel");
+        Map<String, BigDecimal> components = normalizeRecipe(hotelId, requested);
         jdbc.update("UPDATE recipe_component SET active=FALSE, updated_at=clock_timestamp() WHERE hotel_id=? AND menu_item_id=? AND active=TRUE",
                 hotelId, menuItemId);
         for (Map.Entry<String, BigDecimal> entry : components.entrySet()) {
@@ -455,12 +457,7 @@ public class InventoryService implements InventoryOrderLifecycle {
                 "SELECT EXISTS(SELECT 1 FROM menu_item_addon WHERE hotel_id=? AND id=? AND active=TRUE)",
                 Boolean.class, hotelId, id);
         if (!Boolean.TRUE.equals(addonExists)) throw missing("Active menu add-on not found");
-        Map<String, BigDecimal> components = normalizeRecipe(requested);
-        List<String> valid = components.isEmpty() ? List.of() : jdbc.query(
-                "SELECT id FROM inventory_ingredient WHERE hotel_id=? AND active=TRUE AND id IN ("
-                        + String.join(",", java.util.Collections.nCopies(components.size(), "?")) + ") ORDER BY id",
-                (rs, row) -> rs.getString(1), combine(hotelId, new ArrayList<>(components.keySet())).toArray());
-        if (valid.size() != components.size()) throw bad("One or more recipe ingredients are not active in this hotel");
+        Map<String, BigDecimal> components = normalizeRecipe(hotelId, requested);
         jdbc.update("UPDATE recipe_component SET active=FALSE,updated_at=clock_timestamp() "
                 + "WHERE hotel_id=? AND menu_item_addon_id=? AND active=TRUE", hotelId, id);
         for (Map.Entry<String, BigDecimal> entry : components.entrySet()) {
@@ -492,19 +489,46 @@ public class InventoryService implements InventoryOrderLifecycle {
                 hotelId, id);
     }
 
-    private Map<String, BigDecimal> normalizeRecipe(List<RecipeLine> requested) {
+    private Map<String, BigDecimal> normalizeRecipe(String hotelId, List<RecipeLine> requested) {
         if (requested == null || requested.size() > 100) throw bad("Recipe must contain at most 100 components");
         Map<String, BigDecimal> components = new java.util.TreeMap<>();
+        if (requested.isEmpty()) return components;
         for (RecipeLine line : requested) {
             if (line == null || line.ingredientId() == null || line.quantityPerUnit() == null
-                    || line.quantityPerUnit().signum() <= 0 || line.quantityPerUnit().scale() > 3) {
+                    || line.quantityPerUnit().signum() <= 0) {
                 throw bad("Recipe ingredient and positive quantity are required");
             }
-            if (components.putIfAbsent(line.ingredientId(), line.quantityPerUnit()) != null) {
+        }
+        Map<String, String> units = new HashMap<>();
+        List<String> ingredientIds = requested.stream().map(RecipeLine::ingredientId).toList();
+        jdbc.query("SELECT id,base_unit FROM inventory_ingredient WHERE hotel_id=? AND active=TRUE AND id IN ("
+                + String.join(",", java.util.Collections.nCopies(ingredientIds.size(), "?")) + ") ORDER BY id",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs -> units.put(rs.getString(1), rs.getString(2)),
+                combine(hotelId, ingredientIds).toArray());
+        for (RecipeLine line : requested) {
+            String base = units.get(line.ingredientId());
+            if (base == null) throw bad("One or more recipe ingredients are not active in this hotel");
+            if (components.putIfAbsent(line.ingredientId(), inBaseUnits(line.quantityPerUnit(), line.unit(), base)) != null) {
                 throw bad("Duplicate ingredients are not allowed in a recipe");
             }
         }
         return components;
+    }
+
+    // Store exactly one unit per ingredient. Reject incompatible dimensions or a
+    // conversion that would round away stock in NUMERIC(14,3).
+    static BigDecimal inBaseUnits(BigDecimal quantity, String unit, String base) {
+        String from = unit == null || unit.isBlank() ? base : unit.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!from.equals(base)) {
+            List<String> scale = List.of("MG", "G", "KG");
+            if ("L".equals(base) || "ML".equals(base)) scale = List.of("ML", "L");
+            if (!scale.contains(from) || !scale.contains(base)) throw bad("Incompatible recipe unit for " + base);
+            quantity = quantity.scaleByPowerOfTen(3 * (scale.indexOf(from) - scale.indexOf(base)));
+        }
+        BigDecimal exact = quantity.stripTrailingZeros();
+        if (exact.signum() <= 0 || exact.scale() > 3 || exact.precision() - exact.scale() > 11)
+            throw bad("Recipe quantity must fit the ingredient base unit with at most three decimals");
+        return exact.setScale(3);
     }
 
     private static UUID parseAddonId(String addonId) {
@@ -530,7 +554,6 @@ public class InventoryService implements InventoryOrderLifecycle {
         for (Reservation reservation : reservations(hotelId, itemId, true)) {
             if ("RESERVED".equals(reservation.state())) releaseReservation(hotelId, reservation, actorId, reason);
         }
-        refreshMenuAvailability(hotelId, menuItemId(hotelId, itemId));
     }
 
     private void releaseReservation(String hotelId, Reservation reservation, String actorId, String reason) {
@@ -538,7 +561,7 @@ public class InventoryService implements InventoryOrderLifecycle {
                 reservation.quantity(), hotelId, reservation.ingredientId());
         markReservation(hotelId, reservation.id(), "RELEASED");
         movement(hotelId, reservation.ingredientId(), reservation.itemId(), "RELEASE", reservation.quantity(), reason, actorId);
-        refreshMenuAvailability(hotelId, menuItemId(hotelId, reservation.itemId()));
+        refreshMenuAvailability(hotelId, recipeMenuItemsForIngredient(hotelId, reservation.ingredientId()));
     }
 
     private void reduceReservedReservation(String hotelId, Reservation reservation, BigDecimal released,
@@ -558,6 +581,7 @@ public class InventoryService implements InventoryOrderLifecycle {
                     """, released, hotelId, reservation.id(), "RESERVED");
         }
         movement(hotelId, reservation.ingredientId(), reservation.itemId(), "RELEASE", released, reason, actorId);
+        refreshMenuAvailability(hotelId, recipeMenuItemsForIngredient(hotelId, reservation.ingredientId()));
     }
 
     private List<Reservation> reservations(String hotelId, String itemId, boolean lock) {
@@ -585,8 +609,10 @@ public class InventoryService implements InventoryOrderLifecycle {
     private Map<String, Balance> lockBalances(String hotelId, java.util.Set<String> ingredientIds) {
         Map<String, Balance> found = new HashMap<>();
         for (String id : ingredientIds.stream().sorted().toList()) {
-            jdbc.query("SELECT available_quantity,reserved_quantity FROM inventory_balance WHERE hotel_id=? AND ingredient_id=? FOR UPDATE",
-                    (rs) -> { if (rs.next()) found.put(id, new Balance(rs.getBigDecimal(1), rs.getBigDecimal(2))); }, hotelId, id);
+            List<Balance> balances = jdbc.query(
+                    "SELECT available_quantity,reserved_quantity FROM inventory_balance WHERE hotel_id=? AND ingredient_id=? FOR UPDATE",
+                    (rs, row) -> new Balance(rs.getBigDecimal(1), rs.getBigDecimal(2)), hotelId, id);
+            if (!balances.isEmpty()) found.put(id, balances.getFirst());
         }
         return found;
     }
@@ -694,5 +720,10 @@ public class InventoryService implements InventoryOrderLifecycle {
     private record MovementReplay(String ingredientId, BigDecimal delta) { }
     public record IngredientView(String id, String name, String baseUnit, boolean active,
             BigDecimal availableQuantity, BigDecimal reservedQuantity) { }
-    public record RecipeLine(String ingredientId, BigDecimal quantityPerUnit) { }
+    public record RecipeLine(String ingredientId, BigDecimal quantityPerUnit,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String unit) {
+        public RecipeLine(String ingredientId, BigDecimal quantityPerUnit) {
+            this(ingredientId, quantityPerUnit, null);
+        }
+    }
 }

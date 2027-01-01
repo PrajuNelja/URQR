@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nelja.urqr.auth.audit.AuditService;
 import com.nelja.urqr.auth.security.HotelRlsContext;
+import com.nelja.urqr.common.access.WaiterChairAssignmentGuard;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -13,7 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -27,15 +27,15 @@ public class CashierShiftService {
     private final HotelRlsContext rls;
     private final AuditService audit;
     private final ObjectMapper mapper;
-    private final boolean requiredForCashPayments;
+    private final WaiterChairAssignmentGuard waiterAssignments;
 
     public CashierShiftService(JdbcTemplate jdbc, HotelRlsContext rls, AuditService audit, ObjectMapper mapper,
-            @Value("${app.features.cashier-shifts-required:false}") boolean requiredForCashPayments) {
+            WaiterChairAssignmentGuard waiterAssignments) {
         this.jdbc = jdbc;
         this.rls = rls;
         this.audit = audit;
         this.mapper = mapper;
-        this.requiredForCashPayments = requiredForCashPayments;
+        this.waiterAssignments = waiterAssignments;
     }
 
     @Transactional
@@ -44,10 +44,12 @@ public class CashierShiftService {
         String drawer = required(drawerCode, 48, "Drawer code");
         money(openingFloat, "Opening float");
         String id = UUID.randomUUID().toString();
-        jdbc.update("""
+        int inserted = jdbc.update("""
                 INSERT INTO cashier_shift(id,hotel_id,operator_id,drawer_code,opening_float,business_date)
                 VALUES (?,?,?,?,?,CURRENT_DATE)
+                ON CONFLICT DO NOTHING
                 """, id, hotelId, actorId, drawer, openingFloat);
+        if (inserted != 1) throw conflict("This drawer already has an open shift");
         audit.record(hotelId, actorId, "CASHIER_SHIFT_OPENED", "CashierShift", id, null,
                 "Opening float " + openingFloat.toPlainString());
         return findShift(hotelId, id, false);
@@ -56,13 +58,38 @@ public class CashierShiftService {
     @Transactional(readOnly = true)
     public ShiftView current(String hotelId, String actorId, String drawerCode) {
         rls.bindHotel(hotelId);
-        List<ShiftView> shifts = jdbc.query("""
+        String query = """
                 SELECT id,operator_id,drawer_code,state,opening_float,closing_count,expected_cash,variance,
                        business_date,opened_at,closed_at
                   FROM cashier_shift WHERE hotel_id=? AND operator_id=? AND state='OPEN'
-                    AND (? IS NULL OR drawer_code=?) ORDER BY opened_at DESC LIMIT 1
-                """, (rs, row) -> map(rs), hotelId, actorId, drawerCode, drawerCode);
+                """;
+        List<ShiftView> shifts;
+        if (drawerCode == null || drawerCode.isBlank()) {
+            shifts = jdbc.query(query + " ORDER BY opened_at DESC LIMIT 1", (rs, row) -> map(rs), hotelId, actorId);
+        } else {
+            shifts = jdbc.query(query + " AND drawer_code=? ORDER BY opened_at DESC LIMIT 1",
+                    (rs, row) -> map(rs), hotelId, actorId, drawerCode.trim());
+        }
         return shifts.isEmpty() ? null : shifts.getFirst();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ShiftView> listForManager(String hotelId, String state) {
+        rls.bindHotel(hotelId);
+        String filter = state == null || state.isBlank() ? null : state.trim().toUpperCase(java.util.Locale.ROOT);
+        if (filter != null && !List.of("OPEN", "CLOSED").contains(filter)) {
+            throw bad("Shift state must be OPEN or CLOSED");
+        }
+        String query = """
+                SELECT id,operator_id,drawer_code,state,opening_float,closing_count,expected_cash,variance,
+                       business_date,opened_at,closed_at
+                  FROM cashier_shift WHERE hotel_id=?
+                """;
+        if (filter == null) {
+            return jdbc.query(query + " ORDER BY opened_at DESC LIMIT 100", (rs, row) -> map(rs), hotelId);
+        }
+        return jdbc.query(query + " AND state=? ORDER BY opened_at DESC LIMIT 100",
+                (rs, row) -> map(rs), hotelId, filter);
     }
 
     @Transactional
@@ -79,7 +106,7 @@ public class CashierShiftService {
                  ORDER BY opened_at DESC LIMIT 1 FOR UPDATE
                 """, (rs, row) -> rs.getString(1), hotelId, actorId);
         if (shifts.isEmpty()) {
-            if (cashSale && requiredForCashPayments) {
+            if (cashSale) {
                 throw conflict("Open a cashier shift before recording cash payments");
             }
             return null;
@@ -135,14 +162,48 @@ public class CashierShiftService {
         if (expectedCash(hotelId, locked).add(cashDelta).signum() < 0) {
             throw conflict("Cash movement exceeds cash currently available in the drawer");
         }
-        jdbc.update("""
+        int inserted = jdbc.update("""
                 INSERT INTO cash_movement(id,hotel_id,shift_id,movement_type,amount,reason,actor_id,idempotency_key)
                 VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (hotel_id,idempotency_key) DO NOTHING
                 """, UUID.randomUUID().toString(), hotelId, shiftId, normalizedType, amount,
                 normalizedReason, actorId, normalizedKey);
+        if (inserted == 0) {
+            List<MovementReplay> collision = jdbc.query("""
+                    SELECT shift_id,movement_type,amount,reason FROM cash_movement
+                     WHERE hotel_id=? AND idempotency_key=?
+                    """, (rs, row) -> new MovementReplay(rs.getString("shift_id"), rs.getString("movement_type"),
+                    rs.getBigDecimal("amount"), rs.getString("reason")), hotelId, normalizedKey);
+            if (collision.isEmpty()) {
+                throw conflict("Cash movement could not be confirmed; retry with the same idempotency key");
+            }
+            MovementReplay prior = collision.getFirst();
+            if (!shiftId.equals(prior.shiftId()) || !normalizedType.equals(prior.type())
+                    || amount.compareTo(prior.amount()) != 0 || !normalizedReason.equals(prior.reason())) {
+                throw conflict("Idempotency-Key was already used for a different cash movement");
+            }
+            return findShift(hotelId, shiftId, false);
+        }
         audit.record(hotelId, actorId, "CASH_DRAWER_MOVEMENT", "CashierShift", shiftId, null,
                 normalizedType + " " + amount.toPlainString() + ": " + normalizedReason);
         return findShift(hotelId, shiftId, false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CashRefundPaymentView> listCashRefundPayments(String hotelId, String actorId,
+            String callerRole, String shiftId, String orderId) {
+        rls.bindHotel(hotelId);
+        ShiftView shift = findShift(hotelId, shiftId, false);
+        assertCanOperate(actorId, callerRole, shift);
+        if (!"OPEN".equals(shift.state())) throw conflict("Cashier shift is not open");
+        if (isRole(callerRole, "WAITER")) {
+            waiterAssignments.assertOrderAssigned(hotelId, actorId, orderId);
+        }
+        return jdbc.query("""
+                SELECT id,amount,refunded_amount FROM payment
+                 WHERE hotel_id=? AND order_id=? AND method='CASH' AND amount > refunded_amount
+                 ORDER BY created_at,id
+                """, (rs, row) -> new CashRefundPaymentView(rs.getString("id"),
+                rs.getBigDecimal("amount"), rs.getBigDecimal("refunded_amount")), hotelId, orderId);
     }
 
     @Transactional
@@ -161,20 +222,14 @@ public class CashierShiftService {
                 hotelId, paymentId);
         if (payments.isEmpty()) throw missing("Payment not found");
         CashPayment payment = payments.getFirst();
+        if (isRole(callerRole, "WAITER")) {
+            waiterAssignments.assertOrderAssignedForUpdate(hotelId, actorId, payment.orderId());
+        }
         if (!"CASH".equals(payment.method())) throw bad("Only cash payments can be refunded through a cash drawer");
         String normalizedReason = required(reason, 500, "Refund reason");
         String normalizedKey = required(key, 96, "Idempotency-Key");
-        List<CashRefundView> previous = jdbc.query("""
-                SELECT id,payment_id,amount,state FROM payment_refund WHERE hotel_id=? AND idempotency_key=?
-                """, (rs, row) -> new CashRefundView(rs.getString("id"), rs.getString("payment_id"),
-                rs.getBigDecimal("amount"), rs.getString("state")), hotelId, normalizedKey);
-        if (!previous.isEmpty()) {
-            CashRefundView result = previous.getFirst();
-            if (!paymentId.equals(result.paymentId()) || amount.compareTo(result.amount()) != 0) {
-                throw conflict("Idempotency-Key was already used for another cash refund");
-            }
-            return result;
-        }
+        CashRefundReplay previous = cashRefundReplay(hotelId, normalizedKey);
+        if (previous != null) return validateCashRefundReplay(previous, shiftId, paymentId, amount, normalizedReason);
         BigDecimal pending = jdbc.queryForObject("""
                 SELECT COALESCE(SUM(amount),0) FROM payment_refund
                  WHERE hotel_id=? AND payment_id=? AND state IN ('REQUESTED','PENDING')
@@ -186,16 +241,26 @@ public class CashierShiftService {
             throw conflict("Cash refund exceeds cash currently available in the drawer");
         }
         String refundId = UUID.randomUUID().toString();
-        jdbc.update("""
+        int refundInserted = jdbc.update("""
                 INSERT INTO payment_refund(id,hotel_id,payment_id,amount,state,reason,requested_by,idempotency_key,
                     completed_at)
                 VALUES (?,?,?,?,'SUCCEEDED',?,?,?,clock_timestamp())
+                ON CONFLICT (hotel_id,idempotency_key) DO NOTHING
                 """, refundId, hotelId, paymentId, amount, normalizedReason, actorId, normalizedKey);
-        jdbc.update("""
+        if (refundInserted == 0) {
+            CashRefundReplay replay = cashRefundReplay(hotelId, normalizedKey);
+            if (replay == null) throw conflict("Cash refund could not be confirmed; retry with the same idempotency key");
+            return validateCashRefundReplay(replay, shiftId, paymentId, amount, normalizedReason);
+        }
+        int movementInserted = jdbc.update("""
                 INSERT INTO cash_movement(id,hotel_id,shift_id,payment_id,movement_type,amount,reason,actor_id,idempotency_key)
                 VALUES (?,?,?,?,'CASH_REFUND',?,?,?,?)
+                ON CONFLICT (hotel_id,idempotency_key) DO NOTHING
                 """, UUID.randomUUID().toString(), hotelId, shiftId, paymentId, amount,
                 normalizedReason, actorId, normalizedKey);
+        if (movementInserted == 0) {
+            throw conflict("Idempotency-Key was already used for another cash movement");
+        }
         BigDecimal refunded = payment.refundedAmount().add(amount);
         jdbc.update("UPDATE payment SET refunded_amount=?,refund_status=?,refunded_at=? WHERE hotel_id=? AND id=?",
                 refunded, refunded.compareTo(payment.amount()) == 0 ? "REFUNDED" : "NONE",
@@ -203,11 +268,12 @@ public class CashierShiftService {
                 hotelId, paymentId);
         jdbc.update("""
                 UPDATE pos_order order_row SET refund_status='REFUNDED',refunded_amount=order_row.grand_total,
+                       refund_confirmed_by=COALESCE(order_row.refund_confirmed_by,?),
                        refund_confirmed_at=COALESCE(order_row.refund_confirmed_at,clock_timestamp())
                  WHERE order_row.hotel_id=? AND order_row.id=?
                    AND NOT EXISTS (SELECT 1 FROM payment p WHERE p.hotel_id=order_row.hotel_id
                        AND p.order_id=order_row.id AND p.refunded_amount < p.amount)
-                """, hotelId, payment.orderId());
+                """, actorId, hotelId, payment.orderId());
         audit.record(hotelId, actorId, "CASH_PAYMENT_REFUNDED", "Payment", paymentId,
                 null, amount.toPlainString() + ": " + normalizedReason);
         return new CashRefundView(refundId, paymentId, amount, "SUCCEEDED");
@@ -256,7 +322,7 @@ public class CashierShiftService {
                            closed_at=clock_timestamp(),close_reason=?,version=version+1
                      WHERE hotel_id=? AND id=? AND state='OPEN'
                     """, countedCash, expected, variance, closeReason, hotelId, shiftId);
-            jdbc.update("INSERT INTO z_report_snapshot(id,hotel_id,shift_id,snapshot,closed_by) VALUES (?,?,?,?,?)",
+            jdbc.update("INSERT INTO z_report_snapshot(id,hotel_id,shift_id,snapshot,closed_by) VALUES (?,?,?,?::jsonb,?)",
                     UUID.randomUUID().toString(), hotelId, shiftId, mapper.writeValueAsString(snapshot), actorId);
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Could not persist Z report snapshot", exception);
@@ -278,6 +344,30 @@ public class CashierShiftService {
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Stored Z report snapshot is invalid", exception);
         }
+    }
+
+    private CashRefundReplay cashRefundReplay(String hotelId, String key) {
+        List<CashRefundReplay> rows = jdbc.query("""
+                SELECT refund.id,refund.payment_id,refund.amount,refund.state,refund.reason,cash_refund.shift_id
+                  FROM payment_refund refund
+                  LEFT JOIN cash_movement cash_refund
+                    ON cash_refund.hotel_id=refund.hotel_id
+                   AND cash_refund.idempotency_key=refund.idempotency_key
+                   AND cash_refund.movement_type='CASH_REFUND'
+                 WHERE refund.hotel_id=? AND refund.idempotency_key=?
+                """, (rs, row) -> new CashRefundReplay(rs.getString("id"), rs.getString("payment_id"),
+                rs.getBigDecimal("amount"), rs.getString("state"), rs.getString("reason"),
+                rs.getString("shift_id")), hotelId, key);
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    private static CashRefundView validateCashRefundReplay(CashRefundReplay replay, String shiftId,
+            String paymentId, BigDecimal amount, String reason) {
+        if (!shiftId.equals(replay.shiftId()) || !paymentId.equals(replay.paymentId())
+                || amount.compareTo(replay.amount()) != 0 || !reason.equals(replay.reason())) {
+            throw conflict("Idempotency-Key was already used for another cash refund");
+        }
+        return new CashRefundView(replay.id(), replay.paymentId(), replay.amount(), replay.state());
     }
 
     private List<Map<String, Object>> paymentSummary(String hotelId, String shiftId) {
@@ -423,10 +513,17 @@ public class CashierShiftService {
     }
     private static void assertCanOperate(String actorId, String callerRole, ShiftView shift) {
         if (shift == null) throw missing("Cashier shift not found");
-        if (!"MANAGER".equalsIgnoreCase(callerRole) && !actorId.equals(shift.operatorId())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cashiers may access only their own shifts");
+        if (!isRole(callerRole, "MANAGER") && !actorId.equals(shift.operatorId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Staff may access only their own shifts");
         }
     }
+    private static boolean isRole(String role, String expected) {
+        if (role == null) return false;
+        String normalized = role.trim().toUpperCase(java.util.Locale.ROOT);
+        if (normalized.startsWith("ROLE_")) normalized = normalized.substring(5);
+        return expected.equals(normalized);
+    }
+
     private static String required(String value, int max, String field) {
         if (value == null || value.isBlank() || value.trim().length() > max) throw bad(field + " is required");
         return value.trim();
@@ -439,6 +536,9 @@ public class CashierShiftService {
             BigDecimal openingFloat, BigDecimal closingCount, BigDecimal expectedCash, BigDecimal variance,
             java.time.LocalDate businessDate, Instant openedAt, Instant closedAt) { }
     public record CashRefundView(String id, String paymentId, BigDecimal amount, String status) { }
+    public record CashRefundPaymentView(String id, BigDecimal amount, BigDecimal refundedAmount) { }
     private record CashPayment(String id, String orderId, String method, BigDecimal amount, BigDecimal refundedAmount) { }
+    private record CashRefundReplay(String id, String paymentId, BigDecimal amount, String state, String reason,
+            String shiftId) { }
     private record MovementReplay(String shiftId, String type, BigDecimal amount, String reason) { }
 }

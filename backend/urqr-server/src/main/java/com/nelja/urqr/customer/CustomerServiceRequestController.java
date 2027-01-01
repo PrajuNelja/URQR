@@ -55,9 +55,10 @@ public class CustomerServiceRequestController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Send a customer assistance or bill request for a chair QR to the waiter queue")
     public ServiceRequestResponse createForChair(@PathVariable String chairCode,
+            @org.springframework.web.bind.annotation.RequestHeader(name = "X-Chair-Session", required = false) String session,
             @RequestParam(name = "t", required = false) String secret,
             @Valid @RequestBody CreateServiceRequest request) {
-        return requests.createForChair(chairCode, secret, request);
+        return requests.createForChair(chairCode, secret, session, request);
     }
 
     @GetMapping("/public/h/{hotelCode}/t/{tableCode}/service-requests")
@@ -80,16 +81,18 @@ public class CustomerServiceRequestController {
     @GetMapping("/public/c/{chairCode}/service-requests")
     @Operation(summary = "List customer service requests for the active chair session until vacate")
     public List<ServiceRequestResponse> listForChair(@PathVariable String chairCode,
+            @org.springframework.web.bind.annotation.RequestHeader(name = "X-Chair-Session", required = false) String session,
             @RequestParam(name = "t", required = false) String secret) {
-        return requests.listForChair(chairCode, secret);
+        return requests.listForChair(chairCode, secret, session);
     }
 
     @GetMapping("/public/c/{chairCode}/service-requests/{requestId}")
     @Operation(summary = "Check whether a customer chair call has been attended by a waiter")
     public ServiceRequestResponse statusForChair(@PathVariable String chairCode,
             @PathVariable String requestId,
+            @org.springframework.web.bind.annotation.RequestHeader(name = "X-Chair-Session", required = false) String session,
             @RequestParam(name = "t", required = false) String secret) {
-        return requests.getForChair(chairCode, secret, requestId);
+        return requests.getForChair(chairCode, secret, session, requestId);
     }
 
     @GetMapping("/waiter/customer-calls")

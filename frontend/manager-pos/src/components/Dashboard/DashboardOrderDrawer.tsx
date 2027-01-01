@@ -37,6 +37,9 @@ import {
   useOrderDetail,
 } from "../../pages/Table_Management/Components/Dashboard/useOrders";
 import { Button } from "../Buttons/Button";
+import { OrderCourseControl } from "../Operations/OrderCourseControl";
+import { CashRefundOrderAction } from "../Operations/CashRefundOrderAction";
+import { ManagerOrderActions } from "../Operations/ManagerOrderActions";
 
 interface DashboardOrderDrawerProps {
   orderId: string | null;
@@ -1202,6 +1205,7 @@ export function DashboardOrderDrawer({
               </div>
             ) : order ? (
               <>
+                <OrderCourseControl orderId={order.id} orderNumber={order.orderNumber} />
                 {/* Staff & Cancel Reason Section */}
                 <div className="flex items-center justify-between text-xs p-3 rounded-lg bg-[#FAF3E6] border border-[#E4D8C3]">
                   <div className="flex items-center gap-2">
@@ -1381,6 +1385,9 @@ export function DashboardOrderDrawer({
                     })()}
                   </section>
                 )}
+
+                <ManagerOrderActions order={order} />
+                <CashRefundOrderAction order={order} />
 
                 {hasSessionRounds && sessionOrders && (
                   <section

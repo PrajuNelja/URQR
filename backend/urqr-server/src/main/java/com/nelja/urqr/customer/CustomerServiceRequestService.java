@@ -108,13 +108,15 @@ public class CustomerServiceRequestService {
     }
 
     @Transactional
-    public ServiceRequestResponse createForChair(String chairCode, String qrToken,
+    public ServiceRequestResponse createForChair(String chairCode, String qrToken, String sessionToken,
             CreateServiceRequest request) {
         validateRequest(request);
         if (chairTokens == null) {
             throw new IllegalStateException("Chair QR service is not configured");
         }
-        PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrToken);
+        PublicChairTokenService.ResolvedChair chair = qrToken == null || qrToken.isBlank()
+                ? chairTokens.resolveSession(chairCode, sessionToken)
+                : chairTokens.resolveChair(chairCode, qrToken);
         rls.bindHotel(chair.hotelId());
 
         if ("BILL_SETTLEMENT".equals(request.requestType())) {
@@ -194,11 +196,13 @@ public class CustomerServiceRequestService {
     }
 
     @Transactional(readOnly = true)
-    public ServiceRequestResponse getForChair(String chairCode, String qrToken, String requestId) {
+    public ServiceRequestResponse getForChair(String chairCode, String qrToken, String sessionToken, String requestId) {
         if (chairTokens == null) {
             throw new IllegalStateException("Chair QR service is not configured");
         }
-        PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrToken);
+        PublicChairTokenService.ResolvedChair chair = qrToken == null || qrToken.isBlank()
+                ? chairTokens.resolveSession(chairCode, sessionToken)
+                : chairTokens.resolveChair(chairCode, qrToken);
         rls.bindHotel(chair.hotelId());
         List<ServiceRequestResponse> rows = jdbc.query("""
                 SELECT call.id, dining_table.table_code, dining_table.label AS table_label,
@@ -238,11 +242,13 @@ public class CustomerServiceRequestService {
     }
 
     @Transactional(readOnly = true)
-    public List<ServiceRequestResponse> listForChair(String chairCode, String qrToken) {
+    public List<ServiceRequestResponse> listForChair(String chairCode, String qrToken, String sessionToken) {
         if (chairTokens == null) {
             throw new IllegalStateException("Chair QR service is not configured");
         }
-        PublicChairTokenService.ResolvedChair chair = chairTokens.resolveChair(chairCode, qrToken);
+        PublicChairTokenService.ResolvedChair chair = qrToken == null || qrToken.isBlank()
+                ? chairTokens.resolveSession(chairCode, sessionToken)
+                : chairTokens.resolveChair(chairCode, qrToken);
         rls.bindHotel(chair.hotelId());
         List<ServiceRequestResponse> rows = jdbc.query("""
                 SELECT call.id, dining_table.table_code, dining_table.label AS table_label,

@@ -54,6 +54,14 @@ public class CashierShiftController {
         return shifts.current(tenant.hotelId(jwt), tenant.userId(jwt), drawerCode);
     }
 
+    @Operation(summary = "List cashier shifts for manager review")
+    @GetMapping
+    @PreAuthorize("hasRole('MANAGER')")
+    public List<CashierShiftService.ShiftView> list(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam(required = false) String state) {
+        return shifts.listForManager(tenant.hotelId(jwt), state);
+    }
+
     @Operation(summary = "Record cash paid in, paid out, or adjustment")
     @PostMapping("/{shiftId}/movements")
     public CashierShiftService.ShiftView movement(@AuthenticationPrincipal Jwt jwt,
@@ -72,6 +80,16 @@ public class CashierShiftController {
             @Valid @RequestBody CashRefundRequest request) {
         return shifts.recordCashRefund(tenant.hotelId(jwt), tenant.userId(jwt), tenant.role(jwt), shiftId,
                 request.paymentId(), request.amount(), request.reason(), key);
+    }
+
+    @Operation(summary = "List refundable cash payments for an order on an operated shift")
+    @GetMapping("/{shiftId}/orders/{orderId}/cash-refund-payments")
+    public List<CashierShiftService.CashRefundPaymentView> cashRefundPayments(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable String shiftId,
+            @PathVariable String orderId) {
+        return shifts.listCashRefundPayments(
+                tenant.hotelId(jwt), tenant.userId(jwt), tenant.role(jwt), shiftId, orderId);
     }
 
     @Operation(summary = "Close a shift and save its immutable Z report")

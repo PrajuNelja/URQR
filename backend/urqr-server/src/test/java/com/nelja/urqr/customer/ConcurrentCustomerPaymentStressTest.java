@@ -196,6 +196,8 @@ class ConcurrentCustomerPaymentStressTest {
                     i -> i < 50 ? "UPI" : "CARD", false);
 
             // Round 4: 100 concurrent Pay-via-Waiter mix (Cash / UPI / Card)
+            postJson(base, "/api/v1/cashier-shifts", waiterToken,
+                    Map.of("drawerCode", "MAIN", "openingFloat", 100), 200);
             runWaiterPayRound(base, pool, hotelId, chairs, biryaniId, kebabId, cookToken, waiterToken,
                     i -> i % 3 == 0 ? "CASH" : (i % 3 == 1 ? "UPI" : "CARD"));
         } finally {

@@ -4,6 +4,7 @@ import {
   WAITER_ICON_SIZES,
   WAITER_TYPOGRAPHY,
 } from "../Config/WaiterTabletThemeConfig";
+import { CashierShiftControl } from "../../../components/Operations/CashierShiftControl";
 
 export interface WaiterTabletHeaderProps {
   hotelName: string;
@@ -58,6 +59,7 @@ export function WaiterTabletHeader({
         </div>
 
         <div className="flex items-center gap-1.5 lg:gap-2.5 shrink-0">
+          <CashierShiftControl className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-[#E6DEC8] bg-[#FAF3E6] px-2 text-[10px] font-bold text-[#8A5634] lg:min-h-10 lg:px-3 lg:text-xs" />
           <span
             className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 lg:px-3.5 py-1 lg:py-1.5 xl:py-2 rounded-full border text-[11px] lg:text-xs xl:text-sm font-semibold ${
               !isOnline

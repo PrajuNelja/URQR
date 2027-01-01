@@ -28,6 +28,7 @@ import { useAuthStore } from "../../lib/authStore";
 import * as chairsApi from "../../lib/chairsApi";
 import * as billingOrderApi from "./Components/Billing/orderApi";
 import * as ordersApi from "./Components/Dashboard/ordersApi";
+import * as chairOperationsApi from "../Waiter/Services/waiterChairOperationsApi";
 import { TablesTrackerPage } from "./TablesTrackerPage";
 import type { ChairResponse, LiveChairStatusDto } from "./Types/chairs";
 import type { OrderView } from "./Types/Orders";
@@ -247,6 +248,35 @@ describe("TablesTrackerPage (Chair-Centric Manager Floor)", () => {
     );
     expect(screen.getByTestId("pos-chair-card-URQRA3")).toBeTruthy();
     expect(screen.queryByTestId("pos-chair-card-URQRA1")).toBeNull();
+  });
+
+  it("exposes hotel-wide chair actions to managers, including before-order chairs", async () => {
+    vi.spyOn(chairOperationsApi, "fetchChairOperationSession").mockImplementation(
+      async (chairCode) => ({
+        chairCode,
+        sessionId: null,
+        active: false,
+        version: 0,
+        orderIds: [],
+        billGroupId: null,
+        billGroupChairCodes: [],
+      }),
+    );
+
+    render(<TablesTrackerPage enableRealtime={false} />, {
+      wrapper: createWrapper(queryClient),
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Chair actions for URQRA2" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/chair in this hotel/i)).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Merge" }));
+    expect(within(dialog).getByText("Chairs in this hotel")).toBeTruthy();
+    expect(within(dialog).getByLabelText(/URQRA1/)).toBeTruthy();
+    expect(within(dialog).getByText(/grouped before guests order/i)).toBeTruthy();
   });
 
   it("opens order drawer for occupied chair, navigates to billing on free chair, and opens ChairsModal from Manage button", async () => {

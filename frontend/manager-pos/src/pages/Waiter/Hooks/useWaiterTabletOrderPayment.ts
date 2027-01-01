@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { recordPayment } from "../../Table_Management/Components/Billing/orderApi";
+import {
+  recordGroupedPayment,
+  recordPayment,
+} from "../../Table_Management/Components/Billing/orderApi";
 import { useNetworkStatus } from "../../Table_Management/Hooks/useNetworkStatus";
 import { formatInr, type OrderView } from "../../Table_Management/Types/Orders";
 import {
@@ -273,10 +276,14 @@ export function useWaiterTabletOrderPayment({
   );
 
   const openCompleteTablePayment = useCallback(
-    (preferredMode?: PaymentSettlementMode) => {
+    (preferredMode?: PaymentSettlementMode, separateOrderId?: string) => {
       if (!allTableOrdersServed) return;
-      const targetOrderIds = servedOutstandingOrders.map((order) => order.id);
-      const dueTotal = servedOutstandingOrders.reduce(
+      const targets = separateOrderId
+        ? servedOutstandingOrders.filter(order => order.id === separateOrderId)
+        : servedOutstandingOrders;
+      if (!targets.length) return;
+      const targetOrderIds = targets.map((order) => order.id);
+      const dueTotal = targets.reduce(
         (total, order) => total + orderBalanceDue(order),
         0,
       );
@@ -350,14 +357,23 @@ export function useWaiterTabletOrderPayment({
         orderNumber: string;
         amount: number;
       }> = [];
-      for (let index = 0; index < orders.length; index += 1) {
-        const order = orders[index];
+      if (orders.length > 1) {
+        await recordGroupedPayment(
+          orders.map((order) => order.id),
+          paymentMode,
+          trimmedRef,
+        );
+        settlements.push(
+          ...orders.map((order) => ({
+            orderId: order.id,
+            orderNumber: order.orderNumber,
+            amount: orderBalanceDue(order),
+          })),
+        );
+      } else {
+        const order = orders[0];
         const due = orderBalanceDue(order);
-        const orderRef =
-          trimmedRef && orders.length > 1 && index > 0
-            ? `${trimmedRef.slice(0, 120 - `-${index + 1}`.length)}-${index + 1}`
-            : trimmedRef;
-        const signature = `pay:${order.id}:${paymentMode}:${due}:${orderRef ?? ""}`;
+        const signature = `pay:${order.id}:${paymentMode}:${due}:${trimmedRef ?? ""}`;
         const cached = payIdempotencyRef.current.get(order.id);
         const idempotency =
           cached?.signature === signature
@@ -367,13 +383,7 @@ export function useWaiterTabletOrderPayment({
                 key: buildIdempotencyKey(`waiter-pay-${table.tableCode}`),
               };
         payIdempotencyRef.current.set(order.id, idempotency);
-        await recordPayment(
-          order.id,
-          paymentMode,
-          idempotency.key,
-          due,
-          orderRef,
-        );
+        await recordPayment(order.id, paymentMode, idempotency.key, due, trimmedRef);
         settlements.push({
           orderId: order.id,
           orderNumber: order.orderNumber,
@@ -491,7 +501,7 @@ export function useWaiterTabletOrderPayment({
         .join(", ");
       onOrderSuccess?.(
         settlement.settlements.length > 1
-          ? `Single chair bill settled (${formatInr(settlement.amount)}) via ${paymentMode} (${settlement.settlements.length} orders: ${settledOrderDescription}).`
+          ? `Combined bill settled (${formatInr(settlement.amount)}) via ${paymentMode} (${settlement.settlements.length} orders: ${settledOrderDescription}).`
           : `Payment received (${formatInr(settlement.amount)}) via ${paymentMode} for order ${settledOrderDescription}.`,
       );
       await invalidateFloorQueries();

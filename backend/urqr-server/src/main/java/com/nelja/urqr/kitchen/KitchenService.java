@@ -10,6 +10,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -262,7 +263,13 @@ public class KitchenService {
 
         Instant changedAt = Instant.now();
         if (inventory != null && effectiveTarget == KitchenStatus.PREPARING) {
-            List<String> itemIds = jdbc.queryForList("SELECT id FROM order_item WHERE hotel_id=? AND order_id=? AND kitchen_status='QUEUED' ORDER BY id",
+            List<String> itemIds = jdbc.queryForList("""
+                    SELECT item.id FROM order_item item
+                      JOIN order_course course ON course.hotel_id = item.hotel_id AND course.order_id = item.order_id
+                           AND course.course_number = item.course_number
+                     WHERE item.hotel_id = ? AND item.order_id = ? AND item.kitchen_status = 'QUEUED'
+                       AND course.state = 'FIRED' ORDER BY item.id
+                    """,
                     String.class, hotelId, ticketId);
             for (String itemId : itemIds) inventory.consumeItem(hotelId, ticketId, itemId, userId);
         }
@@ -275,6 +282,9 @@ public class KitchenService {
             UPDATE order_item
                SET kitchen_status = ?, kitchen_updated_at = ?
              WHERE order_id = ? AND hotel_id = ? AND kitchen_status = ?
+               AND EXISTS (SELECT 1 FROM order_course course
+                            WHERE course.hotel_id = order_item.hotel_id AND course.order_id = order_item.order_id
+                              AND course.course_number = order_item.course_number AND course.state = 'FIRED')
             """, effectiveTarget.name(), Timestamp.from(changedAt), ticketId, hotelId, current.name());
         refreshOrderKitchenSummary(hotelId, ticketId, changedAt);
         audit.record(hotelId, userId, "KITCHEN_STATUS_CHANGED", "Order", ticketId,
@@ -369,6 +379,9 @@ public class KitchenService {
                       FROM order_item item
                       JOIN pos_order order_row
                         ON order_row.hotel_id = item.hotel_id AND order_row.id = item.order_id
+                      JOIN order_course course
+                        ON course.hotel_id = item.hotel_id AND course.order_id = item.order_id
+                       AND course.course_number = item.course_number AND course.state = 'FIRED'
                      WHERE item.id = ? AND item.order_id = ? AND item.hotel_id = ?
                      FOR UPDATE OF item
                     """, (rs, rowNum) -> new LockedKitchenItem(rs.getString("item_id"), ticketId,
@@ -872,6 +885,7 @@ public class KitchenService {
         // The query sorts by order ID and item ID, so every ticket's item rows are contiguous.
         // Build sequentially to avoid a hash lookup and map entry for every row in a large queue.
         List<KitchenOrderTicketDto> tickets = new ArrayList<>();
+        Map<String, KitchenSlaPolicyService.Policy> policiesByStation = new HashMap<>();
         String currentTicketId = null;
         TicketBuilder currentTicket = null;
         while (rs.next()) {
@@ -894,14 +908,20 @@ public class KitchenService {
                 Timestamp courseFiredAt = rs.getTimestamp("course_fired_at");
                 Timestamp queuedAt = rs.getTimestamp("kitchen_queued_at");
                 String station = rs.getString("kitchen_station");
+                String policyStation = station == null || station.isBlank() ? "ALL" : station;
                 KitchenSlaPolicyService.Policy policy = slaPolicies == null
-                        ? KitchenSlaPolicyService.DEFAULT : slaPolicies.get(hotelId, station);
+                        ? KitchenSlaPolicyService.DEFAULT
+                        : policiesByStation.computeIfAbsent(policyStation,
+                                key -> slaPolicies.get(hotelId, key));
                 Instant courseFiredInstant = courseFiredAt == null ? null : courseFiredAt.toInstant();
                 Instant queuedInstant = queuedAt == null
                         ? (itemUpdatedAt == null ? currentTicket.kitchenUpdatedAt() : itemUpdatedAt.toInstant())
                         : queuedAt.toInstant();
                 Instant slaStartedAt = "COURSE_FIRED".equals(policy.startEvent()) && courseFiredInstant != null
                         ? courseFiredInstant : queuedInstant;
+                if (courseFiredInstant != null && courseFiredInstant.isAfter(slaStartedAt)) {
+                    slaStartedAt = courseFiredInstant;
+                }
                 currentTicket.items().add(new KitchenOrderItemDto(rs.getString("item_id"), itemName,
                         rs.getInt("quantity"), rs.getString("customer_note"), readAddons(rs.getString("addons")),
                         itemStatus == null ? currentTicket.kitchenStatus()
@@ -910,7 +930,7 @@ public class KitchenService {
                                 : itemUpdatedAt.toInstant(),
                         rs.getString("image_url"), rs.getInt("course_number"),
                         rs.getString("course_state") == null ? "FIRED" : rs.getString("course_state"),
-                        courseFiredInstant, slaStartedAt, policy.warningSeconds(), policy.overdueSeconds()));
+                        courseFiredInstant, slaStartedAt, policy.warningSeconds(), policy.overdueSeconds(), policy.completionState()));
             }
         }
         if (currentTicket != null) tickets.add(currentTicket.toDto());
@@ -1000,8 +1020,11 @@ public class KitchenService {
 
     private KitchenStatus readOrderTicketKitchenStatus(String hotelId, String orderId, String fallbackStatus) {
         List<String> statuses = jdbc.queryForList("""
-                SELECT kitchen_status FROM order_item
-                 WHERE hotel_id = ? AND order_id = ? AND kitchen_status <> 'CANCELLED'
+                SELECT item.kitchen_status FROM order_item item
+                  JOIN order_course course ON course.hotel_id = item.hotel_id AND course.order_id = item.order_id
+                       AND course.course_number = item.course_number
+                 WHERE item.hotel_id = ? AND item.order_id = ? AND item.kitchen_status <> 'CANCELLED'
+                   AND course.state = 'FIRED'
                 """, String.class, hotelId, orderId);
         return aggregateStatusValues(statuses,
                 parseKitchenStatus(fallbackStatus, "Order has an invalid kitchen state"));
@@ -1125,7 +1148,9 @@ public class KitchenService {
                     && ticketStatus != KitchenStatus.READY && ticketStatus != KitchenStatus.SERVED
                     ? items.stream().map(item -> item.kitchenStatus() == KitchenStatus.READY
                             ? new KitchenOrderItemDto(item.id(), item.name(), item.quantity(), item.notes(),
-                                    item.addons(), KitchenStatus.PREPARING, item.kitchenUpdatedAt(), item.imageUrl())
+                                    item.addons(), KitchenStatus.PREPARING, item.kitchenUpdatedAt(), item.imageUrl(),
+                                    item.courseNumber(), item.courseState(), item.courseFiredAt(), item.slaStartedAt(),
+                                    item.slaWarningSeconds(), item.slaOverdueSeconds(), item.slaCompletionState())
                             : item).toList()
                     : List.copyOf(items);
             return new KitchenOrderTicketDto(ticketId, orderNumber, displayItems, notes,

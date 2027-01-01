@@ -17,16 +17,19 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class KitchenSlaPolicyService {
 
-    public static final Policy DEFAULT = new Policy("ALL", 300, 720, "ITEM_QUEUED", true, null);
+    public static final Policy DEFAULT = new Policy("ALL", 300, 720, "ITEM_QUEUED", true, null, "READY");
     private final JdbcTemplate jdbc;
     private final HotelRlsContext rls;
+    private final com.nelja.urqr.auth.audit.AuditService audit;
 
     public KitchenSlaPolicyService(JdbcTemplate jdbc) {
-        this(jdbc, null);
+        this(jdbc, null, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
-    public KitchenSlaPolicyService(JdbcTemplate jdbc, HotelRlsContext rls) {
+    public KitchenSlaPolicyService(JdbcTemplate jdbc, HotelRlsContext rls,
+            com.nelja.urqr.auth.audit.AuditService audit) {
+        this.audit = audit;
         this.jdbc = jdbc;
         this.rls = rls;
     }
@@ -37,14 +40,14 @@ public class KitchenSlaPolicyService {
         bindHotel(hotelId);
         String station = normalize(stationCode);
         List<Policy> policies = jdbc.query("""
-                SELECT station_code, warning_seconds, overdue_seconds, start_event, active, updated_at
+                SELECT station_code, warning_seconds, overdue_seconds, start_event, active, updated_at, completion_state
                   FROM kitchen_sla_policy
                  WHERE hotel_id = ? AND station_code IN (?, 'ALL') AND active = TRUE
                  ORDER BY CASE WHEN station_code = ? THEN 0 ELSE 1 END
                  LIMIT 1
                 """, (rs, row) -> new Policy(rs.getString("station_code"), rs.getInt("warning_seconds"),
                 rs.getInt("overdue_seconds"), rs.getString("start_event"), rs.getBoolean("active"),
-                rs.getTimestamp("updated_at") == null ? null : rs.getTimestamp("updated_at").toInstant()),
+                rs.getTimestamp("updated_at") == null ? null : rs.getTimestamp("updated_at").toInstant(), rs.getString("completion_state")),
                 hotelId, station, station);
         return policies.isEmpty() ? DEFAULT : policies.getFirst();
     }
@@ -52,7 +55,7 @@ public class KitchenSlaPolicyService {
     @Transactional
     @CacheEvict(cacheNames = "kitchenSlaPolicy", allEntries = true)
     public Policy upsert(String hotelId, String actorId, String stationCode, int warningSeconds,
-            int overdueSeconds, String startEvent) {
+            int overdueSeconds, String startEvent, String completionState) {
         bindHotel(hotelId);
         String station = normalize(stationCode);
         String normalizedEvent = startEvent == null ? "ITEM_QUEUED"
@@ -64,29 +67,38 @@ public class KitchenSlaPolicyService {
         if (!List.of("ITEM_QUEUED", "COURSE_FIRED").contains(normalizedEvent)) {
             throw bad("startEvent must be ITEM_QUEUED or COURSE_FIRED");
         }
+        String stop = completionState == null ? "READY" : completionState.trim().toUpperCase(Locale.ROOT);
+        if (!List.of("READY", "SERVED").contains(stop)) {
+            throw bad("completionState must be READY or SERVED");
+        }
+        Policy before = get(hotelId, station);
         jdbc.update("""
                 INSERT INTO kitchen_sla_policy(id,hotel_id,station_code,warning_seconds,overdue_seconds,
-                    start_event,active,updated_by)
-                VALUES (?,?,?,?,?,?,TRUE,?)
+                    start_event,active,updated_by,completion_state)
+                VALUES (?,?,?,?,?,?,TRUE,?,?)
                 ON CONFLICT (hotel_id,station_code) DO UPDATE SET
                     warning_seconds = EXCLUDED.warning_seconds,
                     overdue_seconds = EXCLUDED.overdue_seconds,
                     start_event = EXCLUDED.start_event,
+                    completion_state = EXCLUDED.completion_state,
                     active = TRUE,
                     updated_by = EXCLUDED.updated_by,
                     updated_at = clock_timestamp()
                 """, UUID.randomUUID().toString(), hotelId, station, warningSeconds, overdueSeconds,
-                normalizedEvent, actorId);
-        return getUncached(hotelId, station);
+                normalizedEvent, actorId, stop);
+        Policy saved = getUncached(hotelId, station);
+        if (audit != null) audit.record(hotelId, actorId, "KITCHEN_SLA_UPDATED", "KitchenSlaPolicy",
+                station, before.toString(), saved.toString());
+        return saved;
     }
 
     private Policy getUncached(String hotelId, String station) {
         return jdbc.queryForObject("""
-                SELECT station_code,warning_seconds,overdue_seconds,start_event,active,updated_at
+                SELECT station_code,warning_seconds,overdue_seconds,start_event,active,updated_at,completion_state
                   FROM kitchen_sla_policy WHERE hotel_id = ? AND station_code = ?
                 """, (rs, row) -> new Policy(rs.getString("station_code"), rs.getInt("warning_seconds"),
                 rs.getInt("overdue_seconds"), rs.getString("start_event"), rs.getBoolean("active"),
-                rs.getTimestamp("updated_at").toInstant()), hotelId, station);
+                rs.getTimestamp("updated_at").toInstant(), rs.getString("completion_state")), hotelId, station);
     }
 
     private void bindHotel(String hotelId) {
@@ -106,5 +118,5 @@ public class KitchenSlaPolicyService {
     }
 
     public record Policy(String stationCode, int warningSeconds, int overdueSeconds, String startEvent,
-            boolean active, Instant updatedAt) implements java.io.Serializable { }
+            boolean active, Instant updatedAt, String completionState) implements java.io.Serializable { }
 }

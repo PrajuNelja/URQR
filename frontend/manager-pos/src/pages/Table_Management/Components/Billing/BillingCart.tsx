@@ -1,5 +1,7 @@
 
+import { Fragment } from "react";
 import { PosIcon } from "../../../../components/Icons/PosIcon";
+import { OrderCourseSelector, OrderCourseStagingToggle } from "../../../../components/Operations/OrderCourseAssignment";
 import { Card } from "../../../../components/DataCard/Card";
 import { CartItemRow } from "../../../../components/Cart/CartItemRow";
 
@@ -20,6 +22,12 @@ interface BillingCartProps {
 
   onSelectDish?: (id: string | number) => void;
 
+  canStageCourses?: boolean;
+  stageCourses?: boolean;
+  courseNumbersByDishId?: Record<string, number>;
+  onStageCoursesChange?: (checked: boolean) => void;
+  onCourseNumberChange?: (dishId: string, courseNumber: number) => void;
+
   orderContextSlot?: React.ReactNode;
 }
 
@@ -30,6 +38,11 @@ export function BillingCart({
   orderId,
   activeDishId,
   onSelectDish,
+  canStageCourses = false,
+  stageCourses = false,
+  courseNumbersByDishId = {},
+  onStageCoursesChange = () => undefined,
+  onCourseNumberChange = () => undefined,
   orderContextSlot,
 }: BillingCartProps) {
 
@@ -92,6 +105,12 @@ export function BillingCart({
       </div>
 
       {orderContextSlot}
+
+      {canStageCourses && items.length > 0 && (
+        <div className="mx-5 mb-3">
+          <OrderCourseStagingToggle checked={stageCourses} onChange={onStageCoursesChange} />
+        </div>
+      )}
 
       {/* CART ITEMS */}
 
@@ -171,8 +190,8 @@ export function BillingCart({
               0,
             );
             return (
+              <Fragment key={dish.id}>
               <CartItemRow
-                key={dish.id}
 
                 productName={dish.name}
 
@@ -213,6 +232,18 @@ export function BillingCart({
                   );
                 }}
               />
+              {stageCourses && (
+                <div className="px-5 pb-3">
+                  <OrderCourseSelector
+                    itemName={dish.name}
+                    value={courseNumbersByDishId[String(dish.id)] ?? 1}
+                    onChange={(courseNumber) =>
+                      onCourseNumberChange(String(dish.id), courseNumber)
+                    }
+                  />
+                </div>
+              )}
+              </Fragment>
             );
           })
 

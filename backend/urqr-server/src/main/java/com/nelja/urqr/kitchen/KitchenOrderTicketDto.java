@@ -7,6 +7,9 @@ public record KitchenOrderTicketDto(String id, String orderNumber, List<KitchenO
         String notes, KitchenStatus kitchenStatus, Instant createdAt, Instant kitchenUpdatedAt,
         String orderSource, String tableCode, String tableLabel, String customerName,
         String orderId, Integer roundNumber, String chairCode, String orderType, String waiterName) {
+    @com.fasterxml.jackson.annotation.JsonProperty("serverTime")
+    public Instant serverTime() { return Instant.now(); }
+
     public KitchenOrderTicketDto(String id, String orderNumber, List<KitchenOrderItemDto> items,
             String notes, KitchenStatus kitchenStatus, Instant createdAt, Instant kitchenUpdatedAt) {
         this(id, orderNumber, items, notes, kitchenStatus, createdAt, kitchenUpdatedAt,

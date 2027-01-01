@@ -46,6 +46,7 @@ import { WaiterMobileMenuView } from "./WaiterMobileMenuView";
 import { WaiterMobileOrderWorkspace } from "./WaiterMobileOrderWorkspace";
 import { WaiterMobileReadyView } from "./WaiterMobileReadyView";
 import { WaiterProfileDialog } from "./WaiterProfileDialog";
+import { ChairMergeApprovalInbox } from "../../../components/Operations/ChairMergeApprovalInbox";
 
 function playReadyChime(): void {
   if (typeof window === "undefined") return;
@@ -313,6 +314,7 @@ export function WaiterMobileFloorPage({
 
           <main className="flex-1 w-full max-w-2xl mx-auto px-3 pt-3 pb-[calc(5.25rem+env(safe-area-inset-bottom))] flex flex-col gap-3 min-w-0">
             {toastBanner}
+            <ChairMergeApprovalInbox isOnline={isOnline} />
 
             {nav.screen.view === "ready" ? (
               <WaiterMobileReadyView
@@ -416,6 +418,15 @@ export function WaiterMobileFloorPage({
               onBackToFloor={() => {
                 setAutoOpenPaymentMode(null);
                 nav.backToFloor();
+              }}
+              onSelectGroupChair={nav.openOrderDetails}
+              onTransferComplete={(targetChairCode) => {
+                setAutoOpenPaymentMode(null);
+                nav.openOrderDetails(targetChairCode);
+                setToastMessage({
+                  kind: "success",
+                  text: `Chair ${orderScreen.chairCode} transferred to ${targetChairCode}.`,
+                });
               }}
               onAddItems={() => nav.openAddMoreItems(orderScreen.chairCode)}
               onOpenPaymentScreen={() => nav.openPayment(orderScreen.chairCode)}

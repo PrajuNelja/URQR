@@ -49,6 +49,13 @@ export const LiveChairStatusSchema = z.object({
   itemCount: z.coerce.number().int().nonnegative().optional().default(0),
   grandTotal: z.coerce.number().nullable().optional().default(null),
   balanceDue: z.coerce.number().nullable().optional().default(null),
+  billGroupId: z.string().nullable().optional(),
+  billGroupChairCodes: z.array(z.string()).optional(),
+  billGroupFloorState: ChairFloorStateSchema.optional(),
+  billGroupGrandTotal: z.coerce.number().nullable().optional(),
+  billGroupBalanceDue: z.coerce.number().nullable().optional(),
+  billGroupItemCount: z.coerce.number().int().nonnegative().optional(),
+  billGroupWaiterNames: z.array(z.string()).optional(),
   updatedAt: z.string().optional(),
 });
 export type LiveChairStatusDto = z.infer<typeof LiveChairStatusSchema>;

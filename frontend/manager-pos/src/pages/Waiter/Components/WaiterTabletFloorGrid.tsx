@@ -184,6 +184,7 @@ export function WaiterTabletFloorGrid({
               const stateMeta = FLOOR_STATE_META[table.floorState];
               const isSelected = selectedTableCode === table.tableCode;
               const isFree = table.floorState === "FREE";
+              const isMergedGroup = Boolean(table.billGroupId && (table.billGroupChairCodes?.length ?? 0) > 1);
               const activeCall = callsByTableCode.get(table.tableCode);
               const rawCallMeta = activeCall ? getCustomerBillCallMeta(activeCall) : null;
               const callMeta =
@@ -211,7 +212,7 @@ export function WaiterTabletFloorGrid({
                 <button
                   key={table.tableId}
                   type="button"
-                  data-testid={`waiter-table-card-${table.tableCode}`}
+                  data-testid={isMergedGroup ? `waiter-table-bill-group-${table.billGroupId}` : `waiter-table-card-${table.tableCode}`}
                   aria-pressed={isSelected}
                   onClick={() => onSelectChair(table.tableCode)}
                   className={`group relative overflow-hidden cursor-pointer bg-[#FFFDF9] dark:bg-[#251D17] rounded-2xl border shadow-xs hover:shadow-md active:scale-[0.99] transition-all text-left flex flex-col justify-between min-w-0 ${
@@ -274,8 +275,10 @@ export function WaiterTabletFloorGrid({
                       aria-hidden="true"
                     />
                     <span className="text-sm lg:text-lg xl:text-xl 2xl:text-2xl font-extrabold tracking-tight text-[#2B1F17] dark:text-[#F5EEE0] truncate max-w-full">
-                      {formatWaiterFloorChairLabel(table.tableCode)}
+                      {isMergedGroup ? `Merged bill · ${table.billGroupId?.slice(0, 8)}` : formatWaiterFloorChairLabel(table.tableCode)}
                     </span>
+                    {isMergedGroup && <span className="max-w-full truncate text-[9px] lg:text-[10px] font-semibold text-[#78695B] dark:text-[#BFAEA0]">{table.billGroupChairCodes?.join(" · ")}</span>}
+                    {isMergedGroup && (table.billGroupWaiterNames?.length ?? 0) > 0 && <span className="max-w-full truncate text-[8px] lg:text-[9px] text-[#78695B] dark:text-[#BFAEA0]">Waiters: {table.billGroupWaiterNames?.join(", ")}</span>}
                   </div>
 
                   <div className="pl-2.5 lg:pl-3.5 pr-1.5 lg:pr-2.5 py-1.5 lg:py-2 xl:py-2.5 bg-[#FAF3E6]/70 dark:bg-[#2E241C]/70 border-t border-[#E6DEC8] dark:border-[#43352A] flex items-center justify-between gap-1 text-[9.5px] lg:text-[11px] xl:text-xs min-w-0">

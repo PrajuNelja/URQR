@@ -215,6 +215,16 @@ class WaiterFlowE2EIntegrationTest {
         assertKitchenItemStatus(orderId, orderItemId, "READY", cookToken);
         assertKitchenItemStatus(orderId, orderItemId, "SERVED", waiterToken);
 
+        HttpResponse<String> noShift = send("POST", "/api/v1/orders/" + orderId + "/payments", waiterToken,
+                Map.of("method", "CASH", "amount", 50, "referenceNo", "NO-SHIFT"), null);
+        assertEquals(409, noShift.statusCode(), noShift.body());
+        assertEquals(200, send("POST", "/api/v1/cashier-shifts", waiterToken,
+                Map.of("drawerCode", "MAIN", "openingFloat", 100), null).statusCode());
+        assertEquals(409, send("POST", "/api/v1/cashier-shifts", cashierToken,
+                Map.of("drawerCode", "main", "openingFloat", 100), null).statusCode());
+        assertEquals(200, send("POST", "/api/v1/cashier-shifts", cashierToken,
+                Map.of("drawerCode", "SECOND", "openingFloat", 100), null).statusCode());
+
         HttpResponse<String> waiterPayment = send("POST", "/api/v1/orders/" + orderId + "/payments", waiterToken,
                 Map.of("method", "CASH", "amount", 50, "referenceNo", "WAITER-PAYMENT"), null);
         assertEquals(201, waiterPayment.statusCode(), waiterPayment.body());

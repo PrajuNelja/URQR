@@ -181,7 +181,7 @@ function syncChairRouteSession(
   const sameChairToken =
     sessionState.chairCode === normalizedChair ? sessionState.qrToken : null;
   const token = search.t ?? search.qr_token ?? sameChairToken;
-  if (!token) {
+  if (!token && !sessionState.getChairSessionToken(normalizedChair)) {
     throw redirect({ to: "/invalid-qr" });
   }
   sessionState.setChairSession({

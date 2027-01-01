@@ -173,6 +173,8 @@ class PaymentSwaggerHttpEndToEndTest {
                 .build();
         assertEquals(200, http.send(assignReq, HttpResponse.BodyHandlers.ofString()).statusCode());
 
+        postJson(base, "/api/v1/cashier-shifts", managerToken, Map.of("drawerCode", "MAIN", "openingFloat", 100), 200);
+        postJson(base, "/api/v1/cashier-shifts", cashierToken, Map.of("drawerCode", "SECOND", "openingFloat", 100), 200);
         for (String method : List.of("CASH", "CARD", "UPI")) {
             JsonNode order = postJson(base, "/api/v1/orders", managerToken, Map.of(
                     "items", List.of(Map.of("menuItemId", itemId, "quantity", 1)),

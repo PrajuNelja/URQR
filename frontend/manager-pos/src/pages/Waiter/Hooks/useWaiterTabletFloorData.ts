@@ -653,20 +653,54 @@ export function useWaiterTabletFloorData({
     [readyTickets],
   );
 
+  const floorTables = useMemo(() => {
+    const seenGroups = new Set<string>();
+    const cards: LiveTableStatusDto[] = [];
+    for (const table of liveTables) {
+      const groupId = table.billGroupId;
+      const groupCodes = table.billGroupChairCodes ?? [];
+      if (!groupId || groupCodes.length < 2) {
+        cards.push(table);
+        continue;
+      }
+      if (seenGroups.has(groupId)) continue;
+      seenGroups.add(groupId);
+      const members = liveTables.filter((member) => member.billGroupId === groupId);
+      const firstOrder = members.find((member) => member.orderId);
+      cards.push({
+        ...table,
+        floorState: table.billGroupFloorState ?? "FREE",
+        orderId: firstOrder?.orderId ?? null,
+        orderNumber: firstOrder?.orderNumber ?? null,
+        orderSource: firstOrder?.orderSource ?? null,
+        itemCount: table.billGroupItemCount ?? 0,
+        grandTotal: table.billGroupGrandTotal ?? 0,
+        balanceDue: table.billGroupBalanceDue ?? 0,
+        tableLabel: `Merged bill ${groupId.slice(0, 8)}`,
+      });
+    }
+    return cards;
+  }, [liveTables]);
+
   const callsByTableCode = useMemo(() => {
     const map = new Map<string, CustomerCallItem>();
     for (const call of customerCalls) {
-      const existing = map.get(call.tableCode);
+      const member = liveTables.find((table) => table.tableCode === call.tableCode);
+      const groupRepresentative = member?.billGroupId
+        ? liveTables.find((table) => table.billGroupId === member.billGroupId)?.tableCode
+        : undefined;
+      const key = groupRepresentative ?? call.tableCode;
+      const existing = map.get(key);
       if (!existing || (existing.requestType !== "BILL_SETTLEMENT" && call.requestType === "BILL_SETTLEMENT")) {
-        map.set(call.tableCode, call);
+        map.set(key, call);
       }
     }
     return map;
-  }, [customerCalls]);
+  }, [customerCalls, liveTables]);
 
   const countsByFilter = useMemo(() => {
     const counts: Record<FloorFilterTab, number> = {
-      ALL: liveTables.length,
+      ALL: floorTables.length,
       FREE: 0,
       COOKING: 0,
       READY: 0,
@@ -674,7 +708,7 @@ export function useWaiterTabletFloorData({
       VACATE_PENDING: 0,
       CALLS: 0,
     };
-    for (const table of liveTables) {
+    for (const table of floorTables) {
       if (callsByTableCode.has(table.tableCode)) counts.CALLS += 1;
       if (table.floorState === "FREE") counts.FREE += 1;
       else if (table.floorState === "COOKING" || table.floorState === "OCCUPIED") {
@@ -684,22 +718,24 @@ export function useWaiterTabletFloorData({
       else if (table.floorState === "VACATE_PENDING") counts.VACATE_PENDING += 1;
     }
     return counts;
-  }, [liveTables, callsByTableCode]);
+  }, [floorTables, callsByTableCode]);
 
   const filteredTables = useMemo(() => {
     const needle = searchQuery.trim().toLowerCase();
-    return liveTables.filter((table) => {
+    return floorTables.filter((table) => {
       const hasCall = callsByTableCode.has(table.tableCode);
       if (!matchesFloorFilter(table.floorState, filterTab, hasCall)) return false;
       if (needle) {
-        const chairAliases = getWaiterFloorChairSearchText(table.tableCode);
-        const hay =
-          `${table.tableCode} ${chairAliases} ${table.tableLabel} ${table.orderNumber ?? ""}`.toLowerCase();
+        const groupCodes = table.billGroupChairCodes ?? [];
+        const groupSearch = table.billGroupId && groupCodes.length > 1
+          ? `${groupCodes.join(" ")} ${(table.billGroupWaiterNames ?? []).join(" ")} ${table.billGroupId}`
+          : `${table.tableCode} ${getWaiterFloorChairSearchText(table.tableCode)}`;
+        const hay = `${groupSearch} ${table.tableLabel} ${table.orderNumber ?? ""}`.toLowerCase();
         if (!hay.includes(needle)) return false;
       }
       return true;
     });
-  }, [liveTables, callsByTableCode, filterTab, searchQuery]);
+  }, [floorTables, callsByTableCode, filterTab, searchQuery]);
 
   const attendCustomerCallMutation = useMutation({
     mutationFn: async (callId: string) => {
@@ -803,6 +839,7 @@ export function useWaiterTabletFloorData({
     dismissChairCancellation,
     dismissChairCancellationsForChair,
     liveTables,
+    floorTables,
     readyTickets,
     readyItemCount,
     callsByTableCode,

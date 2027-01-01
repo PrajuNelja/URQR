@@ -413,7 +413,7 @@ class SchemaRlsAuditTest {
             System.out.printf(java.util.Locale.ROOT,
                     "[P10 DB QUERY P95] audit=%.3f ms, kitchen=%.3f ms, platform hotel summary=%.3f ms%n",
                     auditP95Millis, kitchenP95Millis, platformHotelSummaryP95Millis);
-            assertTrue(auditPlan.contains("ix_audit_record_hotel_created_desc"), auditPlan);
+            assertTrue(auditPlan.contains("ix_audit_record_hotel_action_entity_created_desc"), auditPlan);
             assertTrue(kitchenPlan.contains("Execution Time:"), kitchenPlan);
             assertTrue(platformHotelsPlan.contains("Execution Time:"), platformHotelsPlan);
             assertTrue(platformHotelsPlan.contains("ix_hotel_created_desc"), platformHotelsPlan);

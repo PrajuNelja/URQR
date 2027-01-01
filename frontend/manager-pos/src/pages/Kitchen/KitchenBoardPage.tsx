@@ -9,6 +9,7 @@ import {
 import { VirtualKeyboard } from "../../components/Keyboard/VirtualKeyboard";
 import { PosLayoutContext } from "../../components/Layout/PosLayoutContext";
 import { KitchenBanners } from "./Components/KitchenBanners";
+import { KitchenSlaControl } from "./Components/KitchenSlaControl";
 import { KitchenColumn } from "./Components/KitchenColumn";
 import { UtensilsIcon } from "./Components/KitchenIcons";
 import { KitchenSkeleton } from "./Components/KitchenSkeleton";
@@ -275,6 +276,9 @@ export function KitchenBoardPage({
           ) : (
             <div className="board-main">
               <div className="board-toolbar" data-testid="kitchen-station-filter">
+                {(normalizedRole === "MANAGER" || normalizedRole === "ROLE_MANAGER") && (
+                  <KitchenSlaControl station={selectedStation} onSaved={() => void syncTickets()} />
+                )}
                 <span className="station-select-wrap">
                   <span
                     className={`station-select-dot station-select-dot-${selectedStation.toLowerCase()}`}

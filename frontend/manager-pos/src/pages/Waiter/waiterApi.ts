@@ -264,6 +264,7 @@ export const WaiterOrderLineInputSchema = z.object({
   quantity: z.number().int().min(1).max(999),
   addonIds: z.array(z.string().trim().min(1)).max(40).optional(),
   notes: z.string().trim().max(500).optional(),
+  courseNumber: z.number().int().min(1).max(20).optional(),
 });
 
 export type WaiterOrderLineInput = z.infer<typeof WaiterOrderLineInputSchema>;

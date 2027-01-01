@@ -1,4 +1,4 @@
-import { evaluateKitchenTimer } from "../Hooks/kitchenTimer";
+import { kitchenSla, acknowledgeKitchenSla, needsAcknowledgement } from "../../../../../packages/ui/kitchenSla";
 import { MenuItemImage } from "../../../components/MenuItemImage";
 import {
   NEXT_KITCHEN_STATUS,
@@ -106,16 +106,14 @@ export function KitchenTicketCard({
   canServe = true,
   isOffline = false,
 }: KitchenTicketCardProps) {
-  const timer = evaluateKitchenTimer(ticket.createdAt, nowMs);
+  const timer = kitchenSla(ticket, nowMs);
   const nextStatus = NEXT_KITCHEN_STATUS[ticket.kitchenStatus];
   const actionMeta =
     ticket.kitchenStatus === "READY" && !canServe
       ? undefined
       : ACTION_CONFIG[ticket.kitchenStatus];
   const isCancelledMidPrep = Boolean(ticket.cancelledMidPrep);
-  const isReadyOrServed =
-    (ticket.kitchenStatus === "READY" || ticket.kitchenStatus === "SERVED") &&
-    !isCancelledMidPrep;
+  const isReadyOrServed = timer.stopped && !isCancelledMidPrep;
   const effectiveTimerSeverity: KitchenTimerSeverity = isCancelledMidPrep
     ? "red"
     : isReadyOrServed
@@ -282,6 +280,11 @@ export function KitchenTicketCard({
         >
           <ClockIcon className="w-[14px] h-[14px]" />
           <span>{displayTimer}</span>
+          {needsAcknowledgement(timer.overdue) && (
+            <button type="button" aria-label="Acknowledge overdue ticket"
+              onClick={() => acknowledgeKitchenSla(timer.overdue)}
+              className="text-xs font-bold underline">Acknowledge</button>
+          )}
         </span>
       </header>
 

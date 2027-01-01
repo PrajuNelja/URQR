@@ -102,13 +102,15 @@ public class CustomerPaymentService {
                 throw conflict("Payment intents are available only for unpaid open orders");
             }
             if (!"CAPTURED".equals(cached.status())) {
+                groupedPayments.assertSingleOrderIsCurrentBill(hotelId, order.chairId(), orderId);
                 groupedPayments.assertOrderNotReserved(hotelId, orderId, cached.intentId());
                 groupedPayments.reserveSingleIntent(hotelId, orderId, cached.intentId());
             }
             return existingIntent(cached, hotelId, orderId, amountPaise, hotel.getCurrencyCode(), method);
         }
 
-        groupedPayments.assertOrderNotReserved(hotelId, orderId, null);
+        groupedPayments.assertSingleOrderIsCurrentBill(hotelId, order.chairId(), orderId);
+        groupedPayments.assertOrderNotReserved(hotelId, orderId, null, true);
 
         if (!"OPEN".equals(order.status()) || !"UNPAID".equals(order.paymentStatus())) {
             throw conflict("Payment intents are available only for unpaid open orders");

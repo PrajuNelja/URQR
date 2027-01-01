@@ -21,7 +21,7 @@ import {
 } from "../components/CustomerStates";
 import { StitchOrderItemCard } from "../components/stitch/StitchOrderItemCard";
 import { StitchTopHeader } from "../components/stitch/StitchTopHeader";
-import { fetchPublicOrder, isCustomerApiError, type PublicOrderTrackingExtended } from "../lib/customerApi";
+import { fetchPublicChairActiveOrders, fetchPublicOrder, isCustomerApiError, type PublicOrderTrackingExtended } from "../lib/customerApi";
 import {
   compareOrdersChronologically,
   formatGstRateLabel,
@@ -189,6 +189,37 @@ export function OrderTrackingPage({
       return realtimeState === "connected" ? 25_000 : 3_500;
     },
   });
+
+  // A tracking link alone never grants control of a new chair. Require the server to
+  // confirm the existing device's visit at the new location before changing its menu.
+  const destination = order?.chairCode?.trim().toUpperCase();
+  const moving = Boolean(destination && tableCode && destination !== tableCode &&
+    hotelCode === CHAIR_ROUTE_SENTINEL && order && !isOrderSettledPaid(order));
+  useEffect(() => {
+    if (!moving || !destination || !tableCode || !isOnline) return;
+    const token = useSessionStore.getState().getChairSessionToken(tableCode);
+    if (!token) return;
+    const abort = new AbortController();
+    void fetchPublicChairActiveOrders(destination, abort.signal, undefined, token)
+      .then((active) => {
+        if (abort.signal.aborted || !active.orders.some((item) => item.orderId === orderId)) return;
+        useSessionStore.setState((state) => {
+          if (state.tableCode !== tableCode || state.getChairSessionToken(tableCode) !== token) return state;
+          const chairSessionTokens = { ...state.chairSessionTokens, [destination]: token };
+          delete chairSessionTokens[tableCode];
+          const moved = new Set(active.orders.map((item) => item.orderId));
+          const orderHistory = state.orderHistory.map((item) =>
+            moved.has(item.orderId) && item.tableCode === tableCode ? { ...item, tableCode: destination } : item);
+          return {
+            chairSessionTokens, orderHistory, chairCode: destination, tableCode: destination,
+            activeOrder: orderHistory.find((item) => item.orderId === orderId) ?? null,
+            tableLabel: `Chair ${destination}`, qrToken: null,
+          };
+        });
+      })
+      .catch(() => { /* An unrelated device must scan the destination QR. */ });
+    return () => abort.abort();
+  }, [destination, isOnline, moving, orderId, tableCode, order?.updatedAt]);
 
   const effectiveHotelCode =
     hotelCode || (order?.chairCode ? CHAIR_ROUTE_SENTINEL : null);
@@ -371,12 +402,14 @@ export function OrderTrackingPage({
   const isCurrentTrackingOrderPaid = isOrderSettledPaid(order);
 
   useEffect(() => {
-    if (!unpaidBillOrdersKey) return;
+    // Chair membership comes from one server snapshot. Individual realtime
+    // payment updates can arrive in any order and temporarily shrink this list.
+    if (isChairOrder || !unpaidBillOrdersKey) return;
     const ids = unpaidBillOrdersKey.split(",").filter(Boolean);
     if (ids.length > 1) {
       savePendingBillBatch(ids);
     }
-  }, [savePendingBillBatch, unpaidBillOrdersKey]);
+  }, [isChairOrder, savePendingBillBatch, unpaidBillOrdersKey]);
 
   useEffect(() => {
     if (
@@ -394,7 +427,7 @@ export function OrderTrackingPage({
       )
       .map((ord) => ord.orderId);
     const unsettledSessionIds =
-      effectiveHotelCode && effectiveTableCode
+      effectiveHotelCode && effectiveTableCode && !isChairOrder
         ? useSessionStore
             .getState()
             .orderHistory.filter(
@@ -428,6 +461,7 @@ export function OrderTrackingPage({
     effectiveHotelCode,
     effectiveTableCode,
     getPendingBillOrderIds,
+    isChairOrder,
     isCurrentTrackingOrderPaid,
     navigate,
     orderId,
@@ -516,7 +550,7 @@ export function OrderTrackingPage({
           subtitle={displayTable}
           backLabel="Back to menu"
           onBack={
-            hotelCode && tableCode
+            hotelCode && tableCode && !moving
               ? () =>
                   void (hotelCode === CHAIR_ROUTE_SENTINEL
                     ? navigate({
@@ -533,7 +567,7 @@ export function OrderTrackingPage({
           rightSlot={
             <div className="flex items-center gap-2">
               {liveBadge}
-              {hotelCode && tableCode ? (
+              {hotelCode && tableCode && !moving ? (
                 hotelCode === CHAIR_ROUTE_SENTINEL ? (
                   <Link
                     to="/c/$chairCode/assistance"
@@ -819,7 +853,7 @@ export function OrderTrackingPage({
         {/* Bottom Pre-Payment / Receipt Action Bar */}
         {order ? (
           <footer className="z-20 flex shrink-0 flex-col gap-2 border-t border-[var(--urqr-border)] bg-[var(--urqr-surface-alt)] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
-            {effectiveHotelCode && effectiveTableCode ? (
+            {effectiveHotelCode && effectiveTableCode && !moving ? (
               effectiveHotelCode === CHAIR_ROUTE_SENTINEL ? (
                 <Link
                   to="/c/$chairCode"

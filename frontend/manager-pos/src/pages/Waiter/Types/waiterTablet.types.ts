@@ -97,6 +97,13 @@ export interface LiveTableStatusDto {
   grandTotal: number;
   paidAmount: number;
   balanceDue: number;
+  billGroupId?: string | null;
+  billGroupChairCodes?: string[];
+  billGroupFloorState?: FloorState;
+  billGroupGrandTotal?: number | null;
+  billGroupBalanceDue?: number | null;
+  billGroupItemCount?: number;
+  billGroupWaiterNames?: string[];
   customerName: string | null;
   createdAt: string | null;
   updatedAt: string | null;
@@ -136,6 +143,7 @@ export interface WaiterOrderLineInput {
   quantity: number;
   addonIds?: string[];
   notes?: string;
+  courseNumber?: number;
 }
 
 export interface CreateWaiterOrderPayload {
@@ -205,7 +213,9 @@ export interface WaiterOrderSheetProps {
   onOpenFullMenu?: (tableCode: string) => void;
   onAdjustChairs?: (tableCode: string, delta: number) => void;
   onToggleChairSeat?: (tableCode: string, chairIndex: number) => void;
+  onSelectGroupChair?: (tableCode: string) => void;
   onVacateTable?: (tableCode: string) => void;
+  onTransferComplete?: (targetChairCode: string) => void;
   onAttendCall?: (callId: string) => void;
   autoOpenPaymentMode?: PaymentSettlementMode | "OPEN" | null;
   onAutoOpenPaymentHandled?: () => void;

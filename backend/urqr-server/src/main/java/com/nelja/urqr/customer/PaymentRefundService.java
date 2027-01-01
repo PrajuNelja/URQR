@@ -85,11 +85,11 @@ public class PaymentRefundService {
             rls.bindHotel(hotelId);
             List<RefundCall> rows = jdbc.query("""
                     SELECT refund.id,refund.payment_id,refund.amount,refund.reason,refund.state,
-                           refund.provider_refund_id,payment.reference_no
+                           refund.provider_refund_id,%s
                       FROM payment_refund refund JOIN payment
                         ON payment.hotel_id=refund.hotel_id AND payment.id=refund.payment_id
                      WHERE refund.hotel_id=? AND refund.id=? FOR UPDATE OF refund
-                    """, (rs, row) -> new RefundCall(rs.getString("id"), rs.getString("payment_id"),
+                    """.formatted(PROVIDER_REFERENCE), (rs, row) -> new RefundCall(rs.getString("id"), rs.getString("payment_id"),
                     rs.getBigDecimal("amount"), rs.getString("reason"), rs.getString("state"),
                     rs.getString("provider_refund_id"), rs.getString("reference_no")), hotelId, refundId);
             if (rows.isEmpty()) throw missing("Refund request not found");
@@ -145,7 +145,8 @@ public class PaymentRefundService {
     }
 
     /** Called only by the HMAC-verified webhook controller. The local refund UUID is Razorpay receipt. */
-    public boolean handleProviderWebhook(String receipt, String providerRefundId, long amountPaise, boolean succeeded) {
+    public boolean handleProviderWebhook(String receipt, String providerRefundId, String providerPaymentId,
+            long amountPaise, boolean succeeded) {
         if (receipt == null || providerRefundId == null || amountPaise <= 0) return false;
         return Boolean.TRUE.equals(transactions.execute(status -> {
             rls.allowPlatformAdministration();
@@ -157,25 +158,37 @@ public class PaymentRefundService {
             RefundWebhookRow row = rows.getFirst();
             if (toPaise(row.amount()) != amountPaise) throw conflict("Refund webhook amount does not match request");
             rls.bindHotel(row.hotelId());
-            applyProviderResult(row.hotelId(), row.id(), providerRefundId, succeeded ? "processed" : "failed");
+            applyProviderResult(row.hotelId(), row.id(), providerRefundId, succeeded ? "processed" : "failed",
+                    required(providerPaymentId, 120, "Provider payment ID"));
             return true;
         }));
     }
 
     private void applyProviderResult(String hotelId, String refundId, String providerRefundId, String providerStatus) {
+        applyProviderResult(hotelId, refundId, providerRefundId, providerStatus, null);
+    }
+
+    private void applyProviderResult(String hotelId, String refundId, String providerRefundId, String providerStatus,
+            String webhookPaymentId) {
         transactions.executeWithoutResult(status -> {
             rls.bindHotel(hotelId);
             List<RefundCall> rows = jdbc.query("""
                     SELECT refund.id,refund.payment_id,refund.amount,refund.reason,refund.state,
-                           refund.provider_refund_id,payment.reference_no
+                           refund.provider_refund_id,%s
                       FROM payment_refund refund JOIN payment
                         ON payment.hotel_id=refund.hotel_id AND payment.id=refund.payment_id
                      WHERE refund.hotel_id=? AND refund.id=? FOR UPDATE OF refund
-                    """, (rs, row) -> new RefundCall(rs.getString("id"), rs.getString("payment_id"),
+                    """.formatted(PROVIDER_REFERENCE), (rs, row) -> new RefundCall(rs.getString("id"), rs.getString("payment_id"),
                     rs.getBigDecimal("amount"), rs.getString("reason"), rs.getString("state"),
                     rs.getString("provider_refund_id"), rs.getString("reference_no")), hotelId, refundId);
             if (rows.isEmpty()) throw missing("Refund request not found");
             RefundCall call = rows.getFirst();
+            if (webhookPaymentId != null && !webhookPaymentId.equals(call.providerPaymentId())) {
+                throw conflict("Refund webhook payment does not match request");
+            }
+            if (call.providerRefundId() != null && !call.providerRefundId().equals(providerRefundId)) {
+                throw conflict("Provider refund ID does not match request");
+            }
             String state = providerStatus == null ? "pending" : providerStatus.toLowerCase(java.util.Locale.ROOT);
             if ("processed".equals(state) || "succeeded".equals(state)) {
                 if (!"SUCCEEDED".equals(call.state())) {
@@ -192,7 +205,7 @@ public class PaymentRefundService {
                             UPDATE payment_refund SET state='SUCCEEDED',provider_refund_id=?,completed_at=clock_timestamp(),
                                    updated_at=clock_timestamp(),provider_error=NULL WHERE hotel_id=? AND id=?
                             """, providerRefundId, hotelId, refundId);
-                    updateOrderRefundState(hotelId, call.paymentId());
+                    updateOrderRefundState(hotelId, call.paymentId(), refundId);
                     audit.record(hotelId, "SYSTEM", "PAYMENT_REFUND_SUCCEEDED", "PaymentRefund", refundId,
                             call.state(), providerRefundId);
                 }
@@ -208,14 +221,16 @@ public class PaymentRefundService {
         });
     }
 
-    private void updateOrderRefundState(String hotelId, String paymentId) {
+    private void updateOrderRefundState(String hotelId, String paymentId, String refundId) {
         jdbc.update("""
                 UPDATE pos_order order_row SET refund_status='REFUNDED',refunded_amount=order_row.grand_total,
+                       refund_confirmed_by=COALESCE(order_row.refund_confirmed_by,
+                           (SELECT requested_by FROM payment_refund WHERE hotel_id=? AND id=?)),
                        refund_confirmed_at=COALESCE(order_row.refund_confirmed_at,clock_timestamp())
                  WHERE order_row.hotel_id=? AND order_row.id=(SELECT order_id FROM payment WHERE hotel_id=? AND id=?)
                    AND NOT EXISTS (SELECT 1 FROM payment p WHERE p.hotel_id=order_row.hotel_id
                        AND p.order_id=order_row.id AND p.refunded_amount < p.amount)
-                """, hotelId, hotelId, paymentId);
+                """, hotelId, refundId, hotelId, hotelId, paymentId);
     }
 
     private void updateProviderError(String hotelId, String refundId, String error) {
@@ -227,11 +242,23 @@ public class PaymentRefundService {
         });
     }
 
+    // Group orders have immutable local references. Only the captured group carries the gateway ID.
+    private static final String PROVIDER_REFERENCE = """
+            CASE WHEN left(payment.reference_no, 10) = 'pay_group_' THEN (
+                SELECT captured.provider_payment_id
+                  FROM customer_payment_group_order allocation
+                  JOIN customer_payment_group captured
+                    ON captured.hotel_id=allocation.hotel_id AND captured.id=allocation.payment_group_id
+                 WHERE allocation.hotel_id=payment.hotel_id AND allocation.order_id=payment.order_id
+                   AND captured.status='CAPTURED'
+            ) ELSE payment.reference_no END AS reference_no
+            """;
+
     private PaymentRow lockPayment(String hotelId, String paymentId) {
         List<PaymentRow> rows = jdbc.query("""
-                SELECT id,method,reference_no,amount,refunded_amount FROM payment
+                SELECT id,method,amount,refunded_amount,%s FROM payment
                  WHERE hotel_id=? AND id=? FOR UPDATE
-                """, (rs, row) -> new PaymentRow(rs.getString("id"), rs.getString("method"),
+                """.formatted(PROVIDER_REFERENCE), (rs, row) -> new PaymentRow(rs.getString("id"), rs.getString("method"),
                 rs.getString("reference_no"), rs.getBigDecimal("amount"), rs.getBigDecimal("refunded_amount")),
                 hotelId, paymentId);
         if (rows.isEmpty()) throw missing("Payment not found");
@@ -239,12 +266,15 @@ public class PaymentRefundService {
     }
 
     private RefundView refund(String hotelId, String refundId) {
-        List<RefundView> rows = jdbc.query("""
-                SELECT id,hotel_id,payment_id,amount,state,reason,provider_refund_id,created_at,updated_at
-                  FROM payment_refund WHERE hotel_id=? AND id=?
-                """, (rs, row) -> map(rs), hotelId, refundId);
-        if (rows.isEmpty()) throw missing("Refund request not found");
-        return rows.getFirst();
+        return transactions.execute(status -> {
+            rls.bindHotel(hotelId);
+            List<RefundView> rows = jdbc.query("""
+                    SELECT id,hotel_id,payment_id,amount,state,reason,provider_refund_id,created_at,updated_at
+                      FROM payment_refund WHERE hotel_id=? AND id=?
+                    """, (rs, row) -> map(rs), hotelId, refundId);
+            if (rows.isEmpty()) throw missing("Refund request not found");
+            return rows.getFirst();
+        });
     }
 
     private static RefundView map(ResultSet rs) throws SQLException {

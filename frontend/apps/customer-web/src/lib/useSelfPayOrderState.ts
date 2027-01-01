@@ -73,11 +73,7 @@ export function useSelfPayOrderState(orderId: string, searchToken?: string) {
       entry.order.orderId !== orderId &&
       entry.order.kitchenStatus !== "CANCELLED" &&
       !isOrderSettledPaid(entry.order) &&
-      !settledOrderIds.includes(entry.order.orderId) &&
-      (!order?.chairCode ||
-        !entry.order.chairCode ||
-        entry.order.chairCode.trim().toUpperCase() ===
-          order.chairCode.trim().toUpperCase()),
+      !settledOrderIds.includes(entry.order.orderId),
   );
 
   const isCurrentOrderPaid = Boolean(

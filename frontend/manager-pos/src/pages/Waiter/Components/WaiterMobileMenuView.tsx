@@ -31,6 +31,7 @@ import type {
   VegFilterMode,
   WaiterMenuItem,
 } from "../Types/waiterMobile.types";
+import { applyOrderCourseAssignment } from "../../../components/Operations/applyOrderCourseAssignment";
 import { WaiterMobileKotBasket } from "./WaiterMobileKotBasket";
 import { WaiterMobileMenuCatalog } from "./WaiterMobileMenuCatalog";
 
@@ -102,6 +103,8 @@ export function WaiterMobileMenuView({
     Record<string, Record<string, number>>
   >({});
   const [notesByItemId, setNotesByItemId] = useState<Record<string, string>>({});
+  const [stageCourses, setStageCourses] = useState(false);
+  const [courseNumbersByItemId, setCourseNumbersByItemId] = useState<Record<string, number>>({});
   const [addonModalItem, setAddonModalItem] = useState<WaiterMenuItem | null>(null);
   const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
 
@@ -203,14 +206,19 @@ export function WaiterMobileMenuView({
         throw new Error("Offline — orders cannot be placed until back online.");
       }
       if (!resolvedChairCode) throw new Error("Select a dining chair first.");
-      const addedItems = selectedEntries.flatMap(([menuItemId, quantity]) =>
-        expandOrderItemsWithAddonCounts(
+      const addedItems = selectedEntries.flatMap(([menuItemId, quantity]) => {
+        const lines = expandOrderItemsWithAddonCounts(
           menuItemId,
           quantity,
           addonCountsByItemId[menuItemId],
           notesByItemId[menuItemId],
-        ),
-      );
+        );
+        return applyOrderCourseAssignment(
+          lines,
+          stageCourses,
+          courseNumbersByItemId[menuItemId] ?? 1,
+        );
+      });
       if (addedItems.length === 0) throw new Error("Add at least one item to order.");
 
       const signature = `mobile-menu-create:${resolvedChairCode}:${JSON.stringify(addedItems)}`;
@@ -239,6 +247,8 @@ export function WaiterMobileMenuView({
       setDraftQtyByItemId({});
       setAddonCountsByItemId({});
       setNotesByItemId({});
+      setStageCourses(false);
+      setCourseNumbersByItemId({});
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: WAITER_LIVE_TABLES_KEY }),
         queryClient.invalidateQueries({ queryKey: WAITER_KITCHEN_TICKETS_KEY }),
@@ -247,7 +257,7 @@ export function WaiterMobileMenuView({
         queryClient.invalidateQueries({ queryKey: WAITER_TABLE_ORDERS_KEY }),
       ]);
       onOrderSuccess(
-        `Order #${savedOrder.orderNumber} sent to Kitchen for ${formatWaiterFloorChairLabel(resolvedChairCode)}.`,
+        `Order #${savedOrder.orderNumber} ${stageCourses ? "held for service" : "sent to Kitchen"} for ${formatWaiterFloorChairLabel(resolvedChairCode)}.`,
       );
       onOrderCreated(resolvedChairCode);
     },
@@ -365,6 +375,12 @@ export function WaiterMobileMenuView({
           selectedAddonIdsByItemId={selectedAddonIdsByItemId}
           addonCountsByItemId={addonCountsByItemId}
           notesByItemId={notesByItemId}
+          stageCourses={stageCourses}
+          courseNumbersByItemId={courseNumbersByItemId}
+          onStageCoursesChange={setStageCourses}
+          onCourseNumberChange={(itemId, courseNumber) =>
+            setCourseNumbersByItemId((previous) => ({ ...previous, [itemId]: courseNumber }))
+          }
           totalSelectedCount={totalSelectedCount}
           menuById={menuById}
           basketSubtotal={basketSubtotal}
@@ -379,6 +395,8 @@ export function WaiterMobileMenuView({
             setDraftQtyByItemId({});
             setAddonCountsByItemId({});
             setNotesByItemId({});
+            setStageCourses(false);
+            setCourseNumbersByItemId({});
           }}
           onUpdateQty={updateQty}
           onSubmit={() => submitMutation.mutate()}

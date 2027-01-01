@@ -46,6 +46,7 @@ export async function invalidateCatalogSync(
     client.invalidateQueries({ queryKey: POS_CATALOG_QUERY_KEY, refetchType: "active" }),
     client.invalidateQueries({ queryKey: POS_MENU_CATEGORIES_KEY, refetchType: "active" }),
     client.invalidateQueries({ queryKey: POS_MENU_ITEMS_KEY, refetchType: "active" }),
+    client.invalidateQueries({ queryKey: ["manager-inventory", "ingredients"], refetchType: "active" }),
     client.invalidateQueries({ queryKey: ["pos", "waiter-menu-items"], refetchType: "active" }),
     client.invalidateQueries({ queryKey: ["pos", "waiter-kitchen-tickets"], refetchType: "active" }),
     client.invalidateQueries({ queryKey: ["pos", "waiter-ready-tickets"], refetchType: "active" }),

@@ -1,3 +1,4 @@
+import { SeparateOrderPayment } from "./SeparateOrderPayment";
 import { useEffect, useMemo } from "react";
 
 import { useWaiterTabletOrderSheet } from "../Hooks/useWaiterTabletOrderSheet";
@@ -23,6 +24,8 @@ export interface WaiterMobileOrderWorkspaceProps {
   autoOpenPaymentMode?: PaymentSettlementMode | "OPEN" | null;
   onAutoOpenPaymentHandled?: () => void;
   onBackToFloor: () => void;
+  onSelectGroupChair?: (chairCode: string) => void;
+  onTransferComplete?: (targetChairCode: string) => void;
   onAddItems: () => void;
   onOpenPaymentScreen: () => void;
   onBackToOrderDetails: () => void;
@@ -68,6 +71,8 @@ export function WaiterMobileOrderWorkspace({
   autoOpenPaymentMode = null,
   onAutoOpenPaymentHandled,
   onBackToFloor,
+  onSelectGroupChair,
+  onTransferComplete,
   onAddItems,
   onOpenPaymentScreen,
   onBackToOrderDetails,
@@ -207,11 +212,29 @@ export function WaiterMobileOrderWorkspace({
   return (
     <WaiterMobileOrderDetails
       chair={resolvedChair}
+      separatePayment={state.isOnline && state.allTableOrdersServed && !isBusy && (
+        <SeparateOrderPayment
+          orders={state.outstandingOrders}
+          onSelect={(id) => {
+            state.openCompleteTablePayment(undefined, id);
+            onOpenPaymentScreen();
+          }}
+        />
+      )}
+      assignedChairs={liveTables}
+      onSelectGroupChair={onSelectGroupChair}
       activeCall={activeCall}
       chairCancellations={chairCancellations}
       hasUnvacatedCancel={hasUnvacatedCancel}
       onDismissCancellation={onDismissCancellation}
       groupedKitchenOrders={state.groupedKitchenOrders}
+      courseOrders={(state.tableOrdersQuery.data ?? []).map((order) => ({
+        id: order.id,
+        orderNumber: order.orderNumber,
+        items: order.items,
+        paymentStatus: order.paymentStatus,
+      }))}
+      heldItemIds={state.heldItemIds}
       existingLines={displayLines}
       shouldShowExistingLines={shouldShowExistingLines}
       isOccupied={state.isOccupied}
@@ -250,6 +273,7 @@ export function WaiterMobileOrderWorkspace({
       isServingAll={state.serveAllMutation.isPending}
       submitError={state.submitError}
       onBackToFloor={onBackToFloor}
+      onTransferComplete={onTransferComplete}
       onAddItems={onAddItems}
       onAttendCall={onAttendCall}
       onServeItem={(ticketId, itemId) =>

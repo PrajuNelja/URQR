@@ -1,5 +1,6 @@
 import axios from "axios";
 import { z } from "zod";
+import { withKitchenClock } from "../../../../packages/ui/kitchenSla";
 import {
   KitchenOrderTicketSchema,
   KitchenStationSchema,
@@ -246,7 +247,7 @@ export async function fetchKitchenOrders(
       config.params = { station: resolvedStation };
     }
     const response = await apiClient.get<unknown>("/kitchen/orders", config);
-    return KitchenOrdersResponseSchema.parse(response.data);
+    return KitchenOrdersResponseSchema.parse(response.data).map(withKitchenClock);
   } catch (error) {
     throw mapKitchenApiError(error);
   }
@@ -275,7 +276,7 @@ export async function updateKitchenStatus(
       body,
       { signal },
     );
-    return KitchenOrderTicketSchema.parse(response.data);
+    return withKitchenClock(KitchenOrderTicketSchema.parse(response.data));
   } catch (error) {
     throw mapKitchenApiError(error);
   }
@@ -304,7 +305,7 @@ export async function updateKitchenItemStatus(
       body,
       { signal },
     );
-    return KitchenOrderTicketSchema.parse(response.data);
+    return withKitchenClock(KitchenOrderTicketSchema.parse(response.data));
   } catch (error) {
     throw mapKitchenApiError(error);
   }

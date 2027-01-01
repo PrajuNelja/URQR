@@ -372,8 +372,20 @@ export async function fetchOpenTableOrders(
   tableCode: string,
   signal?: AbortSignal,
 ): Promise<OrderView[]> {
-  const cleanTableCode = tableCode.trim();
-  if (!cleanTableCode) return [];
+  return fetchOpenChairGroupOrders([tableCode], signal);
+}
+
+/** Fetches open orders for every chair that currently shares one bill. */
+export async function fetchOpenChairGroupOrders(
+  chairCodes: readonly string[],
+  signal?: AbortSignal,
+): Promise<OrderView[]> {
+  const cleanCodes = new Set(
+    chairCodes
+      .map((chairCode) => chairCode.trim().toLocaleLowerCase())
+      .filter(Boolean),
+  );
+  if (cleanCodes.size === 0) return [];
 
   const firstPage = await getOrders(
     { status: "OPEN", page: 0, size: 100, sort: "createdAt,asc" },
@@ -393,8 +405,9 @@ export async function fetchOpenTableOrders(
   return orders.filter(
     (order) =>
       order.status === "OPEN" &&
-      (order.chairCode ?? order.tableCode)?.trim().toLocaleLowerCase() ===
-      cleanTableCode.toLocaleLowerCase(),
+      cleanCodes.has(
+        (order.chairCode ?? order.tableCode)?.trim().toLocaleLowerCase() ?? "",
+      ),
   );
 }
 

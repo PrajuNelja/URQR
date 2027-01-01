@@ -44,11 +44,11 @@ public class KitchenSlaPolicyController {
     public KitchenSlaPolicyService.Policy update(@AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody UpdatePolicyRequest request) {
         return policies.upsert(tenant.hotelId(jwt), tenant.userId(jwt), request.stationCode(),
-                request.warningSeconds(), request.overdueSeconds(), request.startEvent());
+                request.warningSeconds(), request.overdueSeconds(), request.startEvent(), request.completionState());
     }
 
     public record UpdatePolicyRequest(@NotBlank String stationCode,
             @Min(30) @Max(86_400) int warningSeconds,
             @Min(31) @Max(172_800) int overdueSeconds,
-            @NotBlank String startEvent) { }
+            @NotBlank String startEvent, String completionState) { }
 }

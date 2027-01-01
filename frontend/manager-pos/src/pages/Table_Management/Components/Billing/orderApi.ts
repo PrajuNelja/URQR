@@ -11,6 +11,7 @@ export interface OrderPayload {
     quantity: number;
     addonIds?: string[];
     notes?: string;
+    courseNumber?: number;
   }[];
 
   payments: {
@@ -888,5 +889,39 @@ export async function recordPayment(
     throw new Error("Unexpected payment confirmation response.");
   }
 
+  return response.data;
+}
+
+/** Settles every selected order as one atomic staff payment transaction. */
+export async function recordGroupedPayment(
+  orderIds: readonly string[],
+  method: "CASH" | "UPI" | "CARD",
+  referenceNo?: string,
+): Promise<PaymentView[]> {
+  const ids = Array.from(new Set(orderIds.map((orderId) => orderId.trim()).filter(Boolean)));
+  if (ids.length < 2 || ids.length > 100 || ids.some((orderId) => !isValidBackendId(orderId))) {
+    throw new Error("Choose between 2 and 100 valid open orders for a shared payment.");
+  }
+  if (method !== "CASH" && method !== "UPI" && method !== "CARD") {
+    throw new Error("Invalid payment method. Use CASH, UPI or CARD.");
+  }
+
+  const trimmedReference = referenceNo?.trim();
+  const response = await apiClient.post<unknown>("/orders/group-payments", {
+    orderIds: ids,
+    method,
+    ...(trimmedReference ? { referenceNo: trimmedReference } : {}),
+  });
+  if (
+    !Array.isArray(response.data) ||
+    response.data.length !== ids.length ||
+    !response.data.every(isPaymentView)
+  ) {
+    throw new Error("Unexpected grouped payment confirmation response.");
+  }
+  const returnedOrderIds = new Set(response.data.map((payment) => payment.orderId));
+  if (ids.some((orderId) => !returnedOrderIds.has(orderId))) {
+    throw new Error("The grouped payment response did not include every selected order.");
+  }
   return response.data;
 }

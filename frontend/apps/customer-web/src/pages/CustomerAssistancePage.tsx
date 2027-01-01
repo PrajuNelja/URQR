@@ -124,7 +124,7 @@ export function CustomerAssistancePage({ hotelCode, tableCode }: CustomerAssista
     enabled: Boolean(
       hotelCode &&
         tableCode &&
-        (hotelCode !== CHAIR_ROUTE_SENTINEL || Boolean(qrToken)),
+        (hotelCode !== CHAIR_ROUTE_SENTINEL || Boolean(qrToken || useSessionStore.getState().getChairSessionToken(tableCode))),
     ),
     staleTime: 0,
     refetchOnMount: "always",

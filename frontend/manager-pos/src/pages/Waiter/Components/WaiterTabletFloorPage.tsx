@@ -15,6 +15,7 @@ import { LIVE_CHAIRS_KEY, vacateChair } from "../../../lib/chairsApi";
 import { teardownCentrifugoSession } from "../../../lib/centrifugo/centrifugoClient";
 import { useHotelProfile } from "../../../lib/useHotelProfile";
 import { useNetworkStatus } from "../../Table_Management/Hooks/useNetworkStatus";
+import { ChairMergeApprovalInbox } from "../../../components/Operations/ChairMergeApprovalInbox";
 import {
   loadTableChairMap,
   resolveTableChairConfig,
@@ -287,6 +288,7 @@ export function WaiterFloorPage({
             : "pb-[24px]"
         }`}
       >
+        <ChairMergeApprovalInbox isOnline={isOnline} />
         {toastMessage && (
           <div
             role="status"
@@ -346,7 +348,16 @@ export function WaiterFloorPage({
               setSelectedTableCode(null);
               setAutoOpenPaymentMode(null);
             }}
+            onSelectGroupChair={setSelectedTableCode}
             onVacateTable={canVacateRole ? handleVacateTable : undefined}
+            onTransferComplete={(targetChairCode) => {
+              setSelectedTableCode(targetChairCode);
+              setAutoOpenPaymentMode(null);
+              setToastMessage({
+                kind: "success",
+                text: `Chair ${selectedTable.tableCode} transferred to ${targetChairCode}.`,
+              });
+            }}
             onAttendCall={handleAttendCall}
             autoOpenPaymentMode={autoOpenPaymentMode}
             onAutoOpenPaymentHandled={() => setAutoOpenPaymentMode(null)}
